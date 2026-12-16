@@ -52,7 +52,7 @@ public final class Env {
     public Object lookup(String name) {
         Binding b = find(name);
         if (b == null) {
-            throw new RastaClot("unbound: " + name);
+            throw new RastaPanic("unbound: " + name);
         }
         return b.value;
     }
@@ -65,10 +65,10 @@ public final class Env {
     public void assign(String name, Object value) {
         Binding b = find(name);
         if (b == null) {
-            throw new RastaClot("assign to unbound: " + name);
+            throw new RastaPanic("assign to unbound: " + name);
         }
         if (!b.mutable) {
-            throw new RastaClot(name + " is fix. Use vary to make it move.");
+            throw new RastaPanic(name + " is immutable (let). Use mut to make it movable.");
         }
         b.value = value;
     }

@@ -1,0 +1,74 @@
+# Java FFI
+
+Java classes, constructors, methods, and public fields are reachable from Rasta at
+runtime through the `javaClass` bridge and normal postfix method notation.
+
+```rasta
+let sb = javaClass("java.lang.StringBuilder").new("one");
+sb.append(" love");
+print(sb.toString());
+print(sb.length());
+
+let xs = javaClass("java.util.ArrayList").new();
+xs.add("lion");
+print(xs.size());
+```
+
+## Handles
+
+- `javaClass("fully.qualified.Name")` returns a Java class handle.
+- On a class handle:
+  - `.new(args...)` constructs an instance (overload selected by arity and argument types).
+  - `.staticMethod(args...)` calls a public static method.
+  - `.STATIC_FIELD` reads a public static field.
+- On an instance:
+  - `.publicField` reads a public field.
+  - `.method(args...)` calls a public instance method; overloads resolve by arity and
+    argument compatibility.
+  - `.toString()`, `.getMessage()`, and other inherited public methods work.
+- Because every Rasta function also supports postfix calls (`value.fn(args)`), reflection
+  helpers stay available on foreign values too: `list.reflect().kind`.
+
+## Value conversion
+
+| Rasta | Java |
+|---|---|
+| `()` | `null` for reference parameters; Java `null` returns `()` |
+| `Int` | `long`, `int`, `short`, `byte`, and boxed forms (narrowing only when the overload needs it) |
+| `Float` | `double`, `float`, boxed forms |
+| `Bool` | `boolean`, `Boolean` |
+| `Text` | `String`, `CharSequence` |
+| Java object handle | underlying object or its supertypes/interfaces |
+| Java class handle | `Class` |
+
+Java `byte`/`short`/`int`/`long`/`float`/`double`/`boolean`/`char` returns map to Rasta
+`Int`/`Float`/`Bool`/`Text`. Other objects (including exceptions) are wrapped as foreign
+handles; methods and fields stay available on them.
+
+## Errors and unchecked calls
+
+- A Java method or constructor that throws a checked `Exception` returns
+  `Err(foreignExceptionValue)` instead of throwing across the boundary.
+- A Java `RuntimeException` panics by default and goes to the current thread/dread's
+  default handler.
+- Appending `?` to a foreign call catches RuntimeExceptions as `Err` values too:
+
+```rasta
+let parsed = javaClass("java.lang.Integer").parseInt("42")!;     // Int
+let bad = javaClass("java.lang.Integer").parseInt("nope")?;      // Err(NumberFormatException)
+let missing = javaClass("java.lang.Class").forName("no.such");   // Err(ClassNotFoundException) or class
+```
+
+`?` adds `RuntimeException` to the call's error union; if the call already has checked
+error alternatives they stay in the union. `!` unwraps the union success value and panics
+on any `Err` payload, including Java exceptions. `Error` and fatal JVM throwables always
+panic.
+
+## Notes
+
+- Public API only. Private/protected members and varargs are outside bootstrap v0.
+- Classes are resolved by class name through the runtime class loader.
+- Values crossing the bridge are converted as above; unsupported Rasta values (structs,
+  tuples, unions) are passed as Java `Object` only through an explicit bridge wrapper later.
+- Full exception-union type checking is specified in [errors.md](errors.md); the bootstrap
+  bridge implements the runtime behavior.

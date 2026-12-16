@@ -27,7 +27,7 @@ public final class BlockNode extends ExprNode {
 
     /** Evaluate in the given env without opening another scope. Used for bodies. */
     public Object evalIn(Env env) {
-        Object last = RastaValues.NADA;
+        Object last = RastaValues.UNIT;
         for (ExprNode statement : statements) {
             last = statement.eval(env);
         }

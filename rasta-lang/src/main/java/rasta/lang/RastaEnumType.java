@@ -20,7 +20,7 @@ public record RastaEnumType(String name, List<String> variants) {
     public RastaEnumValue variant(String variant) {
         int i = indexOf(variant);
         if (i < 0) {
-            throw new RastaClot("enum " + name + " has no variant " + variant);
+            throw new RastaPanic("enum " + name + " has no variant " + variant);
         }
         return variant(i);
     }

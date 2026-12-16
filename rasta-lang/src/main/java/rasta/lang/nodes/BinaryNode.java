@@ -2,7 +2,7 @@ package rasta.lang.nodes;
 
 import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
-import rasta.lang.RastaClot;
+import rasta.lang.RastaPanic;
 import rasta.lang.RastaEnumValue;
 import rasta.lang.RastaValues;
 
@@ -53,7 +53,7 @@ public final class BinaryNode extends ExprNode {
             case "<=" -> compare(l, r, op);
             case ">" -> compare(l, r, op);
             case ">=" -> compare(l, r, op);
-            default -> throw new RastaClot("unknown operator: " + op);
+            default -> throw new RastaPanic("unknown operator: " + op);
         };
     }
 
@@ -76,17 +76,17 @@ public final class BinaryNode extends ExprNode {
                 case "*" -> ll * rl;
                 case "/" -> {
                     if (rl == 0L) {
-                        throw new RastaClot("divide by zero");
+                        throw new RastaPanic("divide by zero");
                     }
                     yield ll / rl;
                 }
                 case "%" -> {
                     if (rl == 0L) {
-                        throw new RastaClot("modulo by zero");
+                        throw new RastaPanic("modulo by zero");
                     }
                     yield ll % rl;
                 }
-                default -> throw new RastaClot("bad operator: " + operator);
+                default -> throw new RastaPanic("bad operator: " + operator);
             };
         }
         if (isNumber(l) && isNumber(r)) {
@@ -98,21 +98,21 @@ public final class BinaryNode extends ExprNode {
                 case "*" -> ld * rd;
                 case "/" -> ld / rd;
                 case "%" -> ld % rd;
-                default -> throw new RastaClot("bad operator: " + operator);
+                default -> throw new RastaPanic("bad operator: " + operator);
             };
         }
-        throw new RastaClot(operator + ": want numbers, got " + RastaValues.typeName(l)
+        throw new RastaPanic(operator + ": want numbers, got " + RastaValues.typeName(l)
                 + " and " + RastaValues.typeName(r));
     }
 
     private boolean equal(Object l, Object r) {
         if (l instanceof RastaEnumValue le || r instanceof RastaEnumValue re) {
             if (!(l instanceof RastaEnumValue lenum) || !(r instanceof RastaEnumValue renum)) {
-                throw new RastaClot("cannot compare enum and " + RastaValues.typeName(
+                throw new RastaPanic("cannot compare enum and " + RastaValues.typeName(
                         l instanceof RastaEnumValue ? r : l));
             }
             if (!lenum.type().equals(renum.type())) {
-                throw new RastaClot("enum types differ: " + lenum.type().name()
+                throw new RastaPanic("enum types differ: " + lenum.type().name()
                         + " and " + renum.type().name());
             }
             return lenum.equals(renum);
@@ -130,11 +130,11 @@ public final class BinaryNode extends ExprNode {
         int cmp;
         if (l instanceof RastaEnumValue || r instanceof RastaEnumValue) {
             if (!(l instanceof RastaEnumValue le) || !(r instanceof RastaEnumValue re)) {
-                throw new RastaClot(operator + ": compare enums with enums only, got "
+                throw new RastaPanic(operator + ": compare enums with enums only, got "
                         + RastaValues.typeName(l) + " and " + RastaValues.typeName(r));
             }
             if (!le.type().equals(re.type())) {
-                throw new RastaClot(operator + ": enum types differ: " + le.type().name()
+                throw new RastaPanic(operator + ": enum types differ: " + le.type().name()
                         + " and " + re.type().name());
             }
             cmp = Integer.compare(le.ordinal(), re.ordinal());
@@ -147,7 +147,7 @@ public final class BinaryNode extends ExprNode {
         } else if (l instanceof String ls && r instanceof String rs) {
             cmp = ls.compareTo(rs);
         } else {
-            throw new RastaClot(operator + ": want two numbers or two Texts, got "
+            throw new RastaPanic(operator + ": want two numbers or two Texts, got "
                     + RastaValues.typeName(l) + " and " + RastaValues.typeName(r));
         }
         return switch (operator) {
@@ -155,7 +155,7 @@ public final class BinaryNode extends ExprNode {
             case "<=" -> cmp <= 0;
             case ">" -> cmp > 0;
             case ">=" -> cmp >= 0;
-            default -> throw new RastaClot("bad comparison: " + operator);
+            default -> throw new RastaPanic("bad comparison: " + operator);
         };
     }
 

@@ -84,7 +84,7 @@ class RastaLspServerTest {
     @Test
     void fullSessionDiagnosticsCompletionHoverSemanticTokens() throws Exception {
         String uri = "file:///tmp/demo.rasta";
-        String good = "wuk main() {\\n    fix x = 1;\\n    print(x);\\n}\\n";
+        String good = "fn main() {\\n    let x = 1;\\n    print(x);\\n}\\n";
         String open = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{"
                 + "\"textDocument\":{\"uri\":\"" + uri + "\",\"languageId\":\"rasta\",\"version\":1,\"text\":\"" + good + "\"}}}";
         String completion = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/completion\",\"params\":{"
@@ -93,7 +93,7 @@ class RastaLspServerTest {
                 + "\"textDocument\":{\"uri\":\"" + uri + "\"},\"position\":{\"line\":0,\"character\":1}}}";
         String semantic = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/semanticTokens/full\",\"params\":{"
                 + "\"textDocument\":{\"uri\":\"" + uri + "\"}}}";
-        String bad = "fix x = ;";
+        String bad = "let x = ;";
         String change = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{"
                 + "\"textDocument\":{\"uri\":\"" + uri + "\",\"version\":2},"
                 + "\"contentChanges\":[{\"text\":\"" + bad + "\"}]}}";
@@ -113,15 +113,17 @@ class RastaLspServerTest {
         for (JsonElement item : items) {
             labels.add(item.getAsJsonObject().get("label").getAsString());
         }
-        assertTrue(labels.contains("fix"), labels.toString());
+        assertTrue(labels.contains("let"), labels.toString());
         assertTrue(labels.contains("struct"), labels.toString());
+        assertTrue(labels.contains("union"), labels.toString());
+        assertTrue(labels.contains("discriminant"), labels.toString());
         assertTrue(labels.contains("print"), labels.toString());
         assertTrue(labels.contains("main"), labels.toString());
 
-        // Hover on `wuk`.
+        // Hover on `fn`.
         JsonObject hoverResult = responseById(replies, 3).getAsJsonObject("result");
         String hoverText = hoverResult.getAsJsonObject("contents").get("value").getAsString();
-        assertTrue(hoverText.contains("**wuk**"), hoverText);
+        assertTrue(hoverText.contains("**fn**"), hoverText);
 
         // Semantic tokens: non-empty, multiple of 5 numbers.
         JsonArray data = responseById(replies, 4).getAsJsonObject("result").getAsJsonArray("data");
@@ -151,7 +153,7 @@ class RastaLspServerTest {
         }
         assertTrue(labels.contains("print"), labels.toString());
         assertTrue(labels.contains("pred"), labels.toString());
-        assertFalse(labels.contains("wuk"), labels.toString());
+        assertFalse(labels.contains("fn"), labels.toString());
     }
 
     @Test

@@ -12,33 +12,33 @@ Draft syntax:
 
 ```rasta
 trait Show {
-    wuk show(self) -> Text;
+    fn show(self) -> Text;
 }
 
 struct Point { x: Int, y: Int }
 
 give Show for Point {
-    wuk show(self) -> Text {
+    fn show(self) -> Text {
         "(" + self.x + ", " + self.y + ")"
     }
 }
 
-wuk render<T: Show>(value: T) -> Text {
+fn render<T: Show>(value: T) -> Text {
     value.show()
 }
 
-fix p = Point { x: 1, y: 2 };
+let p = Point { x: 1, y: 2 };
 print(render(p));        // specialized render<Point>, direct call
 ```
 
 - `trait` = contract only; methods may be required (no bodies) or default bodies.
 - `give Trait for Type { ... }` implements the contract for a nominal type
-  (struct, enum, valahala, builtin where allowed). One `give` per (trait, type) pair.
-- Bounds: `wuk f<T: Show + Measure>(x: T)` — conjunction with `+`. No trait inheritance.
+  (struct, enum, builtin where allowed). One `give` per (trait, type) pair.
+- Bounds: `fn f<T: Show + Measure>(x: T)` — conjunction with `+`. No trait inheritance.
 - Trait methods dispatch statically on the bound. `T: Show` in a generic context does
   not exist as a runtime value type: you cannot hold "some Show" without choosing
   monomorphization.
-- Monomorphization rules: specialize generic wuks per concrete type at static call
+- Monomorphization rules: specialize generic functions per concrete type at static call
   sites; recursive generics terminate at concrete instantiation; trait method calls on
   `self` resolve to the concrete `give`. Coherence: orphan rule — a `give` must be in
   the module owning the trait or the type. Overlap rejected.
@@ -55,14 +55,14 @@ Draft syntax:
 
 ```rasta
 interface Display {
-    wuk display(self) -> Text;
+    fn display(self) -> Text;
 }
 
 give Display for Point {
-    wuk display(self) -> Text { "Point" }
+    fn display(self) -> Text { "Point" }
 }
 
-wuk shout(x: Display) -> Text {
+fn shout(x: Display) -> Text {
     x.display() + "!"
 }
 ```
@@ -73,7 +73,7 @@ wuk shout(x: Display) -> Text {
   at the call/assignment boundary.
 - Coercion: `Point` value → `Display` handle at an expected-interface boundary.
   Explicit in the type, automatic at the edge (no hidden vtable on ordinary structs).
-- No null interface handles. Absence = `Point | Nada` / `Display | Nada`.
+- Interface handles stay present. Absence = `Point | ()` / `Display | ()`.
 - Interfaces do not extend interfaces. Need two capabilities? Take two params or a
   tuple `(A, B)` of handles, or declare one interface with the combined method set.
   No diamond inheritance, ever.
@@ -92,7 +92,7 @@ wuk shout(x: Display) -> Text {
 | Heterogeneous values behind one behavior | `interface` handle → dynamic dispatch |
 | One of a closed set of unrelated types | anonymous union `A` or `B` + `is` |
 | Named finite cases, ordered, no payload | `enum` |
-| Data with named fields | `struct` / `valahala` |
+| Data with named fields | `struct` |
 
 No `extends` for any of them. Behavior is given, not inherited.
 

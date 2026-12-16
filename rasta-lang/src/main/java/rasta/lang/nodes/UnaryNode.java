@@ -2,7 +2,7 @@ package rasta.lang.nodes;
 
 import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
-import rasta.lang.RastaClot;
+import rasta.lang.RastaPanic;
 import rasta.lang.RastaValues;
 
 public final class UnaryNode extends ExprNode {
@@ -30,8 +30,8 @@ public final class UnaryNode extends ExprNode {
             if (v instanceof Double d) {
                 return -d;
             }
-            throw new RastaClot("-: want number, got " + RastaValues.typeName(v));
+            throw new RastaPanic("-: want number, got " + RastaValues.typeName(v));
         }
-        throw new RastaClot("unknown unary operator: " + op);
+        throw new RastaPanic("unknown unary operator: " + op);
     }
 }

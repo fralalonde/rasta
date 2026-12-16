@@ -12,8 +12,8 @@ class LexerTest {
 
     @Test
     void lexesCoreTokens() {
-        List<Token> tokens = new Lexer("fix x = 12 + 3.5; // blaze\n\"one\\nlove\"", "t.rasta").tokenize();
-        assertEquals(Type.KW_FIX, tokens.get(0).type);
+        List<Token> tokens = new Lexer("let x = 12 + 3.5; // blaze\n\"one\\nlove\"", "t.rasta").tokenize();
+        assertEquals(Type.KW_LET, tokens.get(0).type);
         assertEquals(Type.IDENT, tokens.get(1).type);
         assertEquals(Type.EQ, tokens.get(2).type);
         assertEquals(Type.INT, tokens.get(3).type);
@@ -45,7 +45,7 @@ class LexerTest {
     @Test
     void rejectsBadCharacterWithLocation() {
         RastaSyntaxException e = assertThrows(RastaSyntaxException.class,
-                () -> new Lexer("fix x = 1;\n@", "bad.rasta").tokenize());
+                () -> new Lexer("let x = 1;\n@", "bad.rasta").tokenize());
         assertTrue(e.getMessage().contains("bad.rasta:2:1"));
     }
 

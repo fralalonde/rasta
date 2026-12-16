@@ -11,6 +11,7 @@ import java.util.List;
 import org.apache.maven.cling.MavenCling;
 import org.graalvm.polyglot.PolyglotException;
 import rasta.jah.kdl.KdlException;
+import rasta.lang.RastaErrors;
 import rasta.lang.RastaRunner;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
@@ -104,7 +105,7 @@ public final class Jah {
             out.flush();
             return 0;
         } catch (PolyglotException e) {
-            err.println("clot: " + e.getMessage());
+            err.println(RastaErrors.format(e));
             return 1;
         } catch (IOException e) {
             err.println("jah: " + e.getMessage());
@@ -130,7 +131,7 @@ public final class Jah {
             out.println("irie: " + file.getFileName());
             return 0;
         } catch (RastaSyntaxException e) {
-            err.println("clot: " + e.getMessage());
+            err.println("error: " + e.getMessage());
             return 1;
         } catch (IOException e) {
             err.println("jah: " + e.getMessage());
@@ -178,7 +179,7 @@ public final class Jah {
                     """.formatted(name, name, name), StandardCharsets.UTF_8);
             Files.writeString(dir.resolve("src").resolve("main.rasta"), """
                     // %s — made by jah.
-                    wuk main() {
+                    fn main() {
                         print("One love from %s");
                     }
                     """.formatted(name, name), StandardCharsets.UTF_8);

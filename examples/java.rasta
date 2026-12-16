@@ -1,0 +1,31 @@
+// Java FFI: class handles, constructors, postfix methods, checked Err, ? catch, ! unwrap.
+
+fn main() {
+    let sb = javaClass("java.lang.StringBuilder").new("one");
+    sb.append(" love");
+    print(sb.toString());
+    print("length = " + sb.length());
+
+    let xs = javaClass("java.util.ArrayList").new();
+    xs.add("lion");
+    xs.add("heart");
+    print("size = " + xs.size() + ", first = " + xs.get(0));
+
+    print("max = " + javaClass("java.lang.Math").max(7, 42));
+    print("parsed = " + javaClass("java.lang.Integer").parseInt("42")!);
+
+    let missing = javaClass("java.lang.Class").forName("no.such.Class");
+    match missing {
+        Err(e) => print("checked: " + e.getMessage()),
+        ok => print("loaded: " + ok),
+    }
+
+    let bad = javaClass("java.lang.Integer").parseInt("nope")?;
+    match bad {
+        Err(e) => print("runtime caught: " + e.getMessage()),
+        ok => print("parsed: " + ok),
+    }
+
+    let list = javaClass("java.util.ArrayList").new();
+    print("foreign reflection = " + list.reflect().kind);
+}

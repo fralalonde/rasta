@@ -8,72 +8,80 @@ Blunt overview. No inheritance anywhere. Closed world, clear rules.
 |---|---|---|
 | `Int` | `42`, `-7` | 64-bit signed |
 | `Float` | `3.14` | 64-bit; `Int` promotes in mixed math |
-| `Bool` | `true`, `false` | no truthy numbers |
+| `Bool` | `true`, `false` | strict; truth follows `Bool` values |
 | `Text` | `"one love"` | UTF-16 text; `.length` |
-| `Nada` | `nada` | absence value. No null. |
-| `Clot` | caught `e` | error value, `.message` |
-| `Wuk` | `wuk(x) { x }` | function value |
+| `()` | `()` | unit type, empty value |
+| `Err<E>` | `Err(value)` | error payload wrapper, `.value` |
+| `Fn` | `fn(x) { x }` | function value |
 
-`nada` is not a hole and not null. A `wuk` or block with nothing to return gives `nada`.
-A failure is not `nada`; it is a Clot. Optional values are unions: `T | Nada`.
+`()` is the unit value and unit type. Quiet blocks, missing `else` branches, and `return;`
+produce `()`. Every value is present. Expected failures use `Err<E>` inside a union.
+Defects call `panic(msg)` and unwind to the thread/dread default handler. See
+[errors.md](errors.md).
 
 ## Composite types
 
 - **Tuples**: `(T1, T2, ...)`; values `(a, b, ...)`; access `.0`, `.1`; size with `len`.
 - **Structs**: nominal, closed fields. Declared with `struct Name { field: Type, ... }`.
-  Construct with `Name { field: value, ... }`. Field access `.field`. No methods, no inheritance.
-  Behavior comes from traits/interfaces.
-- **Enums**: nominal, closed, ordered variants. Values are first-class. See [enums.md](enums.md).
-- **Unions**: anonymous structural sums `A | B | C`. No declaration needed. See [unions.md](unions.md).
-- **Value types**: `valahala Name { ... }` values by default; `ref T` explicit reference. See [valahala.md](valahala.md).
-- **Functions**: `T1 -> T2 -> R`; arity checked at call sites. Generic functions via trait bounds.
+  Construct with `Name { field: value, ... }`. Field access `.field`. Field updates replace
+  the binding. No methods, no inheritance. Behavior comes from traits/interfaces.
+- **Enums**: nominal, closed, ordered scalar variants. Values are first-class. See [enums.md](enums.md).
+- **Declared unions**: nominal closed tagged sums with payload variants, declared by `union Name { ... }`. Each union has a companion ordered tag enum `Name.Tag`. See [unions.md](unions.md).
+- **Anonymous unions**: inline structural sums `A | B | C` with `is` narrowing. See [unions.md](unions.md).
+- **Values and references**: values are inline by default; `ref T` is reserved for explicit reference types.
+- **Functions**: `T1 -> T2 -> ... -> R`; arity checked at call sites. Generic functions use trait bounds.
 
 ## No inheritance
 
 There is no `extends`, no subclass, no open class, no virtual-by-default hierarchy.
 
 - Structs and enums are final.
-- Enums have variants, not subtypes. A `Tide` is not an `Int`; `ord` is explicit.
-- Traits do not inherit traits. Combine bounds with `+`: `T: Read + Write`.
-- Interfaces do not form hierarchies. A function takes the exact interface contract it needs.
-- Polymorphism comes in three clean forms:
-  1. **Generic over a trait** — monomorphized, static dispatch, no vtable. See [traits.md](traits.md).
-  2. **Union type** — one of a closed set of member types, narrowed with `is`. See [unions.md](unions.md).
-  3. **Interface** — dynamic dispatch handle for one contract, no inheritance tree. See [traits.md](traits.md).
+- Enums have variants, not subtypes. A `Tide` is distinct from `Int`; `ord` converts explicitly.
+- Traits compose with `+` bounds and belong to no inheritance tree.
+- Interfaces are standalone contracts with no hierarchy.
+- Polymorphism takes three clean forms:
+  1. **Trait bound** — monomorphized, static dispatch, no vtable. See [traits.md](traits.md).
+  2. **Union type** — a closed set of member types, narrowed with `is`. See [unions.md](unions.md).
+  3. **Interface** — dynamic dispatch handle for one contract. See [traits.md](traits.md).
 
-Composition beats hierarchy. Store fields; pass contracts.
+Composition handles reuse. Fields hold data; functions hold contracts.
 
 ## Equality and order
 
-- `==`/`!=`: value equality for tuples, structs, enums, numbers (Int/Float promote), Text, Bool, Nada.
-  Functions have identity equality. Mixing enum types or enum with non-enum = Clot/static error.
+- `==`/`!=`: value equality for tuples, structs, enums, numbers (Int/Float promote), Text, Bool, `()`.
+  Functions have identity equality. Mixing enum types or enum with non-enum is a panic/static error.
 - `< <= > >=`: Int, Float, Text (lexicographic), and same-type enums (ordinal order).
-  Other types = Clot/static error.
-- Structs/tuples compare structurally. Fields all take part.
+  Other types are panic/static error.
+- Structs/tuples compare structurally. Every field takes part.
 
 ## Inference
 
 Full Hindley-Milner for the core. Unions join branches and annotations; traits bound
 generics; enums/tuples/structs are nominal/structural types. See [inference.md](inference.md).
 
-No annotations required for ordinary wuks. Annotate at boundaries where a union or
-interface is the point. Annotations are checked, never trusted blindly.
+Annotations stay optional for ordinary fns. Annotate at boundaries where a union or
+interface is the point. Annotations are checked against inference.
 
 ## Builtin schemes
 
 ```text
-print : forall a. a -> Nada
-len   : Text -> Int  |  (a, b) -> Int  // overloading resolved statically
+print : forall a. a -> ()
+len   : Text -> Int  |  (a, b, ...) -> Int  // overload resolved statically
 ord   : Enum -> Int
-succ  : E -> E        // E same enum type; Clot/static error at last
-pred  : E -> E        // E same enum type; Clot/static error at first
+succ  : E -> E        // E same enum type; panic/static error at last
+pred  : E -> E        // E same enum type; panic/static error at first
+panic : Text -> Never // unwinds to thread/dread default handler
+Err   : a -> Err<a>   // error payload constructor
+discriminant : forall U:Union. U -> U.Tag   // active variant as companion tag enum
 +     : Int|Float math rules; Text + a -> Text
-!= == : same type -> Bool (numeric Int/Float promotion allowed)
+== != : same type -> Bool (numeric Int/Float promotion allowed)
 ```
 
-## Status — blunt
+## Status
 
-Runtime in bootstrap v0: all values above exist and behave as described. Static HM
-checking, anonymous union annotations, trait/interface type checking, `is` narrowing, and
-`valahala`/`ref` are designed here and in the linked docs; the bootstrap parser still
-enforces syntax and runtime Clots. Design docs are contracts for the checker.
+Runtime in bootstrap v0: all values above exist and behave as described, including unit
+`()`, `Err(value)` with `.value`, `!` unwrap, declared `union` values, companion tag enums
+via `discriminant`, and panic handling. Static HM checking, anonymous union annotations,
+trait/interface checking, `is` narrowing, and `ref` are designed here and in linked docs. The parser enforces syntax; runtime panics cover unchecked mistakes until the
+checker lands. Java interop unions, `?` suffix, and foreign `!` unwrapping follow
+[errors.md](errors.md).

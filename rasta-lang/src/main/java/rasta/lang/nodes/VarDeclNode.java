@@ -4,7 +4,7 @@ import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
 import rasta.lang.RastaValues;
 
-/** {@code fix x = e;} (fixed) or {@code vary x = e;} (movable). */
+/** {@code let x = e;} (fixed) or {@code mut x = e;} (movable). */
 public final class VarDeclNode extends ExprNode {
 
     private final String name;
@@ -23,6 +23,6 @@ public final class VarDeclNode extends ExprNode {
     public Object eval(Env env) {
         Object value = init.eval(env);
         env.declare(name, value, mutable);
-        return RastaValues.NADA;
+        return RastaValues.UNIT;
     }
 }

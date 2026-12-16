@@ -8,13 +8,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import rasta.lang.Env;
-import rasta.lang.RastaClot;
+import rasta.lang.RastaPanic;
 import rasta.lang.RastaValues;
 
 /**
  * Structured concurrency. All spawns launch on virtual threads, all must finish
- * before the dread leaves. A Clot in any child becomes a Clot of the dread.
- * No async. No await. No leaked tasks.
+ * before the dread leaves. A panic in any child is delivered to the caller after
+ * siblings finish. No async. No await. No leaked tasks.
  */
 public final class DreadNode extends ExprNode {
 
@@ -28,7 +28,7 @@ public final class DreadNode extends ExprNode {
     @Override
     public Object eval(Env env) {
         if (spawns.length == 0) {
-            return RastaValues.NADA;
+            return RastaValues.UNIT;
         }
         ExecutorService crew = Executors.newThreadPerTaskExecutor(
                 Thread.ofVirtual().name("dread-", 0).factory());
@@ -43,19 +43,19 @@ public final class DreadNode extends ExprNode {
                     future.get();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    throw new RastaClot("dread interrupted");
+                    throw new RastaPanic("dread interrupted");
                 } catch (ExecutionException e) {
                     Throwable cause = e.getCause();
-                    if (cause instanceof RastaClot clot) {
-                        throw clot;
+                    if (cause instanceof RastaPanic panic) {
+                        throw panic;
                     }
                     if (cause instanceof RuntimeException runtime) {
                         throw runtime;
                     }
-                    throw new RastaClot("dread failed: " + cause);
+                    throw new RastaPanic("dread failed: " + cause);
                 }
             }
         }
-        return RastaValues.NADA;
+        return RastaValues.UNIT;
     }
 }

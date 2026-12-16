@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.junit.jupiter.api.Test;
 
@@ -30,27 +33,32 @@ class DreadTest {
     }
 
     @Test
-    void clotInSpawnWaitsForSiblingsThenBleeds() {
-        String out = RastaTestSupport.output("""
-                clot {
-                    dread {
-                        spawn { bleed "bad blood"; }
-                        spawn { print("sibling done"); }
-                    }
-                } catch e {
-                    print("caught " + e.message);
-                }
-                """);
-        List<String> lines = Arrays.asList(out.split("\n"));
-        assertEquals(List.of("sibling done", "caught bad blood"), lines);
+    void panicInSpawnWaitsForSiblingsThenReachesCaller() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        PolyglotException e = assertThrows(PolyglotException.class, () -> {
+            try (Context context = Context.newBuilder(RastaLanguage.ID)
+                    .out(out)
+                    .err(out)
+                    .option("engine.WarnInterpreterOnly", "false")
+                    .build()) {
+                context.eval(RastaLanguage.ID, """
+                        dread {
+                            spawn { panic("bad blood"); }
+                            spawn { print("sibling done"); }
+                        }
+                        """);
+            }
+        });
+        assertEquals("sibling done", out.toString(StandardCharsets.UTF_8).replace("\r\n", "\n").trim());
+        assertTrue(e.getMessage().contains("bad blood"), e.getMessage());
     }
 
     @Test
-    void uncaughtDreadClotReachesCaller() {
+    void uncaughtDreadPanicReachesCaller() {
         PolyglotException e = assertThrows(PolyglotException.class,
                 () -> RastaTestSupport.output("""
                         dread {
-                            spawn { bleed "bad blood"; }
+                            spawn { panic("bad blood"); }
                         }
                         """));
         assertTrue(e.isGuestException());
@@ -58,9 +66,9 @@ class DreadTest {
     }
 
     @Test
-    void dreadsGetASnapshotNotASharedVary() {
+    void dreadsGetASnapshotNotASharedMut() {
         assertEquals(0L, RastaTestSupport.evalLong("""
-                vary x = 0;
+                mut x = 0;
                 dread {
                     spawn { x = 5; }
                 }

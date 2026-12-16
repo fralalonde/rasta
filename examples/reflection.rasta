@@ -1,0 +1,30 @@
+// Runtime reflection: values and type objects expose kind, name, fields, variants, arity.
+
+struct Point { x: Int, y: Int }
+enum Tide { Low, Slack, High }
+union Shape { Point, Circle(Float), Rect(Float, Float) }
+
+fn greet(name) {
+    "hello " + name
+}
+
+fn main() {
+    let p = Point { x: 1, y: 2 };
+    let info = p.reflect();
+    print(info.kind + " " + info.name);
+    print("fields: " + info.field_names + " types: " + info.field_types);
+    print("counts: " + info.field_count);
+
+    let fnInfo = greet.reflect();
+    print(fnInfo.kind + " " + fnInfo.name + " arity=" + fnInfo.arity);
+
+    let enumInfo = Tide.reflect();
+    print(enumInfo.kind + " " + enumInfo.variant_names);
+
+    let unionInfo = Shape.Rect(1.0, 2.0).reflect();
+    print(unionInfo.kind + " variants=" + unionInfo.variant_names
+        + " arities=" + unionInfo.variant_arities
+        + " types=" + unionInfo.variant_types);
+
+    print("primitive " + 42.reflect().name + ", " + "text".reflect().kind);
+}

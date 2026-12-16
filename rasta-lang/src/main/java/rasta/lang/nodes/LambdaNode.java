@@ -4,7 +4,7 @@ import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
 import rasta.lang.RastaFunction;
 
-/** {@code wuk(x) { ... }} as an expression. First-class wuk. */
+/** {@code fn(x) { ... }} as an expression. First-class fn. */
 public final class LambdaNode extends ExprNode {
 
     private final String[] params;

@@ -1,0 +1,60 @@
+// Pattern matching: literals, guards, bindings, declared unions, enums, structs, and Err.
+
+enum Tide { Low, Slack, High }
+
+struct Point { x: Int, y: Int }
+
+union Shape {
+    Point,
+    Circle(Float),
+    Rect(Float, Float),
+}
+
+fn describe(value) {
+    match value {
+        Shape.Point => "origin",
+        Shape.Circle(r) if r > 10.0 => "big circle " + r,
+        Shape.Circle(r) => "circle " + r,
+        Shape.Rect(w, h) => "rect " + (w * h),
+        _ => "something else",
+    }
+}
+
+fn locate(value) {
+    match value {
+        Point { x: 0, y } => "on y-axis at " + y,
+        Point { x, y: 0 } => "on x-axis at " + x,
+        Point { x, y } => "at (" + x + ", " + y + ")",
+        _ => "not a point",
+    }
+}
+
+fn orElse(value, fallback) {
+    match value {
+        Err(reason) => fallback,
+        ok => ok,
+    }
+}
+
+fn main() {
+    let shapes = (Shape.Point, Shape.Circle(2.5), Shape.Circle(12.0), Shape.Rect(3.0, 4.0));
+    print(shapes.0.describe());
+    print(shapes.1.describe());
+    print(shapes.2.describe());
+    print(shapes.3.describe());
+
+    print(locate(Point { x: 0, y: 5 }));
+    print(locate(Point { x: 7, y: 0 }));
+    print(locate(Point { x: 3, y: 4 }));
+
+    print("fallback = " + orElse(Err("nope"), 99));
+    print("value = " + orElse(7, 99));
+
+    let tide = High;
+    let label = match tide {
+        Low => "low",
+        Slack => "slack",
+        High => "high",
+    };
+    print("tide = " + label);
+}

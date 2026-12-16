@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.graalvm.polyglot.PolyglotException;
+import rasta.lang.RastaErrors;
 import rasta.lang.RastaRunner;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
@@ -82,7 +83,7 @@ public final class Rastac {
             out.println("irie: " + file.getFileName());
             return 0;
         } catch (RastaSyntaxException e) {
-            err.println("clot: " + e.getMessage());
+            err.println("error: " + e.getMessage());
             return 1;
         } catch (IOException e) {
             err.println("rastac: " + e.getMessage());
@@ -101,7 +102,7 @@ public final class Rastac {
             out.flush();
             return 0;
         } catch (PolyglotException e) {
-            err.println("clot: " + e.getMessage());
+            err.println(RastaErrors.format(e));
             return 1;
         } catch (IOException e) {
             err.println("rastac: " + e.getMessage());

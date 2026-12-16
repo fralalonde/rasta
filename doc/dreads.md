@@ -1,7 +1,7 @@
 # Dreads
 
 Threads are Babylon. Rasta runs **dreads**: structured concurrency on JVM virtual threads.
-No async. No await. No fire-and-forget. No leaked tasks.
+Tasks launch inside `dread`, join before it returns, and panics travel whole.
 
 ## Syntax
 
@@ -16,54 +16,49 @@ print("all joined");
 
 - `dread { ... }` holds `spawn { ... }` blocks only. Nothing else. Blunt.
 - Every `spawn` starts on a virtual thread (named `dread-N`).
-- `dread` **joins all** children before it leaves. Always. Even if one fails.
-- `dread` value is `nada`.
+- `dread` **joins all** children before it leaves. Always. Even if one panics.
+- `dread` value is `()`.
 - `spawn` outside `dread` = syntax error.
 
-## Failure
+## Panics
 
-If any spawn raises a Clot:
-
-1. Siblings still run to completion (structured, not abandoned).
-2. Dread raises that Clot to its caller.
-3. Caller can heal with `clot { dread { ... } } catch e { ... }`.
+A panic in a child goes straight to that thread's default panic handler. The structured
+scope still joins every sibling before the panic reaches the caller:
 
 ```rasta
-clot {
-    dread {
-        spawn { bleed "one child buckled"; }
-        spawn { print("sibling still finishes"); }
-    }
-} catch e {
-    print("healed: " + e.message);
+dread {
+    spawn { panic("one child buckled"); }
+    spawn { print("sibling still finishes"); }
 }
+// sibling prints first, then the panic reaches the caller's default handler
 ```
 
-Output: sibling finishes, then heal prints. No silent loss.
+Expected failures stay values: return `T | Err<E>` from a helper and pass the union
+through the dread. See [errors.md](errors.md).
 
 ## Isolation, blunt
 
-Each spawn gets a **snapshot** of the enclosing bindings. Assigning `vary x` in a spawn
+Each spawn gets a **snapshot** of the enclosing bindings. Assigning `mut x` in a spawn
 does not change parent `x`. Dreads communicate by values, not shared mutable spray.
 
 ```rasta
-vary x = 0;
+mut x = 0;
 dread { spawn { x = 5; } }
 x   // still 0
 ```
 
-Caveat, v0: functions capture their original env; a closure that mutates an outer `vary`
-still mutates that env from any dread. Don't share mutable state across dreads. Real
-message passing / channels come with the concurrency stdlib. One love, no races.
+Caveat, v0: functions capture their original env; a closure that mutates an outer `mut`
+still mutates that env from any dread. Share values, keep mutable state per task. Message
+passing and channels live in the concurrency stdlib design.
 
-## Why no async
+## Why structured
 
-Async/await splits every function into colored pieces. Dreads don't. Structured scope
-does the join; virtual threads are cheap; Clots propagate in a straight line.
+Every scope owns its children. Structured scope does the join; virtual threads are cheap;
+panic unwinds in a straight line to the thread's default handler.
 
 ## Planned
 
-- typed dread handles / scoped tasks beyond fire-and-join
-- channels (mailbox, no shared `vary`)
+- typed dread handles / scoped tasks beyond spawn-and-join
+- channels (mailbox, shared state by messages)
 - cancellation that still joins
 - deterministic `jah test` hooks for dread order

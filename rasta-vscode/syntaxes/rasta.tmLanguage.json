@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Rasta",
+  "scopeName": "source.rasta",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#booleans" },
+    { "include": "#functions" },
+    { "include": "#types" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.rasta",
+          "begin": "//",
+          "end": "$"
+        },
+        {
+          "name": "comment.block.rasta",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.rasta",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.rasta",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.rasta",
+      "match": "\\b\\d+(\\.\\d+)?\\b"
+    },
+    "keywords": {
+      "name": "keyword.control.rasta",
+      "match": "\\b(fn|let|mut|if|else|enum|struct|union|match|dread|spawn|return|ref|trait|interface|give|is)\\b"
+    },
+    "booleans": {
+      "name": "constant.language.boolean.rasta",
+      "match": "\\b(true|false)\\b"
+    },
+    "functions": {
+      "match": "(\\bfn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "keyword.control.rasta" },
+        "2": { "name": "entity.name.function.rasta" }
+      }
+    },
+    "types": {
+      "name": "entity.name.type.rasta",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    },
+    "operators": {
+      "name": "keyword.operator.rasta",
+      "match": "(==|!=|<=|>=|&&|\\|\\||->|=>|[+\\-*/%=!<>&|?])"
+    }
+  }
+}

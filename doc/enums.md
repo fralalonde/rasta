@@ -11,14 +11,17 @@ enum Tide { Low, Slack, High }
 
 - `enum Name { Variant, Variant, ... }`
 - At least one variant. Capitalized by convention, not required by lexer.
-- Variants live in the current scope as fixed bindings. Also qualified: `Tide.Low`.
+- Variants live in the current scope as immutable bindings. Also qualified: `Tide.Low`.
+- Declared `union Name { ... }` also creates a companion tag enum `Name.Tag` with the same
+  variant names and ordinals; `discriminant(unionValue)` returns its value. See
+  [unions.md](unions.md).
 - Duplicate variant, variant named like the enum, empty enum: syntax error.
 - No inheritance. No payloads on variants. Closed set.
 
 ## Use
 
 ```rasta
-fix t = Slack;
+let t = Slack;
 print(t);              // Tide.Slack
 print(Tide.High);      // Tide.High
 print(ord(t));         // 1
@@ -30,26 +33,26 @@ print(Low == Tide.Low); // true
 
 Variants are ordinary values:
 
-- assign to `fix`/`vary`, pass to `wuk`, return from `wuk`, store in structs/tuples/unions
+- assign to `let`/`mut`, pass to `fn`, return from `fn`, store in structs/tuples/unions
 - compare with `== !=` and order with `< <= > >=` by ordinal inside the same enum type
-- comparing different enum types or an enum with a non-enum is a Clot (and static error later)
+- comparing different enum types or an enum with a non-enum is a panic (and static error later)
 - `print` renders `Type.Variant`
 - `ord(e)` → `Int` ordinal, 0-based
-- `succ(e)` → next variant; past last = Clot
-- `pred(e)` → previous variant; before first = Clot
+- `succ(e)` → next variant; past last = panic
+- `pred(e)` → previous variant; before first = panic
 
 ## With structs and unions
 
 ```rasta
 struct Window { tide: Tide, height: Int }
 
-wuk calm(w: Window | Nada) -> Text {
+fn calm(w: Window | ()) -> Text {
     // planned narrowing: if w is Window { ... }
-    if w is Nada { "no window" } else { "window" }
+    if w is () { "quiet view" } else { "window open" }
 }
 ```
 
-Enums compose in anonymous unions without declarations: `Tide | Nada`, `Tide | Text`.
+Enums compose in anonymous unions inline: `Tide | ()`, `Tide | Text`.
 A union of two enum types stays two tags; `is` tests the member type.
 
 ## Runtime shape (bootstrap)

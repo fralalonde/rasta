@@ -12,11 +12,11 @@ class TupleStructTest {
     @Test
     void tuplesIndexNestAndCompare() {
         assertEquals(2L, RastaTestSupport.evalLong("""
-                fix pair = (1, 2, 3);
+                let pair = (1, 2, 3);
                 pair.1
                 """));
         assertEquals(7L, RastaTestSupport.evalLong("""
-                fix nested = ((1, 2), (3, 7));
+                let nested = ((1, 2), (3, 7));
                 nested.1.1
                 """));
         assertEquals("(1, a, true)", RastaTestSupport.output("""
@@ -28,13 +28,13 @@ class TupleStructTest {
         assertTrue(RastaTestSupport.evalBool("(1, \"a\") == (1, \"a\")"));
         assertEquals(2L, RastaTestSupport.evalLong("len((1, 2))"));
         assertEquals(9L, RastaTestSupport.evalLong("""
-                fix grouped = (1 + 2) * 3;
+                let grouped = (1 + 2) * 3;
                 grouped
                 """));
     }
 
     @Test
-    void tupleBadIndexIsAClot() {
+    void tupleBadIndexPanics() {
         PolyglotException e = assertThrows(PolyglotException.class, () ->
                 RastaTestSupport.evalLong("(1, 2).5"));
         assertTrue(e.isGuestException());
@@ -45,12 +45,12 @@ class TupleStructTest {
     void structsDeclareConstructReadAndCompare() {
         assertEquals(3L, RastaTestSupport.evalLong("""
                 struct Point { x: Int, y: Int }
-                fix p = Point { x: 1, y: 2 };
+                let p = Point { x: 1, y: 2 };
                 p.x + p.y
                 """));
         assertEquals("Point { x: 1, y: 2 }", RastaTestSupport.output("""
                 struct Point { x: Int, y: Int }
-                fix p = Point { y: 2, x: 1 };
+                let p = Point { y: 2, x: 1 };
                 print(p);
                 """));
         assertTrue(RastaTestSupport.evalBool("""
@@ -59,18 +59,18 @@ class TupleStructTest {
                 """));
         assertEquals("love", RastaTestSupport.evalText("""
                 struct Vec { a: Int | Text, b: (Int, Text) }
-                fix v = Vec { a: "one", b: (1, "love") };
-                fix label = v.b.1;
+                let v = Vec { a: "one", b: (1, "love") };
+                let label = v.b.1;
                 label
                 """));
     }
 
     @Test
-    void structMistakesAreClots() {
+    void structMistakesPanic() {
         PolyglotException missing = assertThrows(PolyglotException.class, () ->
                 RastaTestSupport.evalLong("""
                         struct Point { x: Int, y: Int }
-                        fix p = Point { x: 1 };
+                        let p = Point { x: 1 };
                         1
                         """));
         assertTrue(missing.isGuestException());
@@ -79,7 +79,7 @@ class TupleStructTest {
         PolyglotException unknown = assertThrows(PolyglotException.class, () ->
                 RastaTestSupport.evalLong("""
                         struct Point { x: Int, y: Int }
-                        fix p = Point { x: 1, y: 2, z: 3 };
+                        let p = Point { x: 1, y: 2, z: 3 };
                         1
                         """));
         assertTrue(unknown.getMessage().contains("has no field z"), unknown.getMessage());
@@ -87,14 +87,14 @@ class TupleStructTest {
         PolyglotException noField = assertThrows(PolyglotException.class, () ->
                 RastaTestSupport.evalLong("""
                         struct Point { x: Int, y: Int }
-                        fix p = Point { x: 1, y: 2 };
+                        let p = Point { x: 1, y: 2 };
                         p.z
                         """));
         assertTrue(noField.getMessage().contains("no field .z"), noField.getMessage());
 
         PolyglotException notStruct = assertThrows(PolyglotException.class, () ->
                 RastaTestSupport.evalLong("""
-                        fix Point = 1;
+                        let Point = 1;
                         Point { x: 1 }
                         """));
         assertTrue(notStruct.getMessage().contains("not a struct"), notStruct.getMessage());
@@ -103,11 +103,11 @@ class TupleStructTest {
     @Test
     void structLiteralDoesNotEatIfConditionBlock() {
         assertEquals(1L, RastaTestSupport.evalLong("""
-                fix ready = true;
+                let ready = true;
                 if ready { 1 } else { 0 }
                 """));
         assertEquals(2L, RastaTestSupport.evalLong("""
-                fix ready = false;
+                let ready = false;
                 if ready { 1 }
                 else { 2 }
                 """));

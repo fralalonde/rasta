@@ -13,35 +13,38 @@ import rasta.lang.parser.Token.Type;
 final class RastaLspFeatures {
 
     static final List<String> KEYWORDS = List.of(
-            "wuk", "fix", "vary", "if", "else", "true", "false", "nada",
-            "clot", "catch", "bleed", "dread", "spawn", "return", "enum", "struct");
+            "fn", "let", "mut", "if", "else", "true", "false",
+            "dread", "spawn", "return", "enum", "struct", "union", "match");
 
-    static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred");
+    static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "javaClass");
 
     private static final Map<String, String> HOVER = new LinkedHashMap<>();
 
     static {
-        HOVER.put("wuk", "**wuk** — function. Named `wuk name(a, b) { ... }` or lambda `wuk(x) { ... }`. Last expression is the value.");
-        HOVER.put("fix", "**fix** — fixed binding. `fix x = 1;` No reassignment. Shadowing allowed.");
-        HOVER.put("vary", "**vary** — movable binding. `vary x = 1;` Reassign with `x = 2;`.");
-        HOVER.put("if", "**if** — expression. Condition must be `Bool`. Missing `else` gives `nada`.");
+        HOVER.put("fn", "**fn** — function. Named `fn name(a, b) { ... }` or lambda `fn(x) { ... }`. Last expression is the value.");
+        HOVER.put("let", "**let** — immutable binding. `let x = 1;` Shadowing allowed.");
+        HOVER.put("mut", "**mut** — mutable binding. `mut x = 1;` Reassign with `x = 2;`.");
+        HOVER.put("if", "**if** — expression. Condition must be `Bool`. Missing `else` gives `()`.");
         HOVER.put("else", "**else** — branch for `if`. Supports `else if` chains.");
         HOVER.put("true", "**true** — `Bool` literal.");
         HOVER.put("false", "**false** — `Bool` literal.");
-        HOVER.put("nada", "**nada** — absence value. Not null.");
-        HOVER.put("clot", "**clot** — error handling expression. `clot { risky } catch e { heal }`. `e` is a Clot value with `.message`.");
-        HOVER.put("catch", "**catch** — catches a Clot from `clot { ... }`: `catch e { ... }`.");
-        HOVER.put("bleed", "**bleed** — raise a Clot: `bleed \"reason\";`.");
         HOVER.put("dread", "**dread** — structured concurrency scope. Holds `spawn { ... }` blocks only. Joins all before leaving.");
         HOVER.put("spawn", "**spawn** — one child task inside `dread { ... }`.");
-        HOVER.put("return", "**return** — early return from a `wuk`. `return expr;` or `return;` for `nada`.");
+        HOVER.put("return", "**return** — early return from a `fn`. `return expr;` or `return;` for `()`.");
         HOVER.put("enum", "**enum** — closed ordered first-class enum. `enum Tide { Low, Slack, High }`. Variants are values; use `ord`, `succ`, `pred`.");
-        HOVER.put("struct", "**struct** — nominal closed struct. `struct Point { x: Int, y: Int }`. Construct with `Point { x: 1, y: 2 }`. No inheritance.");
-        HOVER.put("print", "**print(x)** — write rendered `x` + newline, returns `nada`.");
+        HOVER.put("struct", "**struct** — nominal closed struct. `struct Point { x: Int, y: Int }`. Construct with `Point { x: 1, y: 2 }`.");
+        HOVER.put("union", "**union** — nominal tagged union with payload variants. `union Shape { Point, Circle(Float) }`. Construct with `Shape.Point` or `Shape.Circle(1.5)`; companion tag enum is `Shape.Tag`.");
+        HOVER.put("discriminant", "**discriminant(u)** — bridge from union to enum: returns the active variant as the union's companion tag enum `Name.Tag`.");
+        HOVER.put("print", "**print(x)** — write rendered `x` + newline, returns `()`.");
         HOVER.put("len", "**len(x)** — `Int` length of `Text` or `Tuple`.");
         HOVER.put("ord", "**ord(e)** — `Int` ordinal of an enum value.");
-        HOVER.put("succ", "**succ(e)** — next enum variant; Clot past the last.");
-        HOVER.put("pred", "**pred(e)** — previous enum variant; Clot before the first.");
+        HOVER.put("succ", "**succ(e)** — next enum variant; panics past the last.");
+        HOVER.put("pred", "**pred(e)** — previous enum variant; panics before the first.");
+        HOVER.put("match", "**match** — pattern matching expression. `match value { pattern => result, _ => fallback }`. Patterns: literals, `_`, lowercase bindings, `Enum.Variant`, `Union.Variant(payloads)`, `Err(p)`, tuples, `Struct { fields }`; optional `if` guard.");
+        HOVER.put("panic", "**panic(msg)** — unwind to the current thread/dread default panic handler. Not a value.");
+        HOVER.put("Err", "**Err(value)** — error value wrapper. Unions carry success or `Err<E>`; payload is `.value`.");
+        HOVER.put("reflect", "**reflect(value)** — runtime reflection record. Also callable postfix: `value.reflect()`. Fields: `kind`, `name`, `arity`, `field_count`, `field_names`, `field_types`, `variant_count`, `variant_names`, `variant_arities`, `variant_types`.");
+        HOVER.put("javaClass", "**javaClass(name)** — Java FFI class handle. `.new(args)` constructs; static methods and fields work on the handle; instances use postfix method calls. Checked exceptions become `Err`, RuntimeExceptions panic unless the call ends with `?`.");
     }
 
     private RastaLspFeatures() {

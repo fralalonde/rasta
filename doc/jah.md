@@ -23,7 +23,7 @@ cd myapp && jah build validate
 jah serve
 ```
 
-`jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `wuk main()`, it runs it.
+`jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `fn main()`, it runs it.
 No Maven startup for `run`/`check` — fast.
 
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
@@ -115,6 +115,7 @@ Release = tag. No version edits in POMs or Jahfiles. No version in artifact file
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
 | `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah. |
+| `rasta-vscode` | extension | VS Code extension; packaged with `vsce`, speaks LSP to `jah serve`. |
 | `rastac` | yes | compiler front-end CLI: `check`, `run` |
 | `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp` |
 

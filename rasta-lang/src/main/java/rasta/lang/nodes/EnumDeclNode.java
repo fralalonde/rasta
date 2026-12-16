@@ -26,6 +26,6 @@ public final class EnumDeclNode extends ExprNode {
         for (int i = 0; i < variants.length; i++) {
             env.declare(variants[i], type.variant(i), false);
         }
-        return RastaValues.NADA;
+        return RastaValues.UNIT;
     }
 }

@@ -1,50 +1,76 @@
 # Hindley-Milner
 
-Full Hindley-Milner inference. Because why not. No type annotations needed. Ever required.
-Spec first. Bootstrap v0 checks types at runtime; the checker is milestone #1.
+Full Hindley-Milner inference. Because why not. Annotations stay optional. Spec first.
+Bootstrap v0 checks types at runtime; the checker is milestone #1.
 
 ## Types
 
 ```text
-Type   ::= Int | Float | Bool | Text | Nada | Clot
-         | EnumName | StructName | (Type, ...) | StructName { f: Type, ... }
+Type   ::= Int | Float | Bool | Text | ()
+         | Err<E>                      // error wrapper
+         | EnumName | UnionName | StructName | (Type, ...) | StructName { f: Type, ... }
          | A | B                       // anonymous union, inline
          | ref Type                    // explicit reference
-         | Type "->" Type              // wuk
+         | Type "->" Type              // fn
          | "forall" a1 ... an. Type    // scheme
 ```
 
-- `Int` = 64-bit, `Float` = 64-bit. Mixed arithmetic promotes `Int` to `Float` (numeric rule).
-- `Nada` is one value. No null. `T | Nada` is the no-null optional.
-- `Clot` is the error value. `bleed` has bottom result; reason is `Text`.
-- Enums nominal (closed ordered variants, no payloads, no inheritance).
+- `Int` = 64-bit, `Float` = 64-bit. Mixed arithmetic promotes `Int` to `Float`.
+- `()` is the unit type and value. `T | ()` is the present-optional union; absence is `()`.
+- `Err<E>` wraps expected failures. `panic` returns `Never`/bottom and unwinds to the
+  thread/dread default handler. Foreign calls map checked exceptions into `Err<E1 | E2>`;
+  RuntimeException is absent unless the call uses `?`, which adds it to the error union.
+  See [errors.md](errors.md).
+- Enums nominal (closed ordered scalar variants, no payloads, no inheritance).
+- Declared `union Name { Variant(T...), ... }` introduces a nominal closed tagged sum:
+  each unit variant has type `Name`; each payload variant is a constructor
+  `T1 -> ... -> Tn -> Name`; declaration order gives ordinal. Its companion ordered enum is
+  `Name.Tag`, and `discriminant : Name -> Name.Tag` maps a value to the active tag.
 - Structs nominal closed field sets (no inheritance); tuples structural positional.
 - Unions anonymous structural sums; rules in [unions.md](unions.md).
 - Traits bound generic parameters and are monomorphized; interfaces are explicit dynamic
-  handle types. See [traits.md](traits.md). No subtyping hierarchy outside `A <: A | B`
+  handle types. See [traits.md](traits.md). No inheritance hierarchy outside `A <: A | B`
   and Int→Float numeric promotion.
 
 ## Algorithm
 
 Standard Damas-Milner, algorithm W (or J), with union join and trait constraints:
 
-- `fix x = e;` → infer `e`, **generalize** free type vars not in env → `forall`. Let-polymorphism.
-- `vary x = e;` → infer, **no generalization** (mutable binding stays monomorphic).
-- `wuk f(a, b) { body }` → fresh type vars for params, infer body, unify with result;
+- `let x = e;` → infer `e`, **generalize** free type vars not in env → `forall`. Let-polymorphism.
+- `mut x = e;` → infer, **no generalization** (mutable binding stays monomorphic).
+- `fn f(a, b) { body }` → fresh type vars for params, infer body, unify with result;
   generalize at binding site. Recursive name in scope as monomorphic during inference,
   generalized after.
-- Lambda `wuk(x) { body }` → `tvar -> tvar`, not generalized until bound with `fix`/`wuk`.
+- Lambda `fn(x) { body }` → `tvar -> tvar`, not generalized until bound with `let`/`fn`.
 - Application `f(a)` → unify `type(f)` with `type(a) -> fresh`; a union-typed parameter
   accepts any member via subtyping/expected-type check.
-- `if c { a } else { b }` → `c : Bool`; no-else unifies branch with `Nada`.
+- `if c { a } else { b }` → `c : Bool`; no-else unifies branch with `()`.
   Branch results join: `join(A, B) = A | B` (flattened, deduped) when they differ.
-- Blocks: infer each statement; value = last. Declarations contribute `Nada`.
+- Blocks: infer each statement; value = last. Declarations contribute `()`.
 - `enum` declaration introduces nominal type `Name` and fixed bindings for each variant
   (`Name.Variant : Name`); `ord : Name -> Int`; `succ`/`pred : Name -> Name`.
 - `struct` declaration introduces nominal constructor `Name { f: T, ... } -> Name` and
-  field projections `Name.f : Name -> T`. Literal checks all fields exact.
+  field projections `Name.f : Name -> T`. Literal checks exact fields.
 - Tuple literal `(e1, ..., en)` → `(T1, ..., Tn)`; `.i` projection requires literal index < n.
-- `return e` / `bleed e`: bottom for the escaping branch; `bleed` reason `Text`.
+  `()` is the unit value, not a zero-tuple.
+- `return expr` gives `()` in statement position; `return` participates in function return type.
+- `panic : Text -> Never`; bottom unifies with every expected type. No exception effect.
+- Postfix `expr!` removes every `| Err<...>` member from `expr`'s union type: `T | Err<E>`
+  becomes `T`; `A | B | Err<E>` becomes `A | B`; bare `Err<E>` becomes `Never`. At runtime a
+  success value passes through and an `Err` payload panics (foreign Exception payloads panic too).
+- Foreign call `expr?` widens the call's error union with `RuntimeException`: base `T` becomes
+  `T | Err<RuntimeException>`, and `T | Err<E...>` becomes `T | Err<E... | RuntimeException>`.
+  Checked exceptions from Java `throws` clauses already enter `Err<...>` without `?`.
+- Pattern matching: each arm pattern narrows the subject type in its arm scope; lowercase
+  bindings take the narrowed type; union/struct/tuple patterns destructure nominal and
+  product members; guards must be `Bool`. Exhaustiveness/reachability checking uses the
+  closed enum/union variant sets and literal/tuple/struct shapes.
+- Reflection: `reflect : forall a. a -> Reflection`; reflection metadata fields are typed
+  Text, Int, and tuples of Text/Int. Compile-time reflection for compiler plugins shares
+  this metadata schema over checked declarations and types.
+- Java FFI: `javaClass : Text -> JavaClass`; `.new` and method calls resolve overloads at
+  the bridge, checked exceptions join `Err<ForeignException...>`, unchecked RuntimeExceptions
+  panic unless `?` adds `Err<RuntimeException>`, and Java null crosses as `()`.
 - Union narrowing `is`: in `if x is T` then-branch narrow to `T`, else branch subtract `T`
   from `x`'s union. Flow-sensitive, lexical. Rules in [unions.md](unions.md).
 - Trait bounds: `f<T: Show>` adds constraint `T: Show`; resolved at instantiation;
@@ -55,19 +81,25 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
 ## Builtin schemes
 
 ```text
-print : forall a. a -> Nada
+print : forall a. a -> ()
 len   : Text -> Int  |  (a, b, ...) -> Int
 ord   : forall E:Enum. E -> Int
-succ  : forall E:Enum. E -> E        // partial: Clot at last
-pred  : forall E:Enum. E -> E        // partial: Clot at first
+succ  : forall E:Enum. E -> E        // partial: panic at last
+pred  : forall E:Enum. E -> E        // partial: panic at first
+panic : Text -> Never
+Err   : forall a. a -> Err<a>
+discriminant : forall U:Union. U -> U.Tag
 +     : Int|Int->Int, Float|Float->Float, Int|Float->Float, Float|Int->Float,
         Text -> forall a. a -> Text    // renders other side (bootstrap rule)
 - * / % : numeric variants with Int->Float promotion
 < <= > >= : Int->Int->Bool | Float variants | Text->Text->Bool | E:Enum -> E -> Bool
 == != : forall a. a -> a -> Bool      // numeric Int/Float promotion allowed; enums same type
-!     : Bool -> Bool
+!     : Bool -> Bool                    // prefix negation; postfix ! unwraps a union result
 && || : Bool -> Bool -> Bool          // short-circuit
 ```
+
+Java interop schemes follow [errors.md](errors.md): declared checked exceptions become
+`| Err<...>`; `?` adds `RuntimeException` to that union.
 
 ## Errors
 
@@ -75,25 +107,29 @@ Blunt diagnostics. Unify mismatch shows both types and the source span.
 Example:
 
 ```rasta
-wuk add1(x) { x + 1 }
+fn add1(x) { x + 1 }
 add1("no")      // error: Text vs Int at `x + 1`
 ```
 
 Rejected before run. No runtime surprise for this class of bug.
-Recoverable: report first error, stop. No cascade novel.
+Recoverable diagnostics report the first error and stop.
 
 ## Status
 
-- [x] Spec (this doc + types/unions/enums/traits)
+- [x] Spec (this doc + types/unions/enums/traits/errors)
 - [ ] Collect constraints / infer
 - [ ] Unify + generalize + occurs check
 - [ ] Builtin schemes + numeric promotion rules
 - [ ] Enum/struct/tuple nominal/structural checking
 - [ ] Anonymous union join/subtyping + `is` narrowing
 - [ ] Trait bounds / interface coercion checking
-- [ ] `clot`/`bleed` effects (simple: `bleed` reason Text, effects later)
+- [x] Declared `union` declarations, payload constructors, companion tag enums, `discriminant`
+- [x] Postfix `!` unwrap runtime behavior (type removal specified above)
+- [x] Runtime Java FFI bridge, `?`/`!` call behavior, reflection metadata, pattern matching
+- [ ] Static pattern exhaustiveness / unreachable arm checking
+- [ ] Static foreign call error unions + `?`/`!` interop typing
 - [ ] `rastac check` runs HM, not just parser
-- [ ] Optional annotations checked against inferred type (never required)
+- [ ] Optional annotations checked against inferred type
 - [ ] JVM bytecode emits erased types
 
-Bootstrap runtime still catches type errors as Clots. That is the safety net until W lands.
+Bootstrap runtime catches type errors as panics. That safety net stays until W lands.

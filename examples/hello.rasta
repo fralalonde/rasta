@@ -1,4 +1,4 @@
 // One love. Blunt.
-wuk main() {
+fn main() {
     print("One love from Rasta");
 }

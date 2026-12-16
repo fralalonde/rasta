@@ -1,48 +1,48 @@
-// Church numerals: numbers as pure wuks. First-class wuks, curried calls, closures.
+// Church numerals: numbers as pure functions. First-class functions, curried calls, closures.
 // No lists. No loops. Just application.
 
-fix zero = wuk(f) { wuk(x) { x } };
+let zero = fn(f) { fn(x) { x } };
 
-fix succ = wuk(n) {
-    wuk(f) {
-        wuk(x) { f(n(f)(x)) }
+let succ = fn(n) {
+    fn(f) {
+        fn(x) { f(n(f)(x)) }
     }
 };
 
-fix add = wuk(m) {
-    wuk(n) {
-        wuk(f) {
-            wuk(x) { m(f)(n(f)(x)) }
+let add = fn(m) {
+    fn(n) {
+        fn(f) {
+            fn(x) { m(f)(n(f)(x)) }
         }
     }
 };
 
-fix mul = wuk(m) {
-    wuk(n) {
-        wuk(f) {
-            wuk(x) { m(n(f))(x) }
+let mul = fn(m) {
+    fn(n) {
+        fn(f) {
+            fn(x) { m(n(f))(x) }
         }
     }
 };
 
-fix pow = wuk(m) {
-    wuk(n) { n(m) }
+let pow = fn(m) {
+    fn(n) { n(m) }
 };
 
-wuk fromInt(n) {
+fn fromInt(n) {
     if n == 0 { zero } else { succ(fromInt(n - 1)) }
 }
 
-wuk toInt(n) {
-    n(wuk(x) { x + 1 })(0)
+fn toInt(n) {
+    n(fn(x) { x + 1 })(0)
 }
 
-wuk main() {
-    fix two = succ(succ(zero));
-    fix three = succ(two);
-    fix five = add(two)(three);
-    fix six = mul(two)(three);
-    fix eight = pow(two)(three);
+fn main() {
+    let two = succ(succ(zero));
+    let three = succ(two);
+    let five = add(two)(three);
+    let six = mul(two)(three);
+    let eight = pow(two)(three);
     print("two   = " + toInt(two));
     print("three = " + toInt(three));
     print("2 + 3 = " + toInt(five));

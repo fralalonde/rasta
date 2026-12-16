@@ -5,7 +5,7 @@ import rasta.lang.Env;
 import rasta.lang.RastaFunction;
 import rasta.lang.RastaValues;
 
-/** {@code wuk name(params) { body }}. Immutable binding, closure over enclosing env. */
+/** {@code fn name(params) { body }}. Immutable binding, closure over enclosing env. */
 public final class FunctionDeclNode extends ExprNode {
 
     private final String name;
@@ -24,6 +24,6 @@ public final class FunctionDeclNode extends ExprNode {
     public Object eval(Env env) {
         RastaFunction fn = new RastaFunction(name, params, body, env);
         env.declare(name, fn, false);
-        return RastaValues.NADA;
+        return RastaValues.UNIT;
     }
 }

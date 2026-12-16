@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import rasta.lang.Env;
-import rasta.lang.RastaClot;
+import rasta.lang.RastaPanic;
 import rasta.lang.RastaStructType;
 import rasta.lang.RastaStructValue;
 import rasta.lang.RastaValues;
@@ -31,13 +31,13 @@ public final class StructLitNode extends ExprNode {
     public Object eval(Env env) {
         Object typeValue = env.lookup(typeName);
         if (!(typeValue instanceof RastaStructType type)) {
-            throw new RastaClot(typeName + " is not a struct");
+            throw new RastaPanic(typeName + " is not a struct");
         }
         Map<String, Object> fields = new LinkedHashMap<>();
         for (int i = 0; i < fieldNames.length; i++) {
             String field = fieldNames[i];
             if (!type.hasField(field)) {
-                throw new RastaClot("struct " + type.name() + " has no field " + field);
+                throw new RastaPanic("struct " + type.name() + " has no field " + field);
             }
             fields.put(field, values[i].eval(env));
         }
@@ -48,7 +48,7 @@ public final class StructLitNode extends ExprNode {
             }
         }
         if (!missing.isEmpty()) {
-            throw new RastaClot("struct " + type.name() + " misses fields: " + String.join(", ", missing));
+            throw new RastaPanic("struct " + type.name() + " misses fields: " + String.join(", ", missing));
         }
         return new RastaStructValue(type, fields);
     }

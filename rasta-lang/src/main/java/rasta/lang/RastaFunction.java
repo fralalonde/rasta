@@ -3,7 +3,7 @@ package rasta.lang;
 import java.util.List;
 import rasta.lang.nodes.BlockNode;
 
-/** A wuk: closure or builtin. Immutable. Safe to share across dreads. */
+/** A fn: closure or builtin. Immutable. Safe to share across dreads. */
 public final class RastaFunction {
 
     @FunctionalInterface
@@ -50,12 +50,12 @@ public final class RastaFunction {
 
     public Object call(List<Object> args, Env callerEnv) {
         if (args.size() != params.length) {
-            throw new RastaClot(name + " wants " + params.length + " args, got " + args.size());
+            throw new RastaPanic(name + " wants " + params.length + " args, got " + args.size());
         }
         if (builtin != null) {
             return builtin.call(args, callerEnv);
         }
-        // Closure env is shared on purpose: captured vary bindings stay live.
+        // Closure env is shared on purpose: captured mut bindings stay live.
         Env bodyEnv = closure.child();
         for (int i = 0; i < params.length; i++) {
             bodyEnv.declare(params[i], args.get(i), false);

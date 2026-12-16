@@ -12,24 +12,21 @@ public final class Lexer {
     private static final Map<String, Type> KEYWORDS = new HashMap<>();
 
     static {
-        KEYWORDS.put("wuk", Type.KW_WUK);
-        KEYWORDS.put("fix", Type.KW_FIX);
-        KEYWORDS.put("vary", Type.KW_VARY);
+        KEYWORDS.put("fn", Type.KW_FN);
+        KEYWORDS.put("let", Type.KW_LET);
+        KEYWORDS.put("mut", Type.KW_MUT);
         KEYWORDS.put("if", Type.KW_IF);
         KEYWORDS.put("else", Type.KW_ELSE);
         KEYWORDS.put("true", Type.KW_TRUE);
         KEYWORDS.put("false", Type.KW_FALSE);
-        KEYWORDS.put("nada", Type.KW_NADA);
-        KEYWORDS.put("clot", Type.KW_CLOT);
-        KEYWORDS.put("catch", Type.KW_CATCH);
-        KEYWORDS.put("bleed", Type.KW_BLEED);
         KEYWORDS.put("dread", Type.KW_DREAD);
         KEYWORDS.put("spawn", Type.KW_SPAWN);
         KEYWORDS.put("return", Type.KW_RETURN);
         KEYWORDS.put("enum", Type.KW_ENUM);
         KEYWORDS.put("struct", Type.KW_STRUCT);
+        KEYWORDS.put("union", Type.KW_UNION);
+        KEYWORDS.put("match", Type.KW_MATCH);
         // Reserved. Parser says "not yet" with a reason.
-        KEYWORDS.put("valahala", Type.KW_VALAHALA);
         KEYWORDS.put("ref", Type.KW_REF);
         KEYWORDS.put("trait", Type.KW_TRAIT);
         KEYWORDS.put("interface", Type.KW_INTERFACE);
@@ -182,10 +179,14 @@ public final class Lexer {
             case ';' -> add(Type.SEMI, ";", startLine, startCol);
             case ':' -> add(Type.COLON, ":", startLine, startCol);
             case '.' -> add(Type.DOT, ".", startLine, startCol);
+            case '?' -> add(Type.QUESTION, "?", startLine, startCol);
             case '=' -> {
                 if (n == '=') {
                     advance();
                     add(Type.EQ_EQ, "==", startLine, startCol);
+                } else if (n == '>') {
+                    advance();
+                    add(Type.FAT_ARROW, "=>", startLine, startCol);
                 } else {
                     add(Type.EQ, "=", startLine, startCol);
                 }

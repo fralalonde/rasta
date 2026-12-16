@@ -4,7 +4,7 @@ import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
 import rasta.lang.RastaValues;
 
-/** {@code x = e;} — only for bindings made with {@code vary}. */
+/** {@code x = e;} — only for bindings made with {@code mut}. */
 public final class AssignNode extends ExprNode {
 
     private final String name;
@@ -20,6 +20,6 @@ public final class AssignNode extends ExprNode {
     @Override
     public Object eval(Env env) {
         env.assign(name, value.eval(env));
-        return RastaValues.NADA;
+        return RastaValues.UNIT;
     }
 }

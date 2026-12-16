@@ -1,26 +1,16 @@
-// Dreads = structured concurrency on virtual threads.
-// No async. No await. Dread leaves only after all spawns finish.
-// A Clot in any spawn becomes a Clot of the dread.
+// Dreads are structured concurrency on virtual threads.
+// Every spawn joins before the dread scope leaves. One love, no races.
 
-wuk job(name) {
+fn job(name) {
     print("dread " + name + " starts");
     print("dread " + name + " done");
 }
 
-wuk main() {
+fn main() {
     dread {
         spawn { job("lookout"); }
         spawn { job("helm"); }
         spawn { job("galley"); }
     }
     print("all dreads joined. one love.");
-
-    clot {
-        dread {
-            spawn { bleed "one child buckled"; }
-            spawn { print("sibling still finishes"); }
-        }
-    } catch e {
-        print("healed: " + e.message);
-    }
 }

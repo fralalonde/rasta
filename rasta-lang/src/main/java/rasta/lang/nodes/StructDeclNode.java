@@ -23,7 +23,8 @@ public final class StructDeclNode extends ExprNode {
 
     @Override
     public Object eval(Env env) {
-        env.declare(name, new RastaStructType(name, Arrays.asList(fieldNames)), false);
-        return RastaValues.NADA;
+        env.declare(name, new RastaStructType(name,
+                Arrays.asList(fieldNames), Arrays.asList(fieldTypes)), false);
+        return RastaValues.UNIT;
     }
 }

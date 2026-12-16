@@ -19,20 +19,21 @@ Point any LSP client at `jah serve` with `.rasta` files. Zero execution, zero co
 
 `keyword`, `function`, `variable`, `type`, `string`, `number`, `comment`, `operator`, `boolean`.
 
-Comments (`//`, `/* */`), strings, numbers, keywords, declared names (`wuk`, `struct`,
+Comments (`//`, `/* */`), strings, numbers, keywords, declared names (`fn`, `struct`,
 `enum`), builtins, uppercase type names, operators. No modifiers.
 
 ## Completion
 
-Keywords: `wuk fix vary if else true false nada clot catch bleed dread spawn return enum struct`.
-Builtins: `print len ord succ pred`. Plus identifiers already in the buffer.
+Keywords: `fn let mut if else true false dread spawn return enum struct union match`.
+Builtins: `print len ord succ pred panic Err discriminant reflect javaClass`. Plus identifiers already in the buffer.
 Kind: keyword 14, builtin 3, identifier 6. Prefix under cursor filters; trigger char `.`.
 
 ## Hover
 
-Returns markdown for live keywords and builtins (`wuk`, `fix`, `vary`, `if`, `clot`,
-`bleed`, `dread`, `spawn`, `return`, `enum`, `struct`, `print`, `len`, `ord`, `succ`,
-`pred`, etc.) with the word range. Unknown words → null.
+Returns markdown for live keywords and builtins (`fn`, `let`, `mut`, `if`, `dread`,
+`spawn`, `return`, `enum`, `struct`, `union`, `match`, `discriminant`, `reflect`,
+`javaClass`, `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, etc.) with the word
+range. Unknown words → null.
 
 ## Architecture
 
@@ -65,3 +66,15 @@ clients should advertise `textDocumentSync: 1`. Diagnostics update on open and c
 `rasta-lsp/src/test/java/rasta/lsp/RastaLspServerTest.java` drives the server over
 framed stdio: initialize capabilities, open/change diagnostics, completion, hover,
 semantic tokens, prefix filtering, unknown method error.
+
+## VS Code extension
+
+The `rasta-vscode/` module packages a dependency-free VS Code extension with a small
+JSON-RPC LSP client. It spawns `jah serve`, forwards document sync, publishes diagnostics,
+and registers completion, hover, and semantic-tokens providers. Package and install:
+
+```sh
+cd rasta-vscode
+npx @vscode/vsce package
+code --install-extension rasta-vscode-0.0.1.vsix
+```

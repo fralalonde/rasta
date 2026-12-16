@@ -1,0 +1,101 @@
+{
+  "name": "rasta-vscode",
+  "displayName": "Rasta",
+  "description": "Rasta language support using the Rasta LSP server (jah serve).",
+  "version": "0.0.1",
+  "publisher": "rasta",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fralalonde/rasta.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:rasta",
+    "workspaceContains:Jahfile",
+    "workspaceContains:Jahfile.kdl"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "rasta",
+        "aliases": [
+          "Rasta",
+          "rasta"
+        ],
+        "extensions": [
+          ".rasta"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rasta",
+        "scopeName": "source.rasta",
+        "path": "./syntaxes/rasta.tmLanguage.json"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "rasta",
+        "scopes": {
+          "keyword": [
+            "keyword.control.rasta",
+            "keyword.other.rasta"
+          ],
+          "function": [
+            "entity.name.function.rasta"
+          ],
+          "variable": [
+            "variable.other.rasta"
+          ],
+          "type": [
+            "entity.name.type.rasta"
+          ],
+          "string": [
+            "string.quoted.double.rasta"
+          ],
+          "number": [
+            "constant.numeric.rasta"
+          ],
+          "comment": [
+            "comment.line.double-slash.rasta",
+            "comment.block.rasta"
+          ],
+          "operator": [
+            "keyword.operator.rasta"
+          ],
+          "boolean": [
+            "constant.language.boolean.rasta"
+          ]
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Rasta",
+      "properties": {
+        "rasta.languageServer.command": {
+          "type": "string",
+          "default": "jah",
+          "description": "Command that starts the Rasta LSP server. Use an absolute path if jah is not on PATH."
+        },
+        "rasta.languageServer.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "serve"
+          ],
+          "description": "Arguments passed to the language server command."
+        }
+      }
+    }
+  }
+}

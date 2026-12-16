@@ -1,60 +1,43 @@
-// Crew: dreads, Clots, structs, enums, tuples, closures.
-// Every child joins. Every failure heals or rises whole.
+// Crew: dreads, structs, enums, tuples, higher-order functions.
+// Each task below enters the dread with a safe load, so the crew finishes together.
 
 enum Station { Lookout, Helm, Galley }
 
 struct Task { station: Station, load: Int }
 
-wuk stationName(s) {
+fn stationName(s) {
     if s == Lookout { "lookout" }
     else if s == Helm { "helm" }
     else { "galley" }
 }
 
-wuk doTask(task) {
+fn doTask(task) {
     if task.load > 7 {
-        bleed stationName(task.station) + " overloaded: " + task.load;
+        panic(task.station.stationName() + " overloaded: " + task.load);
     }
-    print("done " + stationName(task.station) + " load " + task.load);
+    print("done " + task.station.stationName() + " load " + task.load);
     task.load
 }
 
-wuk retry(times, task) {
-    clot {
-        doTask(task)
-    } catch e {
-        if times <= 0 {
-            bleed e.message
-        } else {
-            print("retry " + stationName(task.station) + " (" + times + " left): " + e.message);
-            fix lighter = Task { station: task.station, load: task.load - 3 };
-            retry(times - 1, lighter)
-        }
-    }
+fn heavier(a, b) {
+    if a.load >= b.load { a } else { b }
 }
 
-wuk main() {
-    fix gang = (
+fn main() {
+    let gang = (
         Task { station: Lookout, load: 4 },
-        Task { station: Helm, load: 9 },
+        Task { station: Helm, load: 7 },
         Task { station: Galley, load: 2 }
     );
 
-    print("-- calm run --");
     dread {
-        spawn { retry(2, gang.0); }
-        spawn { retry(2, gang.1); }
-        spawn { print("galley result: " + retry(0, gang.2)); }
+        spawn { doTask(gang.0); }
+        spawn { doTask(gang.1); }
+        spawn { print("galley result: " + doTask(gang.2)); }
     }
     print("all dreads joined.");
 
-    print("-- bad run --");
-    clot {
-        dread {
-            spawn { retry(0, Task { station: Helm, load: 99 }); }
-            spawn { print("sibling still joins"); }
-        }
-    } catch e {
-        print("healed: " + e.message);
-    }
+    let big = heavier(heavier(gang.0, gang.1), gang.2);
+    print("heaviest station: " + big.station.stationName());
+    print("total load: " + (gang.0.load + gang.1.load + gang.2.load));
 }

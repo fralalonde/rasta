@@ -22,11 +22,11 @@ final class RastaSemanticTokens {
     private static final int BOOLEAN = 8;
 
     private static final Set<String> KEYWORDS = Set.of(
-            "wuk", "fix", "vary", "if", "else", "true", "false", "nada",
-            "clot", "catch", "bleed", "dread", "spawn", "return", "enum", "struct",
-            "valahala", "ref", "trait", "interface", "give", "is");
+            "fn", "let", "mut", "if", "else", "true", "false",
+            "dread", "spawn", "return", "enum", "struct", "union", "match",
+            "ref", "trait", "interface", "give", "is");
 
-    private static final Set<String> BUILTINS = Set.of("print", "len", "ord", "succ", "pred");
+    private static final Set<String> BUILTINS = Set.of("print", "len", "ord", "succ", "pred", "panic", "discriminant", "reflect", "javaClass");
 
     record Span(int line, int start, int length, int type) {
     }
@@ -161,7 +161,7 @@ final class RastaSemanticTokens {
                     type = KEYWORD;
                 } else if (BUILTINS.contains(word)) {
                     type = FUNCTION;
-                } else if ("wuk".equals(pendingDecl)) {
+                } else if ("fn".equals(pendingDecl)) {
                     type = FUNCTION;
                 } else if ("type".equals(pendingDecl)) {
                     type = TYPE;
@@ -171,10 +171,10 @@ final class RastaSemanticTokens {
                     type = VARIABLE;
                 }
                 spans.add(new Span(line, startCol, i - start, type));
-                if (word.equals("wuk")) {
-                    pendingDecl = "wuk";
-                } else if (word.equals("struct") || word.equals("enum")
-                        || word.equals("valahala") || word.equals("trait")
+                if (word.equals("fn")) {
+                    pendingDecl = "fn";
+                } else if (word.equals("struct") || word.equals("enum") || word.equals("union")
+                        || word.equals("trait")
                         || word.equals("interface")) {
                     pendingDecl = "type";
                 } else {

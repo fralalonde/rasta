@@ -1,0 +1,7 @@
+.gitignore
+.git-versioned-pom.xml
+.vscode/**
+node_modules/**
+*.vsix
+pom.xml
+README.md

@@ -16,14 +16,14 @@ class ParserTest {
     @Test
     void parsesWholeSurface() {
         BlockNode program = parse("""
-                // functions, lets, ifs, clots, dreads
-                wuk add(a, b) { a + b }
+                // functions, lets, ifs, panics, dreads
+                fn add(a, b) { a + b }
 
-                fix x = add(1, 2);
-                vary y = 0;
+                let x = add(1, 2);
+                mut y = 0;
                 y = x;
                 if y > 0 && !false {
-                    print("wuk " + y);
+                    print("fn " + y);
                     print("length=" + "love".length);
                 } else if y == 0 {
                     print("zero");
@@ -31,12 +31,12 @@ class ParserTest {
                     print("naw");
                 }
 
-                wuk risky(v) {
-                    if v < 0 { bleed "negative"; }
+                fn risky(v) {
+                    if v < 0 { panic("negative"); }
                     return v * 2;
                 }
 
-                fix out = clot { risky(-1) } catch e { e.message };
+                let out = risky(3);
                 dread {
                     spawn { print("one"); }
                     spawn { print("two"); }
@@ -49,8 +49,8 @@ class ParserTest {
     @Test
     void parsesLambdaAndReturn() {
         assertNotNull(parse("""
-                fix sq = wuk(x) { x * x };
-                wuk f(x) { if x < 0 { return 0 - x; } x; }
+                let sq = fn(x) { x * x };
+                fn f(x) { if x < 0 { return 0 - x; } x; }
                 print(sq(f(-3)));
                 """));
     }
@@ -58,7 +58,7 @@ class ParserTest {
     @Test
     void rejectsBadSyntaxWithLineAndCol() {
         RastaSyntaxException e = assertThrows(RastaSyntaxException.class,
-                () -> parse("fix x = ;"));
+                () -> parse("let x = ;"));
         assertTrue(e.getMessage().startsWith("t.rasta:1:9:"), e.getMessage());
     }
 
@@ -78,7 +78,7 @@ class ParserTest {
 
     @Test
     void reservedWordsSayWhy() {
-        for (String kw : new String[] {"valahala", "ref", "trait", "interface", "give", "is"}) {
+        for (String kw : new String[] {"ref", "trait", "interface", "give", "is"}) {
             RastaSyntaxException e = assertThrows(RastaSyntaxException.class, () -> parse(kw + " X { }"));
             assertTrue(e.getMessage().contains("reserved"), e.getMessage());
             assertTrue(e.getMessage().contains("doc/"), e.getMessage());
@@ -88,12 +88,12 @@ class ParserTest {
     @Test
     void rejectsDuplicateParams() {
         RastaSyntaxException e = assertThrows(RastaSyntaxException.class,
-                () -> parse("wuk f(a, a) { a }"));
+                () -> parse("fn f(a, a) { a }"));
         assertTrue(e.getMessage().contains("duplicate param"), e.getMessage());
     }
 
     @Test
     void fixAndIfDoNotCollide() {
-        assertNotNull(parse("fix x = 1; if x == 1 { x } else { 0 }"));
+        assertNotNull(parse("let x = 1; if x == 1 { x } else { 0 }"));
     }
 }

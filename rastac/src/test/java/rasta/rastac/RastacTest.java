@@ -39,18 +39,18 @@ class RastacTest {
 
     @Test
     void checkSaysIrieOnGoodSyntax() throws Exception {
-        file("ok.rasta", "wuk main() { print(\"hi\"); }\n");
+        file("ok.rasta", "fn main() { print(\"hi\"); }\n");
         Result r = run("check", "ok.rasta");
         assertEquals(0, r.code(), r.err());
         assertEquals("irie: ok.rasta", r.out());
     }
 
     @Test
-    void checkReportsClotWithLocation() throws Exception {
-        file("bad.rasta", "fix x = ;\n");
+    void checkReportsErrorWithLocation() throws Exception {
+        file("bad.rasta", "let x = ;\n");
         Result r = run("check", "bad.rasta");
         assertEquals(1, r.code());
-        assertTrue(r.err().contains("clot: "), r.err());
+        assertTrue(r.err().contains("error: "), r.err());
         assertTrue(r.err().contains("bad.rasta:1:9:"), r.err());
     }
 
@@ -63,11 +63,11 @@ class RastacTest {
     }
 
     @Test
-    void runReportsRuntimeClot() throws Exception {
-        file("boil.rasta", "bleed \"too hot\";\n");
+    void runReportsPanic() throws Exception {
+        file("boil.rasta", "panic(\"too hot\");\n");
         Result r = run("run", "boil.rasta");
         assertEquals(1, r.code());
-        assertTrue(r.err().contains("clot: too hot"), r.err());
+        assertTrue(r.err().contains("panic: too hot"), r.err());
     }
 
     @Test

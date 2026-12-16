@@ -32,43 +32,43 @@ class EvalTest {
     @Test
     void fiFixedVaryMovesAndShadowing() {
         assertEquals(3L, RastaTestSupport.evalLong("""
-                vary x = 1;
+                mut x = 1;
                 x = x + 2;
                 x
                 """));
         assertEquals(2L, RastaTestSupport.evalLong("""
-                fix x = 1;
-                fix x = x + 1;
+                let x = 1;
+                let x = x + 1;
                 x
                 """));
     }
 
     @Test
-    void assignToFiBleedsClot() {
+    void assignToImmutablePanics() {
         PolyglotException e = assertThrows(PolyglotException.class,
-                () -> RastaTestSupport.evalLong("fix x = 1; x = 2; x"));
+                () -> RastaTestSupport.evalLong("let x = 1; x = 2; x"));
         assertTrue(e.isGuestException());
-        assertTrue(e.getMessage().contains("x is fix"), e.getMessage());
+        assertTrue(e.getMessage().contains("x is immutable"), e.getMessage());
     }
 
     @Test
     void recursionAndClosuresAndLambdas() {
         assertEquals(120L, RastaTestSupport.evalLong("""
-                wuk fact(n) { if n == 0 { 1 } else { n * fact(n - 1) } }
+                fn fact(n) { if n == 0 { 1 } else { n * fact(n - 1) } }
                 fact(5)
                 """));
         assertEquals(7L, RastaTestSupport.evalLong("""
-                wuk makeAdder(a) { wuk(b) { a + b } }
-                fix add3 = makeAdder(3);
+                fn makeAdder(a) { fn(b) { a + b } }
+                let add3 = makeAdder(3);
                 add3(4)
                 """));
         assertEquals(81L, RastaTestSupport.evalLong("""
-                fix sq = wuk(x) { x * x };
+                let sq = fn(x) { x * x };
                 sq(9)
                 """));
         assertEquals(2L, RastaTestSupport.evalLong("""
-                vary c = 0;
-                wuk bump() { c = c + 1; }
+                mut c = 0;
+                fn bump() { c = c + 1; }
                 bump();
                 bump();
                 c
@@ -78,25 +78,25 @@ class EvalTest {
     @Test
     void earlyReturnAndIfExpression() {
         assertEquals(7L, RastaTestSupport.evalLong("""
-                wuk abs(x) { if x < 0 { return 0 - x; } x; }
+                fn abs(x) { if x < 0 { return 0 - x; } x; }
                 abs(-7)
                 """));
         assertEquals("big", RastaTestSupport.evalText("""
-                fix n = 9;
+                let n = 9;
                 if n > 5 { "big" } else { "small" }
                 """));
     }
 
     @Test
-    void wrongArityIsAClot() {
+    void wrongArityPanics() {
         PolyglotException e = assertThrows(PolyglotException.class,
-                () -> RastaTestSupport.evalLong("wuk f(a) { a } f(1, 2)"));
+                () -> RastaTestSupport.evalLong("fn f(a) { a } f(1, 2)"));
         assertTrue(e.isGuestException());
         assertTrue(e.getMessage().contains("wants 1 args, got 2"), e.getMessage());
     }
 
     @Test
-    void clashWithTextPlusBoolIsAClot() {
+    void clashWithTextPlusBoolPanics() {
         PolyglotException e = assertThrows(PolyglotException.class,
                 () -> RastaTestSupport.evalLong("1 + true"));
         assertTrue(e.isGuestException());
@@ -104,7 +104,7 @@ class EvalTest {
     }
 
     @Test
-    void unboundNameIsAClot() {
+    void unboundNamePanics() {
         PolyglotException e = assertThrows(PolyglotException.class,
                 () -> RastaTestSupport.evalLong("nope"));
         assertTrue(e.isGuestException());
@@ -112,7 +112,7 @@ class EvalTest {
     }
 
     @Test
-    void topLevelBareNadaIsFine() {
-        assertEquals("", RastaTestSupport.output("nada;"));
+    void topLevelUnitIsFine() {
+        assertEquals("", RastaTestSupport.output("();"));
     }
 }

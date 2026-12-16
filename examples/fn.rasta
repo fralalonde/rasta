@@ -1,18 +1,18 @@
-// Wuk = function. Last expression is the value. return works too.
+// Fn = function. Last expression is the value. return works too.
 // No lifetimes. GC rides first.
 
-wuk fact(n) {
+fn fact(n) {
     if n <= 1 { 1 } else { n * fact(n - 1) }
 }
 
-wuk makeAdder(a) {
-    wuk(b) { a + b }
+fn makeAdder(a) {
+    fn(b) { a + b }
 }
 
-fix addTen = makeAdder(10);
-fix square = wuk(x) { x * x };
+let addTen = makeAdder(10);
+let square = fn(x) { x * x };
 
-wuk main() {
+fn main() {
     print("fact(6) = " + fact(6));
     print("addTen(7) = " + addTen(7));
     print("square(9) = " + square(9));

@@ -62,24 +62,24 @@ class JahCliTest {
     }
 
     @Test
-    void runDirectFileAndShowClot() throws Exception {
+    void runDirectFileAndShowPanic() throws Exception {
         Path good = dir.resolve("good.rasta");
-        Files.writeString(good, "wuk main() { print(6 * 7); }\n");
+        Files.writeString(good, "fn main() { print(6 * 7); }\n");
         Result ok = run(dir, "run", good.toString());
         assertEquals(0, ok.code(), ok.err());
         assertEquals("42", ok.out());
 
         Path bad = dir.resolve("bad.rasta");
-        Files.writeString(bad, "bleed \"too hot\";\n");
-        Result clot = run(dir, "run", bad.toString());
-        assertEquals(1, clot.code());
-        assertTrue(clot.err().contains("clot: too hot"), clot.err());
+        Files.writeString(bad, "panic(\"too hot\");\n");
+        Result panicResult = run(dir, "run", bad.toString());
+        assertEquals(1, panicResult.code());
+        assertTrue(panicResult.err().contains("panic: too hot"), panicResult.err());
 
         Path broken = dir.resolve("broken.rasta");
-        Files.writeString(broken, "fix x = ;\n");
+        Files.writeString(broken, "let x = ;\n");
         Result syntax = run(dir, "check", broken.toString());
         assertEquals(1, syntax.code());
-        assertTrue(syntax.err().contains("clot: "), syntax.err());
+        assertTrue(syntax.err().contains("error: "), syntax.err());
         assertTrue(syntax.err().contains("broken.rasta:1:9:"), syntax.err());
     }
 

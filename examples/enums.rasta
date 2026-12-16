@@ -4,31 +4,29 @@ enum Tide { Low, Slack, High }
 
 struct Window { tide: Tide, height: Int }
 
-wuk tideName(t) {
+fn tideName(t) {
     if t == Low { "low" }
     else if t == Slack { "slack" }
     else { "high" }
 }
 
-wuk taller(window, by) {
+fn taller(window, by) {
     Window { tide: window.tide, height: window.height + by }
 }
 
-wuk main() {
-    fix w = Window { tide: Slack, height: 3 };
+fn main() {
+    let w = Window { tide: Slack, height: 3 };
     print(w);
-    print("ordinal = " + ord(w.tide));
-    print("next tide = " + succ(w.tide));
+    print("ordinal = " + w.tide.ord());
+    print("next tide = " + w.tide.succ());
     print("taller = " + taller(w, 2));
 
-    fix pair = (tideName(w.tide), w.height);
+    let pair = (tideName(w.tide), w.height);
     print("pair = " + pair);
+    print("pair size = " + pair.len());
 
     print("ordered: " + (Low < Slack && Slack < High));
 
-    clot {
-        succ(High)
-    } catch e {
-        print("edge: " + e.message);
-    }
+    let top = if w.tide == High { w.tide } else if w.tide == Slack { succ(w.tide) } else { w.tide };
+    print("guarded step = " + top);
 }

@@ -29,7 +29,7 @@ class EnumTest {
                 """));
         assertEquals("slack", RastaTestSupport.evalText("""
                 enum Tide { Low, Slack, High }
-                wuk name(t) {
+                fn name(t) {
                     if t == Low { "low" }
                     else if t == Slack { "slack" }
                     else { "high" }
@@ -43,16 +43,16 @@ class EnumTest {
     }
 
     @Test
-    void enumValuesPassThroughWuksAndPrints() {
+    void enumValuesPassThroughFnsAndPrints() {
         assertEquals("Tide.High", RastaTestSupport.output("""
                 enum Tide { Low, Slack, High }
-                wuk show(t) { print(t); t }
+                fn show(t) { print(t); t }
                 show(High);
                 """));
     }
 
     @Test
-    void enumBoundsAndMixedTypesAreClots() {
+    void enumBoundsAndMixedTypesPanic() {
         PolyglotException e1 = assertThrows(PolyglotException.class, () ->
                 RastaTestSupport.evalLong("enum Tide { Low, High } ord(succ(High))"));
         assertTrue(e1.isGuestException());

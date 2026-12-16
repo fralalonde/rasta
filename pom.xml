@@ -17,6 +17,7 @@
     <module>rasta-lsp</module>
     <module>rastac</module>
     <module>jah</module>
+    <module>rasta-vscode</module>
   </modules>
 
   <properties>

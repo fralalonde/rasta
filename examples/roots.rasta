@@ -1,45 +1,44 @@
-// Roots: number theory. Recursion, tuples, structs, Clots not needed here.
-// No loops yet. Facts still fall out clean.
+// Roots: number theory with recursion, tuples, and structs.
 
-wuk gcd(a, b) {
+fn gcd(a, b) {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-wuk modPow(base, exp, mod) {
+fn modPow(base, exp, mod) {
     if exp == 0 { 1 % mod }
     else if exp % 2 == 0 {
-        fix half = modPow(base, exp / 2, mod);
+        let half = modPow(base, exp / 2, mod);
         (half * half) % mod
     } else {
         (base * modPow(base, exp - 1, mod)) % mod
     }
 }
 
-wuk isPrime(n) {
+fn isPrime(n) {
     if n < 2 { false } else { noFactor(n, 2) }
 }
 
-wuk noFactor(n, d) {
+fn noFactor(n, d) {
     if d * d > n { true }
     else if n % d == 0 { false }
     else { noFactor(n, d + 1) }
 }
 
-wuk fibPair(n) {
+fn fibPair(n) {
     if n == 0 { (0, 1) }
     else {
-        fix p = fibPair(n - 1);
+        let p = fibPair(n - 1);
         (p.1, p.0 + p.1)
     }
 }
 
-wuk collatzSteps(n) {
+fn collatzSteps(n) {
     if n == 1 { 0 }
     else if n % 2 == 0 { 1 + collatzSteps(n / 2) }
     else { 1 + collatzSteps(3 * n + 1) }
 }
 
-wuk showPrimes(n, limit, count) {
+fn showPrimes(n, limit, count) {
     if n >= limit {
         print("primes under " + limit + ": " + count);
         count
@@ -53,13 +52,13 @@ wuk showPrimes(n, limit, count) {
 
 struct Fact { name: Text, value: Int }
 
-wuk main() {
+fn main() {
     print("gcd(1071, 462) = " + gcd(1071, 462));
     print("modPow(2, 20, 1000000007) = " + modPow(2, 20, 1000000007));
     showPrimes(2, 30, 0);
-    fix f = fibPair(15);
+    let f = fibPair(15);
     print("fib(15) = " + f.0 + ", fib(16) = " + f.1);
     print("collatz(27) steps = " + collatzSteps(27));
-    fix fact = Fact { name: "gcd(1071, 462)", value: gcd(1071, 462) };
+    let fact = Fact { name: "gcd(1071, 462)", value: gcd(1071, 462) };
     print(fact);
 }

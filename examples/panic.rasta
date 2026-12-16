@@ -1,0 +1,10 @@
+// panic marks a broken invariant. It unwinds to the current thread's default handler.
+fn divide(a, b) {
+    if b == 0 { panic("divide by zero"); }
+    a / b
+}
+
+fn main() {
+    print("10 / 2 = " + divide(10, 2));
+    print("9 / 3 = " + divide(9, 3));
+}

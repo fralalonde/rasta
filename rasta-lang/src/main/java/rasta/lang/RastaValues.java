@@ -3,23 +3,23 @@ package rasta.lang;
 import com.oracle.truffle.api.interop.TruffleObject;
 import java.util.List;
 
-/** Small truth-pool: Nada, display, type names, calls. Blunt helpers. */
+/** Small truth-pool: unit, display, type names, calls. Blunt helpers. */
 public final class RastaValues {
 
     private RastaValues() {
     }
 
-    /** The absence value. Not null. Null is banned in Rasta. */
-    public enum Nada implements TruffleObject {
-        NADA;
+    /** The unit value, written (). */
+    public enum Unit implements TruffleObject {
+        UNIT;
 
         @Override
         public String toString() {
-            return "nada";
+            return "()";
         }
     }
 
-    public static final Object NADA = Nada.NADA;
+    public static final Object UNIT = Unit.UNIT;
 
     public static String typeName(Object value) {
         if (value instanceof Long) {
@@ -34,20 +34,41 @@ public final class RastaValues {
         if (value instanceof String) {
             return "Text";
         }
-        if (value == NADA) {
-            return "Nada";
+        if (value == UNIT) {
+            return "()";
         }
         if (value instanceof RastaFunction) {
-            return "Wuk";
+            return "Fn";
         }
-        if (value instanceof RastaClotValue) {
-            return "Clot";
+        if (value instanceof RastaErr) {
+            return "Err";
         }
         if (value instanceof RastaEnumValue e) {
             return e.type().name();
         }
         if (value instanceof RastaEnumType) {
             return "EnumType";
+        }
+        if (value instanceof RastaUnionValue union) {
+            return union.type().name();
+        }
+        if (value instanceof RastaUnionType) {
+            return "UnionType";
+        }
+        if (value instanceof RastaUnionVariant) {
+            return "Variant";
+        }
+        if (value instanceof RastaReflection) {
+            return "Reflection";
+        }
+        if (value instanceof RastaJavaObject) {
+            return "Foreign";
+        }
+        if (value instanceof RastaJavaClass) {
+            return "JavaClass";
+        }
+        if (value instanceof RastaJavaCallable) {
+            return "Fn";
         }
         if (value instanceof RastaTuple) {
             return "Tuple";
@@ -63,13 +84,16 @@ public final class RastaValues {
 
     public static String display(Object value) {
         if (value == null) {
-            return "nada";
+            return "()";
         }
         if (value instanceof String s) {
             return s;
         }
         if (value instanceof RastaFunction f) {
-            return "<wuk " + f.name() + ">";
+            return "<fn " + f.name() + ">";
+        }
+        if (value instanceof RastaJavaCallable c) {
+            return "<fn " + c.name() + ">";
         }
         return String.valueOf(value);
     }
@@ -78,37 +102,40 @@ public final class RastaValues {
         if (value instanceof Boolean b) {
             return b;
         }
-        throw new RastaClot(context + ": want Bool, got " + typeName(value));
+        throw new RastaPanic(context + ": want Bool, got " + typeName(value));
     }
 
     public static long asInt(Object value, String context) {
         if (value instanceof Long l) {
             return l;
         }
-        throw new RastaClot(context + ": want Int, got " + typeName(value));
+        throw new RastaPanic(context + ": want Int, got " + typeName(value));
     }
 
     public static double asFloat(Object value, String context) {
         if (value instanceof Double d) {
             return d;
         }
-        throw new RastaClot(context + ": want Float, got " + typeName(value));
+        throw new RastaPanic(context + ": want Float, got " + typeName(value));
     }
 
     public static Object call(Object callee, List<Object> args, Env env) {
         if (callee instanceof RastaFunction fn) {
             return fn.call(args, env);
         }
-        throw new RastaClot("not a wuk: " + display(callee));
+        if (callee instanceof RastaCallable callable) {
+            return callable.call(args, env);
+        }
+        throw new RastaPanic("not a fn: " + display(callee));
     }
 
     /**
      * Host boundary: Truffle only accepts interop values as a root return.
-     * Nada is a TruffleObject marker, so it crosses the edge without becoming null.
+     * Unit is a TruffleObject marker, so it crosses the edge intact.
      */
     public static Object toInterop(Object value) {
-        if (value == null || value == NADA) {
-            return NADA;
+        if (value == null || value == UNIT) {
+            return UNIT;
         }
         if (value instanceof Long || value instanceof Double || value instanceof Boolean
                 || value instanceof String) {

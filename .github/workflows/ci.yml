@@ -27,6 +27,13 @@ jobs:
       - name: Maven bootstrap (test + package)
         run: mvn -B -ntp verify
 
+      - name: Check VS Code extension sources
+        run: |
+          node --check rasta-vscode/extension.js
+          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/package.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/syntaxes/rasta.tmLanguage.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/language-configuration.json', 'utf8'))"
+
       - name: Smoke run examples
         run: |
           bin/jah run

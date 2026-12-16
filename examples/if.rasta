@@ -1,19 +1,19 @@
-// fix = fixed binding. vary = movable. Shadowing is fine.
+// let = fixed binding. mut = movable. Shadowing is fine.
 // if is an expression. Both branches return a value.
 
-wuk grade(score) {
+fn grade(score) {
     if score >= 90 { "irie" }
     else if score >= 70 { "good" }
     else if score >= 50 { "ok" }
     else { "needs work" }
 }
 
-wuk main() {
-    fix base = 60;
-    vary score = base + 25;
+fn main() {
+    let base = 60;
+    mut score = base + 25;
     score = score + 5;
-    fix label = grade(score);
+    let label = grade(score);
     print("90 -> " + grade(90));
     print("score " + score + " -> " + label);
-    print("len(\"one love\") = " + len("one love"));
+    print("len(\"one love\") = " + "one love".len());
 }

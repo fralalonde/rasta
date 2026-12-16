@@ -1,130 +1,279 @@
 # RASTA
 
-Truffle language for the JVM. Values first. No null. No async. No inheritance.
-**Blunt. One love.**
+Rasta is a language for the JVM built on Truffle. It is designed around clear values,
+strong type inference, and structured concurrency. The toolchain carries a Rastafari
+accent. Blunt. One love.
 
 ```rasta
-wuk main() {
-    fix x = 40 + 2;
-    print("x = " + x);
+fn main() {
+    let answer = 40 + 2;
+    print("answer = " + answer);
 }
 ```
 
-## Vibe
+## Language sketch
 
-- **GC runs. You don't.** No lifetimes.
-- **Dreads, not threads.** Structured concurrency. `dread { spawn { } }` joins before leaving. No async/await. Ever.
-- **Clot, not exception.** `bleed` raises. `clot { } catch e { }` heals. Missing = `nada`, never null.
-- **Hindley-Milner.** Types inferred. No annotations required. Spec now, checker next.
-- **Values by default.** `valahala` = JVM value types. `ref` = explicit reference. No hidden identity.
-- **No inheritance.** Closed structs and enums. No subclassing. Traits are monomorphized contracts. Interfaces are dynamic dispatch without a hierarchy.
-- **Anonymous union types.** `Int | Text` inline, no wrapper declaration. Narrow with `is`.
-- **First-class enums.** Closed, ordered. Pass, return, compare, `ord`, `succ`, `pred`, print.
-- **Tuples and structs.** `(1, "a", true)`, `struct Point { x: Int, y: Int }`, `Point { x: 1, y: 2 }`.
-- **`wuk` = function. `fix` = fixed. `vary` = movable.** Short words, short code.
-- **`jah` built in.** KDL `Jahfile`. `jah run` runs the app. Maven 4 inside. `jah serve` = LSP server.
+Rasta keeps syntax regular and readable. Functions use `fn`, immutable bindings use
+`let`, and mutable bindings use `mut`. Values are present by default, absence is the unit
+value `()`, and errors travel as values.
+
+```rasta
+enum Tide { Low, Slack, High }
+
+struct Window { tide: Tide, height: Int }
+
+fn tideName(t) {
+    if t == Low { "low" }
+    else if t == Slack { "slack" }
+    else { "high" }
+}
+
+fn main() {
+    let w = Window { tide: Slack, height: 3 };
+    print(w);
+    print("next: " + tideName(succ(w.tide)));
+}
+```
+
+- **Bindings and functions.** `let` binds a value for good; `mut` allows reassignment.
+  `fn` defines named functions and lambdas. Closures, recursion, and early `return` work
+  naturally.
+- **Errors as values.** `Err<E>` carries an expected failure inside an anonymous union
+  such as `T | Err<IOException | ParseError>`. `panic("reason")` unwinds a broken
+  invariant straight to the current thread or dread's default panic handler. Java methods
+  declare their checked exceptions in `Err<...>` unions; RuntimeExceptions panic by
+  default, and appending `?` to a foreign call adds `RuntimeException` to that call's
+  error union. Full rules live in [doc/errors.md](doc/errors.md).
+- **Dreads for concurrency.** `dread { spawn { ... } }` runs child tasks on JVM virtual
+  threads and joins every child before the scope returns. Panics and errors travel with
+  the group, so scope lifetimes stay clean.
+- **Type inference.** Hindley-Milner inference gives functions principal types, and
+  annotations stay optional. Enums, tuples, and structs are live today. The type design
+  also covers anonymous unions such as `Int | Text` with `is` narrowing, traits as
+  monomorphized contracts, interfaces as explicit dynamic dispatch, and explicit `ref`
+  references.
+- **Unit and absence.** The unit value is `()`. Blocks, functions, and missing `else`
+  branches produce `()` when they finish quietly. Expected failures use `Err`, keeping
+  error paths visible in types.
+- **Enums, tuples, structs.** Enums are closed, ordered, first-class values with `ord`,
+  `succ`, `pred`, comparison, and printing. Tuples are `(a, b, c)` with `.0`, `.1`
+  access. Structs are named field records built with `Point { x: 1, y: 2 }`. All three
+  compare structurally and give clear panics for bad access.
+- **Declared unions.** `union Shape { Point, Circle(Float), Rect(Float, Float) }` declares
+  a nominal tagged union with unit and payload variants. Variants construct through the
+  union name (`Shape.Point`, `Shape.Circle(1.5)`). Every union carries a companion ordered
+  tag enum `Name.Tag`, and `discriminant(value)` bridges the value to that enum. The JVM
+  lowering uses sealed interfaces with one record per variant.
+- **Pattern matching.** `match value { pattern if guard => result, _ => fallback }` is an
+  expression. Patterns cover literals, wildcards, bindings, enum paths, declared union
+  variants with payload destructuring, `Err(p)`, tuples, and struct fields.
+- **Postfix method notation.** Methods read left to right: `shape.discriminant()`,
+  `shape.kind()`, `"love".len()`, `tide.succ()`. Every function can be called postfix,
+  with the receiver as its first argument.
+- **Runtime reflection.** `value.reflect()` returns a metadata record with `kind`, `name`,
+  `arity`, field names/types, and variant names/arities/types. It covers Rasta values,
+  type handles, and foreign wrappers, and uses the same descriptor model planned for
+  compile-time reflection in compiler plugins.
+- **Java FFI.** `javaClass("java.lang.StringBuilder").new("one")` opens a Java class handle;
+  constructors, static methods, fields, and instance methods use postfix calls. Checked
+  Java exceptions become `Err` values, RuntimeExceptions panic, `?` catches RuntimeExceptions
+  into `Err`, and `!` unwraps a union or panics on its error payload. Java null maps to `()`.
+- **Values and references.** Values are inline by default, and `ref` marks an explicit
+  reference when identity matters. Absence is the unit value `()`, an ordinary value with
+  its own type.
+- **The toolchain.** `jah` is the build tool. A KDL `Jahfile` describes a project, `jah
+  run` runs the app, and `jah build` embeds Maven 4 internally. `jah serve` starts the
+  `rasta-lsp` language server with diagnostics, syntax coloring, completion, and hover.
+  `rastac` offers `check` and `run` for the compiler front end. The VS Code extension in
+  `rasta-vscode/` connects the editor to `jah serve`.
 
 ## Lore
 
-- Rasta is built in respect and honor of Rastafari heritage and the people who keep it alive.
-- We borrow the lexicon with respect. We never borrow people, sacred figures, or icons as mascots, characters, or punchlines.
-- Rasta fights oppression. It breaks the colonial architecture of software: lock-in, surveillance, extraction, gatekeeping. Zion is a free commons. Babylon is a cage with a license. Build for Zion. Bruck Babylon.
-- Not a novelty. Years of reasoning. The tooling finally caught up. Blunt and serious.
+Rasta is built in respect and honor of Rastafari heritage and the people who keep it
+alive.
 
-## Quick start
+The lexicon is borrowed with care. The people, sacred figures, and icons behind it are
+honored in their own right, and Rasta creates its own characters and imagery for a
+language of its own.
 
-Needs JDK 25+ and Maven 3.9+ to bootstrap. Build:
+Rasta is for building free tools. It fights oppression and breaks the colonial
+architecture of software: lock-in, surveillance, extraction, and gatekeeping. Zion is a
+free commons. Babylon is a cage with a license. Build for Zion. Bruck Babylon.
+
+Rasta has been reasoned over for years. The tooling finally caught up, and the work
+continues with care. Blunt and serious.
+
+## Installation
+
+### From source
+
+Requirements: JDK 25 or newer and Maven 3.9 or newer. The bootstrap build creates every
+module and executable:
 
 ```sh
+git clone https://github.com/fralalonde/rasta.git
+cd rasta
 mvn -q package
 ```
 
-Then:
+The Maven build writes fixed-name jars under each module's `target/` directory. The
+launchers in `bin/` find those jars relative to the checkout:
 
 ```sh
-bin/jah run                         # runs Jahfile entry (examples/hello.rasta)
-bin/jah run examples/roots.rasta    # run a file
-bin/rastac check examples/hello.rasta
-bin/jah new myapp                   # scaffold KDL project
-bin/jah run myapp                   # run its main
-(cd myapp && ../bin/jah build validate)   # Maven 4 reads KDL Jahfile
-bin/jah serve                       # LSP server on stdin/stdout
+bin/jah version
+bin/rastac version
 ```
 
-From a Rasta project dir:
+To use `jah` and `rastac` from any directory, add the checkout's `bin/` directory to your
+`PATH`:
 
 ```sh
-jah run                  # no args. runs Jahfile entry.
-jah check                # parse only
-jah build                # embedded Maven 4 runs package on KDL model
-jah build validate       # pass any Maven goal/args
-jah serve                # LSP: diagnostics, semantic tokens, completion, hover
+export PATH="/absolute/path/to/rasta/bin:$PATH"
 ```
 
-`jah build` first time may pull Maven plugins from Central. `validate` is instant.
+Put that line in your shell profile (`~/.bashrc`, `~/.zshrc`, or equivalent) to keep it
+across sessions. Verify with:
 
-## Layout
+```sh
+jah version
+rastac version
+```
 
-| Module | What | Artifact |
+### VS Code extension
+
+The `rasta-vscode/` module is a VS Code extension that starts `jah serve` and speaks LSP
+with the editor. It provides diagnostics on open and change, semantic-token syntax
+coloring, completion, hover documentation, and language configuration.
+
+First install `jah` on your `PATH` as shown above. Then build and install the extension
+from the repository root:
+
+```sh
+cd rasta-vscode
+npx @vscode/vsce package
+code --install-extension rasta-vscode-0.0.1.vsix
+cd ..
+```
+
+The extension packages directly from the folder with its own JSON-RPC LSP client; only
+the `vsce` packaging command is needed. If `jah` lives outside your `PATH`, point the
+extension at it in VS Code settings:
+
+```json
+{
+  "rasta.languageServer.command": "/absolute/path/to/rasta/bin/jah",
+  "rasta.languageServer.args": ["serve"]
+}
+```
+
+For extension development, open `rasta-vscode/` in VS Code and press F5 to launch an
+Extension Development Host, then open a `.rasta` file or a folder containing a `Jahfile`.
+More detail lives in [rasta-vscode/README.md](rasta-vscode/README.md).
+
+## Quick start
+
+Explore the tools after the build:
+
+```sh
+jah run                              # run the Jahfile entry in the current directory
+jah run examples/roots.rasta         # run a source file
+rastac check examples/hello.rasta    # parse a source file
+jah new myapp                        # create a KDL project
+jah run myapp                        # run the new project
+(cd myapp && jah build validate)  # validate through embedded Maven 4
+jah serve                            # start the LSP server on stdin/stdout
+```
+
+Inside a Rasta project directory:
+
+```sh
+jah run                  # run the Jahfile entry
+jah check                # parse the entry
+jah build                # run embedded Maven 4 on the KDL model
+jah build validate       # pass Maven goals and arguments through
+jah serve                # start diagnostics, coloring, completion, hover
+```
+
+On its first plugin-using build, `jah build` can fetch Maven plugins from Central.
+`jah build validate` is quick and uses the embedded model directly.
+
+## Toolchain layout
+
+| Module | Purpose | Artifact |
 |---|---|---|
 | `rasta-lang/` | Truffle language engine | `rasta-lang/target/rasta-lang.jar` |
-| `rasta-lsp/` | LSP server (`jah serve`) | `rasta-lsp/target/rasta-lsp.jar` |
+| `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar` |
+| `rasta-vscode/` | VS Code extension using the LSP server | packaged `.vsix` |
 | `rastac/` | Compiler front-end CLI | `rastac/target/rastac.jar` |
 | `jah/` | Build tool CLI | `jah/target/jah.jar` |
-| `examples/` | Runnable Rasta, simple to gnarly | — |
-| `doc/` | Blunt truth | — |
+| `examples/` | Runnable programs, from small to substantial | — |
+| `doc/` | Reference and design notes | — |
 
-Artifacts are **versionless**. Filenames carry no version. Version comes from git tags via
+Artifacts are versionless and keep stable filenames. Version comes from git tags through
 [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension):
 
-- git tag `vX.Y.Z` → released `X.Y.Z`
-- other commits → short commit id (`-SNAPSHOT` if dirty)
-- no git → `0.0.0-SNAPSHOT`
+- A tag `vX.Y.Z` produces release version `X.Y.Z`.
+- Other commits use the short commit id, with `-SNAPSHOT` on a dirty tree.
+- A repository before its first commit uses `0.0.0-SNAPSHOT`.
 
-Never edit versions in POMs. Tag to release.
+Releases happen by tagging, so POM files stay untouched. The bootstrap step uses Maven 3.
+`jah` embeds Maven 4 (`MavenCling`) and reads KDL `Jahfile` through a Maven 4
+`ModelParser` SPI extension. Maven 3 builds jah, and jah builds Rasta applications.
 
-Bootstrap is **Maven 3**. `jah` itself embeds **Maven 4** (`MavenCling`) and reads KDL
-`Jahfile` through a Maven 4 `ModelParser` SPI extension. Maven 3 builds jah. jah builds
-Rasta apps. No Gradle.
+## Current build
 
-## Status — blunt
+Bootstrap v0 is alive and tested:
 
-**Live in bootstrap v0**
+- Lexer, recursive-descent parser, and clear `file:line:col` diagnostics.
+- Tree-walk evaluator on Truffle with registration, `Context`, `CallTarget`, and `RootNode`.
+- `let`, `mut`, assignment, shadowing, `fn`, lambdas, closures, recursion, and `return`.
+- `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
+- Unit `()` as the empty block value, missing-`else` result, and quiet return value.
+- First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
+- Declared `union` tagged unions with unit and payload variants, sealed-interface runtime
+  representation, companion `Name.Tag` enums, and `discriminant(value)` bridge.
+- Postfix `!` unwrap and `?` RuntimeException-catching call suffixes.
+- Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`.
+- Uniform postfix method calls for functions, builtins, enums, unions, and foreign values.
+- Runtime reflection via `value.reflect()` for values, type handles, and foreign handles.
+- Java FFI through `javaClass(...)` with constructors, fields, static/instance methods,
+  overload resolution, checked-exception `Err`, RuntimeException panic, and `?`/`!`.
+- Tuples with indexed access and structs with validated field sets.
+- Builtins: `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, `discriminant`, `reflect`,
+  and `javaClass`.
+- Panic behavior for runtime defects; `Err(value)` values with payload field `.value`.
+- Dreads with virtual threads, full joining, snapshot isolation, and panic propagation.
+- `jah` with KDL `Jahfile`, embedded Maven 4, `ModelParser` SPI, and `run`, `check`, `new`,
+  `build`, and `serve`.
+- `rasta-lsp` with parse diagnostics, semantic tokens, completion, and hover.
+- `rasta-vscode` extension launching `jah serve` with diagnostics, semantic tokens,
+  completion, hover, and syntax configuration.
+- `rastac check` and `rastac run`.
+- GitHub Actions CI covering the Maven build, tests, example runs, extension syntax check,
+  and a fresh `jah new` project through `jah build validate`.
+- `mvn test` runs the full suite.
 
-- Lexer, recursive-descent parser, clear `file:line:col` errors
-- Tree-walk evaluator on real Truffle: registration, `Context`, `CallTarget`, `RootNode`
-- `fix`, `vary`, assignment, shadowing, `wuk`, lambdas, closures, recursion, `return`
-- `if/else` expressions, arithmetic, comparisons, bools, Text, tuples, structs, enums
-- `enum`: closed ordered first-class values, qualified `Tide.Low`, `ord`/`succ`/`pred`, compare
-- Tuples `(a, b, c)` with `.0`, `.1`; structs with fields, equality, display
-- Builtins: `print`, `len` (Text/Tuple), `ord`, `succ`, `pred`
-- `Clot`: `bleed`, `clot/catch`, `.message`, runtime errors are Clots
-- Dreads: `dread { spawn { } }` on JVM virtual threads, join-all, Clot propagation
-- `jah` with KDL `Jahfile`, Maven 4 embedded, `ModelParser` SPI, `run`/`check`/`new`/`build`/`serve`
-- LSP server: parse diagnostics, semantic tokens (syntax coloring), completion, hover
-- `rastac check` / `rastac run`
-- GitHub Actions CI: Maven build, tests, example smoke runs
-- `mvn test` runs all tests.
+## Next steps
 
-**Next**
-
-1. Hindley-Milner inference + type checker with anonymous unions, enums, tuples, structs, traits/interfaces ([doc/inference.md](doc/inference.md), [doc/types.md](doc/types.md))
-2. Truffle frames + DSL specializations (replace the Env maps)
-3. `valahala` value types, explicit `ref`, null-free optionals ([doc/valahala.md](doc/valahala.md))
-4. Trait monomorphization + interface dispatch ([doc/traits.md](doc/traits.md))
-5. `is` union narrowing ([doc/unions.md](doc/unions.md)) and destructuring
-6. JVM bytecode backend (`rastac` is front-end only now)
-7. `jah test`, deps, publish, package Rasta apps
+1. Hindley-Milner inference and type checking with anonymous unions, enums, tuples,
+   structs, traits, and interfaces ([doc/inference.md](doc/inference.md), [doc/types.md](doc/types.md)).
+2. Truffle frames and DSL specializations to replace the environment maps.
+3. Explicit `ref` reference types and unit-union optionals ([doc/types.md](doc/types.md)).
+4. Trait monomorphization and interface dispatch ([doc/traits.md](doc/traits.md)).
+5. `is` union narrowing ([doc/unions.md](doc/unions.md)) and destructuring.
+6. Exhaustiveness/unreachable pattern diagnostics and anonymous-union `is` narrowing.
+7. A JVM bytecode backend for `rastac` with sealed-interface lowering.
+8. `jah test`, dependency management, publishing, and application packaging.
 
 ## Docs
 
 - [Language](doc/language.md) · [Grammar](doc/grammar.md) · [Types](doc/types.md) · [Glossary](doc/glossary.md)
-- [Clot](doc/clot.md) · [Dreads](doc/dreads.md)
+- [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
-- [Inference](doc/inference.md) · [Valahala](doc/valahala.md)
+- [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)
 - [jah](doc/jah.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
 
 ## One love
 
-No null. No borrowed pointers. No callback hell. No XML build files. No inheritance.
-Blunt code, clear errors, all dreads join. Irie.
+Rasta values present data, clear errors, joined dreads, and honest tools. Build for
+Zion. Irie.

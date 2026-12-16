@@ -4,7 +4,7 @@ import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
 import rasta.lang.RastaValues;
 
-/** {@code if cond { } else { }} is an expression. Missing else = nada. */
+/** {@code if cond { } else { }} is an expression. Missing else = (). */
 public final class IfNode extends ExprNode {
 
     @Child
@@ -27,6 +27,6 @@ public final class IfNode extends ExprNode {
         if (RastaValues.truthy(cond.eval(env), "if")) {
             return thenBranch.eval(env);
         }
-        return elseBranch == null ? RastaValues.NADA : elseBranch.eval(env);
+        return elseBranch == null ? RastaValues.UNIT : elseBranch.eval(env);
     }
 }
