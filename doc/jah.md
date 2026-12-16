@@ -10,6 +10,7 @@ jah check [file.rasta | dir]  # parse only, no run
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
 jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
 jah serve                     # LSP server on stdin/stdout
+jah release <command>         # semantic releases: major/minor/patch, version, list, ci
 jah version
 jah help
 ```
@@ -28,6 +29,11 @@ No Maven startup for `run`/`check` — fast.
 
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
 completion, hover. See [lsp.md](lsp.md).
+
+`jah release` mirrors the release script: local `major`/`minor`/`patch` with prompts,
+`version`/`list`, and noninteractive `ci major|minor|patch|prepare|publish|cleanup`.
+Releases publish versioned `.zip` archives to GitHub Releases through CI. See
+[release.md](release.md).
 
 ## Jahfile — KDL
 

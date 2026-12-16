@@ -1,10 +1,13 @@
 #!/bin/sh
-# jah — Rasta build tool launcher. Build the modules first: mvn -q package
+# jah — Rasta build tool launcher. Works from a source checkout or a release zip.
 set -e
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-JAR="$DIR/jah/target/jah.jar"
-if [ ! -f "$JAR" ]; then
-  echo "jah: no jar yet. Bootstrap with Maven first: mvn -q package" >&2
+if [ -f "$DIR/jah/target/jah.jar" ]; then
+  JAR="$DIR/jah/target/jah.jar"
+elif [ -f "$DIR/lib/jah.jar" ]; then
+  JAR="$DIR/lib/jah.jar"
+else
+  echo "jah: no jar found. Build first: mvn -q package" >&2
   exit 1
 fi
 exec java --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"

@@ -1,21 +1,27 @@
 name: CI
+run-name: Build ${{ github.ref_name }}
 
+# A release pushes its branch and tag together. The branch starts this pipeline;
+# the tag is prepared or verified by `jah release ci prepare`.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
-    name: Build and test
+    name: Build and release
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4
@@ -24,7 +30,14 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Maven bootstrap (test + package)
+      - name: Build bootstrap CLI
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Synchronize tags and prepare version
+        id: release
+        run: bin/jah release ci prepare
+
+      - name: Test and package
         run: mvn -B -ntp verify
 
       - name: Check VS Code extension sources
@@ -48,3 +61,53 @@ jobs:
           bin/jah new smoke-app
           bin/jah run smoke-app
           (cd smoke-app && "$GITHUB_WORKSPACE/bin/jah" build validate)
+
+      - name: Determine tagged build
+        id: tagged
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null 2>&1 \
+            && [ "$(git rev-parse "$VERSION^{commit}")" = "$(git rev-parse HEAD)" ]; then
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package versioned distributions
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: scripts/package-dist.sh "$VERSION" dist
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasta-${{ steps.release.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+
+      - name: Publish release tags
+        if: steps.release.outputs.release == 'true'
+        env:
+          PIPELINE_SUCCESS: 'true'
+        run: bin/jah release ci publish
+
+      - name: Publish GitHub release assets
+        if: steps.release.outputs.release == 'true' || steps.tagged.outputs.tagged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/*.zip dist/SHA256SUMS --clobber
+          else
+            gh release create "$VERSION" dist/*.zip dist/SHA256SUMS \
+              --title "Rasta $VERSION" \
+              --notes "Rasta $VERSION, built from ${GITHUB_SHA}."
+          fi
+
+      - name: Remove unpublished local release tag
+        if: (failure() || cancelled()) && steps.release.outputs.release == 'true'
+        run: bin/jah release ci cleanup || true

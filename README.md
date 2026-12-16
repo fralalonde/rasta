@@ -105,6 +105,42 @@ continues with care. Blunt and serious.
 
 ## Installation
 
+### Release archives
+
+Versioned `.zip` archives are attached to every GitHub Release, built by the release
+pipeline:
+
+| Archive | Contents |
+|---|---|
+| `rasta-<version>.zip` | Complete toolchain: `bin/jah`, `bin/rastac`, `lib/*.jar`, docs, examples |
+| `jah-<version>.zip` | Standalone `jah` build tool |
+| `rastac-<version>.zip` | Standalone `rastac` compiler front end |
+| `rasta-lang-<version>.zip` | Language engine component |
+| `rasta-lsp-<version>.zip` | Language server component |
+| `rasta-vscode-<version>.zip` | VS Code extension files |
+| `SHA256SUMS` | Checksums for every archive |
+
+Install the complete toolchain from a release archive:
+
+```sh
+unzip rasta-vX.Y.Z.zip -d ~/.local/share
+export PATH="$HOME/.local/share/rasta-vX.Y.Z/bin:$PATH"
+jah version
+rastac version
+```
+
+Add the `PATH` line to your shell profile to keep the tools available across sessions.
+For updates, download the newer archive, extract it beside the previous version, and
+point `PATH` at the new `rasta-vX.Y.Z/bin` directory. Components install independently
+from their own archives. Verify downloads with:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+Snapshot archives replace `+` in the version with `-` for the filename. The `VERSION`
+file inside each archive records the full version.
+
 ### From source
 
 Requirements: JDK 25 or newer and Maven 3.9 or newer. The bootstrap build creates every
@@ -182,6 +218,7 @@ jah new myapp                        # create a KDL project
 jah run myapp                        # run the new project
 (cd myapp && jah build validate)  # validate through embedded Maven 4
 jah serve                            # start the LSP server on stdin/stdout
+jah release patch                    # prepare a semantic release (prompts before push)
 ```
 
 Inside a Rasta project directory:
@@ -192,6 +229,8 @@ jah check                # parse the entry
 jah build                # run embedded Maven 4 on the KDL model
 jah build validate       # pass Maven goals and arguments through
 jah serve                # start diagnostics, coloring, completion, hover
+jah release version      # semantic version from local git tags
+jah release patch --push # commit/push branch, version tag, and follow CI
 ```
 
 On its first plugin-using build, `jah build` can fetch Maven plugins from Central.
@@ -244,7 +283,11 @@ Bootstrap v0 is alive and tested:
 - Panic behavior for runtime defects; `Err(value)` values with payload field `.value`.
 - Dreads with virtual threads, full joining, snapshot isolation, and panic propagation.
 - `jah` with KDL `Jahfile`, embedded Maven 4, `ModelParser` SPI, and `run`, `check`, `new`,
-  `build`, and `serve`.
+  `build`, `serve`, and `release` (`major`/`minor`/`patch`, `version`, `list`, `ci` stages,
+  prompts, stable annotated tags, atomic CI publication, and the release plan).
+- CI pipeline for releases: prepares versions, tests, packages versioned `.zip` archives
+  for the toolchain and components, uploads checksums, publishes tags, and attaches assets
+  to GitHub Releases.
 - `rasta-lsp` with parse diagnostics, semantic tokens, completion, and hover.
 - `rasta-vscode` extension launching `jah serve` with diagnostics, semantic tokens,
   completion, hover, and syntax configuration.
@@ -271,7 +314,7 @@ Bootstrap v0 is alive and tested:
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
 - [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)
-- [jah](doc/jah.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
+- [jah](doc/jah.md) · [Release](doc/release.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
 
 ## One love
 

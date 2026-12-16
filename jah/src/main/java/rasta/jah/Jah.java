@@ -55,6 +55,8 @@ public final class Jah {
             case "new", "init" -> cmdNew(args, out, err, cwd);
             case "build" -> cmdBuild(args, out, err, cwd);
             case "serve" -> cmdServe(err);
+            case "release" -> ReleaseCli.run(java.util.Arrays.copyOfRange(args, 1, args.length),
+                    cwd, System.getenv(), System.in, out, err);
             default -> {
                 err.println("jah: don't know '" + args[0] + "'. Try: jah help");
                 yield 2;
@@ -77,6 +79,7 @@ public final class Jah {
                   jah new <name>               make a Rasta project with KDL Jahfile
                   jah build [maven args...]    embedded Maven 4 on the KDL model
                   jah serve                    LSP server on stdin/stdout
+                  jah release <command>        semantic releases (version, list, major/minor/patch, ci)
                   jah version                  show version
                   jah help                     this
 
