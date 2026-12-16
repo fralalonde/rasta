@@ -270,8 +270,10 @@ class ReleaseTest {
                 #!/bin/sh
                 case "$1 $2" in
                   "auth status") exit 0 ;;
-                  "run list") printf '[{"databaseId":123,"url":"https://example.test/runs/123"}]\\n'; exit 0 ;;
-                  "run watch") exit 0 ;;
+                  "run list") printf '[{"databaseId":49870915780,"url":"https://example.test/runs/49870915780"}]\\n'; exit 0 ;;
+                  "run watch")
+                    if [ "$3" != "49870915780" ]; then exit 1; fi
+                    exit 0 ;;
                   "workflow run") exit 0 ;;
                 esac
                 exit 0
@@ -283,7 +285,7 @@ class ReleaseTest {
         assertEquals(0, released.code(), released.err());
         assertTrue(released.out().contains("Provisional version v0.0.1; not committed until its tag is pushed."), released.out());
         assertTrue(released.out().contains("Published v0.0.1 to origin."), released.out());
-        assertTrue(released.out().contains("GitHub Actions: https://example.test/runs/123"), released.out());
+        assertTrue(released.out().contains("GitHub Actions: https://example.test/runs/49870915780"), released.out());
         assertTrue(git(repo, "ls-remote", "--heads", "origin", "refs/heads/main").contains(git(repo, "rev-parse", "HEAD")));
         assertTrue(git(repo, "ls-remote", "--tags", "origin").contains("refs/tags/v0.0.1"));
     }

@@ -92,7 +92,7 @@ public final class Release {
     private record Result(int code, String stdout, String stderr) {
     }
 
-    private record RunInfo(int databaseId, String url) {
+    private record RunInfo(long databaseId, String url) {
     }
 
     private final Map<String, String> environment;
@@ -691,7 +691,7 @@ public final class Release {
                 RunInfo match = runs.get(0);
                 out.println("GitHub Actions: " + match.url());
                 out.flush();
-                exec(List.of("gh", "run", "watch", Integer.toString(match.databaseId()), "--exit-status"),
+                exec(List.of("gh", "run", "watch", Long.toString(match.databaseId()), "--exit-status"),
                         Map.of(), true, true);
                 return;
             }
@@ -723,7 +723,7 @@ public final class Release {
                     || url == null || !url.isJsonPrimitive() || !url.getAsJsonPrimitive().isString()) {
                 throw new ReleaseError("Workflow run needs an integer databaseId and a URL string.");
             }
-            runs.add(new RunInfo(id.getAsInt(), url.getAsString()));
+            runs.add(new RunInfo(id.getAsLong(), url.getAsString()));
         }
         return runs;
     }
