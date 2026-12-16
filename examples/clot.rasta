@@ -1,0 +1,13 @@
+// Errors are Clots. Not exceptions in a tuxedo.
+// bleed raises. clot { } catch e { } heals. e.message is the reason.
+
+wuk brew(cups) {
+    if cups > 3 { bleed "too much for one dread"; }
+    "ital brew for " + cups;
+}
+
+wuk main() {
+    print(clot { brew(2) } catch e { "clot: " + e.message });
+    print(clot { brew(9) } catch e { "clot: " + e.message });
+    print(clot { 1 / 0 } catch e { "clot: " + e.message });
+}

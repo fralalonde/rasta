@@ -1,0 +1,10 @@
+#!/bin/sh
+# rastac — Rasta compiler front-end launcher. Build the modules first: mvn -q package
+set -e
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+JAR="$DIR/rastac/target/rastac.jar"
+if [ ! -f "$JAR" ]; then
+  echo "rastac: no jar yet. Bootstrap with Maven first: mvn -q package" >&2
+  exit 1
+fi
+exec java --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"

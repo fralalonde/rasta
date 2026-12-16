@@ -1,0 +1,19 @@
+// fi = fixed binding. vary = movable. Shadowing is fine.
+// if is an expression. Both branches return a value.
+
+wuk grade(score) {
+    if score >= 90 { "irie" }
+    else if score >= 70 { "good" }
+    else if score >= 50 { "ok" }
+    else { "needs work" }
+}
+
+wuk main() {
+    fi base = 60;
+    vary score = base + 25;
+    score = score + 5;
+    fi label = grade(score);
+    print("90 -> " + grade(90));
+    print("score " + score + " -> " + label);
+    print("len(\"one love\") = " + len("one love"));
+}

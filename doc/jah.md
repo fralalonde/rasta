@@ -1,0 +1,123 @@
+# jah
+
+Built-in build tool. Cargo manners. Maven 4 engine. KDL manifest. Never Gradle. Ever.
+
+## Commands
+
+```sh
+jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry. Cargo style.
+jah check [file.rasta | dir]  # parse only, no run
+jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
+jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
+jah version
+jah help
+```
+
+Examples:
+
+```sh
+jah new myapp
+jah run myapp
+cd myapp && jah build validate
+```
+
+`jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `wuk main()`, it runs it.
+No Maven startup for `run`/`check` — fast.
+
+## Jahfile — KDL
+
+No XML. Manifest is KDL (`Jahfile` or `Jahfile.kdl`):
+
+```kdl
+// Jahfile — KDL. Blunt.
+project {
+    name "myapp"
+    group-id "org.rasta"
+    artifact-id "myapp"
+    entry "src/main.rasta"
+    description "One love"
+
+    properties {
+        flavor "ital"
+    }
+
+    dependencies {
+        dependency "org.example:lib:1.2.3"
+        dependency "org.example:tools" version="4.5.6" scope="test"
+    }
+}
+```
+
+Keys:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | dir name | display name |
+| `group-id` | `org.rasta` | Maven groupId |
+| `artifact-id` | `name` | Maven artifactId |
+| `version` | git-derived | tag `vX.Y.Z` → `X.Y.Z`; else short commit id (`-SNAPSHOT` dirty); no git → `0.0.0-SNAPSHOT`. Omit it for versionless |
+| `packaging` | `jar` | Maven packaging |
+| `entry` | `src/main.rasta` | what `jah run` runs |
+| `description` | empty | Maven description |
+| `properties { key "value" }` | — | extra Maven properties |
+| `dependencies { dependency "g:a:v" }` | — | Maven deps; `version=`/`scope=` props |
+
+`entry` maps to Maven property `rasta.entry`. `.mvn/` directory marks project root for
+Maven 4 (`jah new` creates it).
+
+KDL subset supported: `//` and `/* */` comments, strings with escapes, ints/floats/bools,
+bare args, `key=value` props, `{ children }`. Raw `#"..."#` strings not yet — error says so.
+
+## Maven 4 inside
+
+jah does not shell out to `mvn`. It embeds Maven 4 (`MavenCling`, `maven-embedder`
+`4.0.0-rc-7`) in-process.
+
+KDL support = Maven 4 **`ModelParser` SPI** plugin (the Maven 4 polyglot replacement):
+
+- `rasta.jah.maven.KdlModelParser implements org.apache.maven.api.spi.ModelParser`
+- registered on Maven 4 DI index `META-INF/maven/org.apache.maven.api.di.Inject`
+  and ServiceLoader
+- `locate()` finds `Jahfile`/`Jahfile.kdl`; `parse()` turns KDL into `org.apache.maven.api.model.Model`
+- Maven 4 then does normal Maven things: effective model, deps, plugins, lifecycle
+
+So `jah build validate`, `jah build help:effective-pom`, `jah build package` all run on
+Maven 4 reading KDL. `jah build` default = `package`. Args after `build` pass straight to
+Maven 4. First plugin-using build may download Maven plugins from Central; `validate` is instant.
+
+Maven 3.9 only **bootstraps jah itself** from source (`mvn package`). That is the bootstrap
+exception. Runtime build tool is Maven 4.
+
+## Versionless artifacts
+
+Built jars have fixed names, no version: `rastac/target/rastac.jar`, `jah/target/jah.jar`,
+`rasta-lang/target/rasta-lang.jar`. POMs carry placeholder `0.0.0-SNAPSHOT`.
+
+Version comes from git tags via [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
+configured in `.mvn/extensions.xml` + `.mvn/maven-git-versioning-extension.xml`:
+
+- tag `vX.Y.Z` → Maven version `X.Y.Z` (released)
+- branch commit → `${commit.short}` (`-SNAPSHOT` if dirty)
+- no git repo → stays `0.0.0-SNAPSHOT`
+
+Rasta app KDL `version` key, when omitted, uses the same git rule (tag → short commit → placeholder).
+Release = tag. No version edits in POMs or Jahfiles. No version in artifact filenames.
+
+## Modules (bootstrap, Maven 3)
+
+| Module | Executable? | Notes |
+|---|---|---|
+| `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
+| `rastac` | yes | compiler front-end CLI: `check`, `run` |
+| `jah` | yes | build tool CLI: embeds Maven 4 + `rasta-lang` |
+
+Each executable gets a module and a launcher in `bin/`. Add new executable = new module
++ `bin/` launcher. `mvn -q package` builds all; `mvn test` runs all tests.
+
+## Roadmap
+
+- `jah test` (run Rasta tests + engine tests)
+- `jah add` / dependency editing in KDL; lockfile (`Jahfile.lock`)
+- `jah publish` → `marley` registry (see [marley.md](marley.md))
+- compiled app jar via `rastac` bytecode backend
+- `jah build` offline default? Maven plugin needs aside, engine is local.

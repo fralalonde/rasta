@@ -1,0 +1,19 @@
+// Wuk = function. Last expression is the value. return works too.
+// No lifetimes. GC rides first.
+
+wuk fact(n) {
+    if n <= 1 { 1 } else { n * fact(n - 1) }
+}
+
+wuk makeAdder(a) {
+    wuk(b) { a + b }
+}
+
+fi addTen = makeAdder(10);
+fi square = wuk(x) { x * x };
+
+wuk main() {
+    print("fact(6) = " + fact(6));
+    print("addTen(7) = " + addTen(7));
+    print("square(9) = " + square(9));
+}

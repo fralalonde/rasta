@@ -1,0 +1,9 @@
+// Rasta — Jahfile (KDL). Root metadata for `jah run`.
+// Maven bootstrap for jah itself uses pom.xml + Maven 3. Never Gradle.
+project {
+    name "rasta"
+    group-id "org.rasta"
+    artifact-id "rasta"
+    description "Rust manners. Java home. Truffle engine."
+    entry "examples/hello.rasta"
+}

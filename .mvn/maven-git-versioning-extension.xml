@@ -1,0 +1,18 @@
+<configuration xmlns="https://github.com/qoomon/maven-git-versioning-extension"
+               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:schemaLocation="https://github.com/qoomon/maven-git-versioning-extension https://qoomon.github.io/maven-git-versioning-extension/configuration-9.4.0.xsd">
+  <!-- Released = git tag vX.Y.Z. Everything else = short commit id. Dirty = -SNAPSHOT. -->
+  <refs considerTagsOnBranches="true">
+    <ref type="tag">
+      <pattern><![CDATA[v(?<version>.*)]]></pattern>
+      <version>${ref.version}</version>
+    </ref>
+    <ref type="branch">
+      <pattern>.+</pattern>
+      <version>${commit.short}${dirty.snapshot}</version>
+    </ref>
+  </refs>
+  <rev>
+    <version>${commit.short}${dirty.snapshot}</version>
+  </rev>
+</configuration>
