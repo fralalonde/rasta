@@ -9,9 +9,9 @@ wuk job(name) {
 
 wuk main() {
     dread {
-        spawn { job("lion"); }
-        spawn { job("judah"); }
-        spawn { job("none"); }
+        spawn { job("lookout"); }
+        spawn { job("helm"); }
+        spawn { job("galley"); }
     }
     print("all dreads joined. one love.");
 

@@ -19,7 +19,7 @@ class ParserTest {
                 // functions, lets, ifs, clots, dreads
                 wuk add(a, b) { a + b }
 
-                fi x = add(1, 2);
+                fix x = add(1, 2);
                 vary y = 0;
                 y = x;
                 if y > 0 && !false {
@@ -36,7 +36,7 @@ class ParserTest {
                     return v * 2;
                 }
 
-                fi out = clot { risky(-1) } catch e { e.message };
+                fix out = clot { risky(-1) } catch e { e.message };
                 dread {
                     spawn { print("one"); }
                     spawn { print("two"); }
@@ -49,7 +49,7 @@ class ParserTest {
     @Test
     void parsesLambdaAndReturn() {
         assertNotNull(parse("""
-                fi sq = wuk(x) { x * x };
+                fix sq = wuk(x) { x * x };
                 wuk f(x) { if x < 0 { return 0 - x; } x; }
                 print(sq(f(-3)));
                 """));
@@ -58,8 +58,8 @@ class ParserTest {
     @Test
     void rejectsBadSyntaxWithLineAndCol() {
         RastaSyntaxException e = assertThrows(RastaSyntaxException.class,
-                () -> parse("fi x = ;"));
-        assertTrue(e.getMessage().startsWith("t.rasta:1:8:"), e.getMessage());
+                () -> parse("fix x = ;"));
+        assertTrue(e.getMessage().startsWith("t.rasta:1:9:"), e.getMessage());
     }
 
     @Test
@@ -78,7 +78,7 @@ class ParserTest {
 
     @Test
     void reservedWordsSayWhy() {
-        for (String kw : new String[] {"valahala", "selecta", "marley", "ref"}) {
+        for (String kw : new String[] {"valahala", "ref", "trait", "interface", "give", "is"}) {
             RastaSyntaxException e = assertThrows(RastaSyntaxException.class, () -> parse(kw + " X { }"));
             assertTrue(e.getMessage().contains("reserved"), e.getMessage());
             assertTrue(e.getMessage().contains("doc/"), e.getMessage());
@@ -90,5 +90,10 @@ class ParserTest {
         RastaSyntaxException e = assertThrows(RastaSyntaxException.class,
                 () -> parse("wuk f(a, a) { a }"));
         assertTrue(e.getMessage().contains("duplicate param"), e.getMessage());
+    }
+
+    @Test
+    void fixAndIfDoNotCollide() {
+        assertNotNull(parse("fix x = 1; if x == 1 { x } else { 0 }"));
     }
 }

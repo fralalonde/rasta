@@ -37,8 +37,8 @@ class EvalTest {
                 x
                 """));
         assertEquals(2L, RastaTestSupport.evalLong("""
-                fi x = 1;
-                fi x = x + 1;
+                fix x = 1;
+                fix x = x + 1;
                 x
                 """));
     }
@@ -46,9 +46,9 @@ class EvalTest {
     @Test
     void assignToFiBleedsClot() {
         PolyglotException e = assertThrows(PolyglotException.class,
-                () -> RastaTestSupport.evalLong("fi x = 1; x = 2; x"));
+                () -> RastaTestSupport.evalLong("fix x = 1; x = 2; x"));
         assertTrue(e.isGuestException());
-        assertTrue(e.getMessage().contains("fi x is fixed"), e.getMessage());
+        assertTrue(e.getMessage().contains("x is fix"), e.getMessage());
     }
 
     @Test
@@ -59,11 +59,11 @@ class EvalTest {
                 """));
         assertEquals(7L, RastaTestSupport.evalLong("""
                 wuk makeAdder(a) { wuk(b) { a + b } }
-                fi add3 = makeAdder(3);
+                fix add3 = makeAdder(3);
                 add3(4)
                 """));
         assertEquals(81L, RastaTestSupport.evalLong("""
-                fi sq = wuk(x) { x * x };
+                fix sq = wuk(x) { x * x };
                 sq(9)
                 """));
         assertEquals(2L, RastaTestSupport.evalLong("""
@@ -82,7 +82,7 @@ class EvalTest {
                 abs(-7)
                 """));
         assertEquals("big", RastaTestSupport.evalText("""
-                fi n = 9;
+                fix n = 9;
                 if n > 5 { "big" } else { "small" }
                 """));
     }

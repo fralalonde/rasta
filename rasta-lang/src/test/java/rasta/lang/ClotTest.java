@@ -43,8 +43,8 @@ class ClotTest {
     void onlyRastaClotsAreCaught() {
         // A syntax error never reaches clot { }: parse fails first.
         PolyglotException e = assertThrows(PolyglotException.class,
-                () -> RastaTestSupport.output("clot { fi = } catch e { 1 }"));
+                () -> RastaTestSupport.output("clot { fix = } catch e { 1 }"));
         assertTrue(e.isGuestException());
-        assertTrue(e.getMessage().contains("fi/vary needs a name"), e.getMessage());
+        assertTrue(e.getMessage().contains("fix/vary needs a name"), e.getMessage());
     }
 }

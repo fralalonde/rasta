@@ -4,6 +4,6 @@ project {
     name "rasta"
     group-id "org.rasta"
     artifact-id "rasta"
-    description "Rust manners. Java home. Truffle engine."
+    description "Rasta — Truffle language for the JVM. Blunt. One love."
     entry "examples/hello.rasta"
 }

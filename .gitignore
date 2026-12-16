@@ -1,4 +1,5 @@
 target/
+.git-versioned-pom.xml
 *.class
 .idea/
 .vscode/

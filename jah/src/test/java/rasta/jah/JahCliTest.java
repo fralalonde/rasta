@@ -76,11 +76,11 @@ class JahCliTest {
         assertTrue(clot.err().contains("clot: too hot"), clot.err());
 
         Path broken = dir.resolve("broken.rasta");
-        Files.writeString(broken, "fi x = ;\n");
+        Files.writeString(broken, "fix x = ;\n");
         Result syntax = run(dir, "check", broken.toString());
         assertEquals(1, syntax.code());
         assertTrue(syntax.err().contains("clot: "), syntax.err());
-        assertTrue(syntax.err().contains("broken.rasta:1:8:"), syntax.err());
+        assertTrue(syntax.err().contains("broken.rasta:1:9:"), syntax.err());
     }
 
     @Test
@@ -107,7 +107,9 @@ class JahCliTest {
 
     @Test
     void helpAndVersionWork() {
-        assertEquals(0, run(dir, "help").code());
+        Result help = run(dir, "help");
+        assertEquals(0, help.code());
+        assertTrue(help.out().contains("jah serve"), help.out());
         Result v = run(dir, "version");
         assertEquals(0, v.code());
         assertTrue(v.out().startsWith("jah "), v.out());

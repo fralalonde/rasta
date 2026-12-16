@@ -1,4 +1,4 @@
-// fi = fixed binding. vary = movable. Shadowing is fine.
+// fix = fixed binding. vary = movable. Shadowing is fine.
 // if is an expression. Both branches return a value.
 
 wuk grade(score) {
@@ -9,10 +9,10 @@ wuk grade(score) {
 }
 
 wuk main() {
-    fi base = 60;
+    fix base = 60;
     vary score = base + 25;
     score = score + 5;
-    fi label = grade(score);
+    fix label = grade(score);
     print("90 -> " + grade(90));
     print("score " + score + " -> " + label);
     print("len(\"one love\") = " + len("one love"));

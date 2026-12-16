@@ -1,5 +1,5 @@
-// Errors are Clots. Not exceptions in a tuxedo.
-// bleed raises. clot { } catch e { } heals. e.message is the reason.
+// Errors are Clots. bleed raises. clot { } catch e { } heals.
+// e.message is the reason. Runtime mistakes are Clots too.
 
 wuk brew(cups) {
     if cups > 3 { bleed "too much for one dread"; }

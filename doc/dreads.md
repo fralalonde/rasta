@@ -7,9 +7,9 @@ No async. No await. No fire-and-forget. No leaked tasks.
 
 ```rasta
 dread {
-    spawn { job("lion"); }
-    spawn { job("judah"); }
-    spawn { job("none"); }
+    spawn { job("lookout"); }
+    spawn { job("helm"); }
+    spawn { job("galley"); }
 }
 print("all joined");
 ```

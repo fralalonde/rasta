@@ -3,6 +3,7 @@ package rasta.lang.nodes;
 import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.Env;
 import rasta.lang.RastaClot;
+import rasta.lang.RastaEnumValue;
 import rasta.lang.RastaValues;
 
 /** Arithmetic, comparison, equality, short-circuit bool ops. Strict types. */
@@ -57,7 +58,7 @@ public final class BinaryNode extends ExprNode {
     }
 
     private Object plus(Object l, Object r) {
-        // Text + anything = text. Blunt, like Java but honest about it.
+        // Text + anything = text.
         if (l instanceof String ls) {
             return ls + RastaValues.display(r);
         }
@@ -105,6 +106,17 @@ public final class BinaryNode extends ExprNode {
     }
 
     private boolean equal(Object l, Object r) {
+        if (l instanceof RastaEnumValue le || r instanceof RastaEnumValue re) {
+            if (!(l instanceof RastaEnumValue lenum) || !(r instanceof RastaEnumValue renum)) {
+                throw new RastaClot("cannot compare enum and " + RastaValues.typeName(
+                        l instanceof RastaEnumValue ? r : l));
+            }
+            if (!lenum.type().equals(renum.type())) {
+                throw new RastaClot("enum types differ: " + lenum.type().name()
+                        + " and " + renum.type().name());
+            }
+            return lenum.equals(renum);
+        }
         if (isNumber(l) && isNumber(r)) {
             if (l instanceof Long ll && r instanceof Long rl) {
                 return ll.longValue() == rl.longValue();
@@ -116,7 +128,17 @@ public final class BinaryNode extends ExprNode {
 
     private Object compare(Object l, Object r, String operator) {
         int cmp;
-        if (isNumber(l) && isNumber(r)) {
+        if (l instanceof RastaEnumValue || r instanceof RastaEnumValue) {
+            if (!(l instanceof RastaEnumValue le) || !(r instanceof RastaEnumValue re)) {
+                throw new RastaClot(operator + ": compare enums with enums only, got "
+                        + RastaValues.typeName(l) + " and " + RastaValues.typeName(r));
+            }
+            if (!le.type().equals(re.type())) {
+                throw new RastaClot(operator + ": enum types differ: " + le.type().name()
+                        + " and " + re.type().name());
+            }
+            cmp = Integer.compare(le.ordinal(), re.ordinal());
+        } else if (isNumber(l) && isNumber(r)) {
             if (l instanceof Long ll && r instanceof Long rl) {
                 cmp = Long.compare(ll, rl);
             } else {

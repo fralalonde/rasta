@@ -1,0 +1,65 @@
+# Enums
+
+First-class closed ordered enums. Not tagged unions: unions are anonymous and separate
+(see [unions.md](unions.md)). An enum is a named finite ordered set of variants.
+
+## Declare
+
+```rasta
+enum Tide { Low, Slack, High }
+```
+
+- `enum Name { Variant, Variant, ... }`
+- At least one variant. Capitalized by convention, not required by lexer.
+- Variants live in the current scope as fixed bindings. Also qualified: `Tide.Low`.
+- Duplicate variant, variant named like the enum, empty enum: syntax error.
+- No inheritance. No payloads on variants. Closed set.
+
+## Use
+
+```rasta
+fix t = Slack;
+print(t);              // Tide.Slack
+print(Tide.High);      // Tide.High
+print(ord(t));         // 1
+print(succ(t));        // Tide.High
+print(pred(High));     // Tide.Slack
+print(Low < Slack);    // true
+print(Low == Tide.Low); // true
+```
+
+Variants are ordinary values:
+
+- assign to `fix`/`vary`, pass to `wuk`, return from `wuk`, store in structs/tuples/unions
+- compare with `== !=` and order with `< <= > >=` by ordinal inside the same enum type
+- comparing different enum types or an enum with a non-enum is a Clot (and static error later)
+- `print` renders `Type.Variant`
+- `ord(e)` → `Int` ordinal, 0-based
+- `succ(e)` → next variant; past last = Clot
+- `pred(e)` → previous variant; before first = Clot
+
+## With structs and unions
+
+```rasta
+struct Window { tide: Tide, height: Int }
+
+wuk calm(w: Window | Nada) -> Text {
+    // planned narrowing: if w is Window { ... }
+    if w is Nada { "no window" } else { "window" }
+}
+```
+
+Enums compose in anonymous unions without declarations: `Tide | Nada`, `Tide | Text`.
+A union of two enum types stays two tags; `is` tests the member type.
+
+## Runtime shape (bootstrap)
+
+`RastaEnumType(name, variants)` and `RastaEnumValue(type, variant, ordinal)`.
+Value equality by type + variant. No object identity in the language sense.
+Bytes/JVM layout: small int + type tag, optimized later when bytecode backend lands.
+
+## Status
+
+Live in bootstrap v0: lexer/parser `enum`, eval, qualified access, `ord`/`succ`/`pred`,
+ordering/equality, display, examples. HM checker will give every enum a nominal type and
+reject `ord(1)` / mixed compares at check time instead of run time.

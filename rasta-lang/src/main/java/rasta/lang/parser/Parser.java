@@ -39,9 +39,9 @@ public final class Parser {
             consumeOptionalSemi();
             return new FunctionDeclNode(name, params, body);
         }
-        if (check(Type.KW_FI) || check(Type.KW_VARY)) {
+        if (check(Type.KW_FIX) || check(Type.KW_VARY)) {
             boolean mutable = advance().is(Type.KW_VARY);
-            String name = expect(Type.IDENT, "fi/vary needs a name").lexeme;
+            String name = expect(Type.IDENT, "fix/vary needs a name").lexeme;
             expect(Type.EQ, "want '=' after " + name);
             ExprNode init = parseExpr();
             consumeOptionalSemi();
@@ -49,6 +49,12 @@ public final class Parser {
         }
         if (check(Type.KW_DREAD)) {
             return parseDread();
+        }
+        if (check(Type.KW_ENUM)) {
+            return parseEnum();
+        }
+        if (check(Type.KW_STRUCT)) {
+            return parseStruct();
         }
         if (check(Type.KW_SPAWN)) {
             throw error(current(), "spawn only lives inside dread { }");
@@ -86,6 +92,99 @@ public final class Parser {
         expect(Type.RBRACE, "want '}' to close dread");
         consumeOptionalSemi();
         return new DreadNode(spawns.toArray(new SpawnNode[0]));
+    }
+
+    /** {@code enum Tide { Low, Slack, High }} — closed, ordered, first-class values. */
+    private EnumDeclNode parseEnum() {
+        advance(); // 'enum'
+        Token name = expect(Type.IDENT, "enum needs a name");
+        expect(Type.LBRACE, "want '{' after enum " + name.lexeme);
+        List<String> variants = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        while (!check(Type.RBRACE) && !check(Type.EOF)) {
+            Token variant = expect(Type.IDENT, "want enum variant name");
+            if (!seen.add(variant.lexeme)) {
+                throw error(variant, "duplicate variant: " + variant.lexeme);
+            }
+            if (variant.lexeme.equals(name.lexeme)) {
+                throw error(variant, "variant cannot have the enum name: " + name.lexeme);
+            }
+            variants.add(variant.lexeme);
+            if (!match(Type.COMMA)) {
+                break;
+            }
+        }
+        if (variants.isEmpty()) {
+            throw error(name, "enum " + name.lexeme + " wants at least one variant");
+        }
+        expect(Type.RBRACE, "want '}' to close enum " + name.lexeme);
+        consumeOptionalSemi();
+        return new EnumDeclNode(name.lexeme, variants.toArray(new String[0]));
+    }
+
+    /** {@code struct Point { x: Int, y: Int }} — nominal closed struct. No inheritance. */
+    private StructDeclNode parseStruct() {
+        advance(); // 'struct'
+        Token name = expect(Type.IDENT, "struct needs a name");
+        expect(Type.LBRACE, "want '{' after struct " + name.lexeme);
+        List<String> fields = new ArrayList<>();
+        List<String> types = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        while (!check(Type.RBRACE) && !check(Type.EOF)) {
+            Token field = expect(Type.IDENT, "want field name");
+            if (!seen.add(field.lexeme)) {
+                throw error(field, "duplicate field: " + field.lexeme);
+            }
+            expect(Type.COLON, "want ':' after field " + field.lexeme);
+            String type = parseFieldType();
+            if (type.isEmpty()) {
+                throw error(current(), "want type for field " + field.lexeme);
+            }
+            fields.add(field.lexeme);
+            types.add(type);
+            if (!match(Type.COMMA)) {
+                break;
+            }
+        }
+        if (fields.isEmpty()) {
+            throw error(name, "struct " + name.lexeme + " wants at least one field");
+        }
+        expect(Type.RBRACE, "want '}' to close struct " + name.lexeme);
+        consumeOptionalSemi();
+        return new StructDeclNode(name.lexeme,
+                fields.toArray(new String[0]), types.toArray(new String[0]));
+    }
+
+    /** Collect a field type token run: stops at top-level ',' or '}'. Types are checked later. */
+    private String parseFieldType() {
+        StringBuilder sb = new StringBuilder();
+        int depth = 0;
+        while (!check(Type.EOF)) {
+            if (depth == 0 && (check(Type.COMMA) || check(Type.RBRACE))) {
+                break;
+            }
+            Token t = advance();
+            if (t.is(Type.LPAREN)) {
+                depth++;
+            } else if (t.is(Type.RPAREN)) {
+                if (depth == 0) {
+                    throw error(t, "unmatched ')' in field type");
+                }
+                depth--;
+            }
+            if (sb.length() > 0 && needsSpace(sb.charAt(sb.length() - 1), t.lexeme.charAt(0))) {
+                sb.append(' ');
+            }
+            sb.append(t.lexeme);
+        }
+        if (depth != 0) {
+            throw error(current(), "unclosed '(' in field type");
+        }
+        return sb.toString();
+    }
+
+    private static boolean needsSpace(char prev, char next) {
+        return !")".equals(String.valueOf(prev)) && !",".equals(String.valueOf(next));
     }
 
     private BlockNode parseBlock() {
@@ -196,8 +295,18 @@ public final class Parser {
                 expect(Type.RPAREN, "want ')' after args");
                 expr = new CallNode(expr, args.toArray(new ExprNode[0]));
             } else if (match(Type.DOT)) {
-                Token field = expect(Type.IDENT, "want field name after '.'");
-                expr = new FieldNode(expr, field.lexeme);
+                if (check(Type.FLOAT)) {
+                    // `pair.0.1` lexes 0.1 as FLOAT after the dot. Split it into tuple indexes.
+                    Token packed = advance();
+                    for (String part : packed.lexeme.split("\\.")) {
+                        expr = new FieldNode(expr, part);
+                    }
+                } else if (check(Type.IDENT) || check(Type.INT)) {
+                    Token field = advance();
+                    expr = new FieldNode(expr, field.lexeme);
+                } else {
+                    throw error(current(), "want field name or tuple index after '.'");
+                }
             } else {
                 return expr;
             }
@@ -233,13 +342,31 @@ public final class Parser {
             }
             case IDENT -> {
                 advance();
+                if (check(Type.LBRACE) && peek(1).is(Type.IDENT) && peek(2).is(Type.COLON)) {
+                    return parseStructLiteral(t);
+                }
                 return new VarNode(t.lexeme);
             }
             case LPAREN -> {
                 advance();
-                ExprNode inner = parseExpr();
+                if (check(Type.RPAREN)) {
+                    throw error(current(), "empty () is not Rasta. Use nada.");
+                }
+                ExprNode first = parseExpr();
+                if (match(Type.COMMA)) {
+                    List<ExprNode> items = new ArrayList<>();
+                    items.add(first);
+                    while (!check(Type.RPAREN) && !check(Type.EOF)) {
+                        items.add(parseExpr());
+                        if (!match(Type.COMMA)) {
+                            break;
+                        }
+                    }
+                    expect(Type.RPAREN, "want ')' after tuple");
+                    return new TupleNode(items.toArray(new ExprNode[0]));
+                }
                 expect(Type.RPAREN, "want ')'");
-                return inner;
+                return first;
             }
             case KW_IF -> {
                 return parseIf();
@@ -278,6 +405,29 @@ public final class Parser {
         }
     }
 
+    /** {@code Point { x: 1, y: 2 }}. Parser only enters here on IDENT '{' IDENT ':' lookahead. */
+    private ExprNode parseStructLiteral(Token typeName) {
+        expect(Type.LBRACE, "want '{'");
+        List<String> fields = new ArrayList<>();
+        List<ExprNode> values = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        while (!check(Type.RBRACE) && !check(Type.EOF)) {
+            Token field = expect(Type.IDENT, "want field name");
+            if (!seen.add(field.lexeme)) {
+                throw error(field, "duplicate field: " + field.lexeme);
+            }
+            expect(Type.COLON, "want ':' after field " + field.lexeme);
+            fields.add(field.lexeme);
+            values.add(parseExpr());
+            if (!match(Type.COMMA)) {
+                break;
+            }
+        }
+        expect(Type.RBRACE, "want '}' to close " + typeName.lexeme + " literal");
+        return new StructLitNode(typeName.lexeme,
+                fields.toArray(new String[0]), values.toArray(new ExprNode[0]));
+    }
+
     private ExprNode parseIf() {
         expect(Type.KW_IF, "want if");
         ExprNode cond = parseExpr();
@@ -294,16 +444,17 @@ public final class Parser {
     }
 
     private boolean isReserved(Type type) {
-        return type == Type.KW_VALAHALA || type == Type.KW_SELECTA
-                || type == Type.KW_MARLEY || type == Type.KW_REF;
+        return type == Type.KW_VALAHALA || type == Type.KW_REF
+                || type == Type.KW_TRAIT || type == Type.KW_INTERFACE
+                || type == Type.KW_GIVE || type == Type.KW_IS;
     }
 
     private RastaSyntaxException reserved(Token t) {
         String hint = switch (t.type) {
             case KW_VALAHALA -> "see doc/valahala.md";
-            case KW_SELECTA -> "see doc/selecta.md";
-            case KW_MARLEY -> "see doc/marley.md";
             case KW_REF -> "references arrive with valahala; see doc/valahala.md";
+            case KW_TRAIT, KW_INTERFACE, KW_GIVE -> "see doc/traits.md";
+            case KW_IS -> "union narrowing; see doc/unions.md";
             default -> "";
         };
         return error(t, t.lexeme + " is reserved, not live in bootstrap v0 (" + hint + ")");

@@ -1,14 +1,15 @@
 # jah
 
-Built-in build tool. Cargo manners. Maven 4 engine. KDL manifest. Never Gradle. Ever.
+Built-in build tool. Maven 4 engine. KDL manifest. No Gradle. Ever.
 
 ## Commands
 
 ```sh
-jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry. Cargo style.
+jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry.
 jah check [file.rasta | dir]  # parse only, no run
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
 jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
+jah serve                     # LSP server on stdin/stdout
 jah version
 jah help
 ```
@@ -19,10 +20,14 @@ Examples:
 jah new myapp
 jah run myapp
 cd myapp && jah build validate
+jah serve
 ```
 
 `jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `wuk main()`, it runs it.
 No Maven startup for `run`/`check` — fast.
+
+`jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
+completion, hover. See [lsp.md](lsp.md).
 
 ## Jahfile — KDL
 
@@ -73,7 +78,7 @@ bare args, `key=value` props, `{ children }`. Raw `#"..."#` strings not yet — 
 jah does not shell out to `mvn`. It embeds Maven 4 (`MavenCling`, `maven-embedder`
 `4.0.0-rc-7`) in-process.
 
-KDL support = Maven 4 **`ModelParser` SPI** plugin (the Maven 4 polyglot replacement):
+KDL support = Maven 4 **`ModelParser` SPI** extension:
 
 - `rasta.jah.maven.KdlModelParser implements org.apache.maven.api.spi.ModelParser`
 - registered on Maven 4 DI index `META-INF/maven/org.apache.maven.api.di.Inject`
@@ -91,13 +96,14 @@ exception. Runtime build tool is Maven 4.
 ## Versionless artifacts
 
 Built jars have fixed names, no version: `rastac/target/rastac.jar`, `jah/target/jah.jar`,
-`rasta-lang/target/rasta-lang.jar`. POMs carry placeholder `0.0.0-SNAPSHOT`.
+`rasta-lang/target/rasta-lang.jar`, `rasta-lsp/target/rasta-lsp.jar`. POMs carry placeholder
+`0.0.0-SNAPSHOT`.
 
 Version comes from git tags via [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
 configured in `.mvn/extensions.xml` + `.mvn/maven-git-versioning-extension.xml`:
 
 - tag `vX.Y.Z` → Maven version `X.Y.Z` (released)
-- branch commit → `${commit.short}` (`-SNAPSHOT` if dirty)
+- branch commit → short commit id (`-SNAPSHOT` if dirty)
 - no git repo → stays `0.0.0-SNAPSHOT`
 
 Rasta app KDL `version` key, when omitted, uses the same git rule (tag → short commit → placeholder).
@@ -108,8 +114,9 @@ Release = tag. No version edits in POMs or Jahfiles. No version in artifact file
 | Module | Executable? | Notes |
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
+| `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah. |
 | `rastac` | yes | compiler front-end CLI: `check`, `run` |
-| `jah` | yes | build tool CLI: embeds Maven 4 + `rasta-lang` |
+| `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp` |
 
 Each executable gets a module and a launcher in `bin/`. Add new executable = new module
 + `bin/` launcher. `mvn -q package` builds all; `mvn test` runs all tests.
@@ -118,6 +125,5 @@ Each executable gets a module and a launcher in `bin/`. Add new executable = new
 
 - `jah test` (run Rasta tests + engine tests)
 - `jah add` / dependency editing in KDL; lockfile (`Jahfile.lock`)
-- `jah publish` → `marley` registry (see [marley.md](marley.md))
+- `jah publish` to a package registry
 - compiled app jar via `rastac` bytecode backend
-- `jah build` offline default? Maven plugin needs aside, engine is local.

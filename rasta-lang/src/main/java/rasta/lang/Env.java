@@ -68,7 +68,7 @@ public final class Env {
             throw new RastaClot("assign to unbound: " + name);
         }
         if (!b.mutable) {
-            throw new RastaClot("fi " + name + " is fixed. Use vary to make it move.");
+            throw new RastaClot(name + " is fix. Use vary to make it move.");
         }
         b.value = value;
     }

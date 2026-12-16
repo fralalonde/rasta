@@ -23,8 +23,8 @@ import rasta.jah.kdl.KdlDocument;
 import rasta.jah.kdl.KdlParser;
 
 /**
- * Maven 4 ModelParser SPI for KDL Jahfile. This is the polyglot replacement:
- * Maven 4 talks KDL at the model edge, then does Maven things inside.
+ * Maven 4 ModelParser SPI for KDL Jahfile. Maven 4 talks KDL at the model edge,
+ * then does Maven things inside.
  */
 @Named
 @Singleton

@@ -14,12 +14,16 @@
   <artifactId>jah</artifactId>
   <packaging>jar</packaging>
   <name>jah</name>
-  <description>Rasta build tool. Maven 4 inside. KDL manifest. Cargo-like run.</description>
+  <description>Rasta build tool. Maven 4 inside. KDL manifest. Runs the app.</description>
 
   <dependencies>
     <dependency>
       <groupId>org.rasta</groupId>
       <artifactId>rasta-lang</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.rasta</groupId>
+      <artifactId>rasta-lsp</artifactId>
     </dependency>
     <dependency>
       <groupId>org.apache.maven</groupId>

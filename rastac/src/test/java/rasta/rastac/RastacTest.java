@@ -47,11 +47,11 @@ class RastacTest {
 
     @Test
     void checkReportsClotWithLocation() throws Exception {
-        file("bad.rasta", "fi x = ;\n");
+        file("bad.rasta", "fix x = ;\n");
         Result r = run("check", "bad.rasta");
         assertEquals(1, r.code());
         assertTrue(r.err().contains("clot: "), r.err());
-        assertTrue(r.err().contains("bad.rasta:1:8:"), r.err());
+        assertTrue(r.err().contains("bad.rasta:1:9:"), r.err());
     }
 
     @Test

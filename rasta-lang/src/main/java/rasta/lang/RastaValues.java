@@ -43,6 +43,21 @@ public final class RastaValues {
         if (value instanceof RastaClotValue) {
             return "Clot";
         }
+        if (value instanceof RastaEnumValue e) {
+            return e.type().name();
+        }
+        if (value instanceof RastaEnumType) {
+            return "EnumType";
+        }
+        if (value instanceof RastaTuple) {
+            return "Tuple";
+        }
+        if (value instanceof RastaStructValue s) {
+            return s.type().name();
+        }
+        if (value instanceof RastaStructType) {
+            return "StructType";
+        }
         return "unknown";
     }
 

@@ -1,0 +1,60 @@
+// Crew: dreads, Clots, structs, enums, tuples, closures.
+// Every child joins. Every failure heals or rises whole.
+
+enum Station { Lookout, Helm, Galley }
+
+struct Task { station: Station, load: Int }
+
+wuk stationName(s) {
+    if s == Lookout { "lookout" }
+    else if s == Helm { "helm" }
+    else { "galley" }
+}
+
+wuk doTask(task) {
+    if task.load > 7 {
+        bleed stationName(task.station) + " overloaded: " + task.load;
+    }
+    print("done " + stationName(task.station) + " load " + task.load);
+    task.load
+}
+
+wuk retry(times, task) {
+    clot {
+        doTask(task)
+    } catch e {
+        if times <= 0 {
+            bleed e.message
+        } else {
+            print("retry " + stationName(task.station) + " (" + times + " left): " + e.message);
+            fix lighter = Task { station: task.station, load: task.load - 3 };
+            retry(times - 1, lighter)
+        }
+    }
+}
+
+wuk main() {
+    fix gang = (
+        Task { station: Lookout, load: 4 },
+        Task { station: Helm, load: 9 },
+        Task { station: Galley, load: 2 }
+    );
+
+    print("-- calm run --");
+    dread {
+        spawn { retry(2, gang.0); }
+        spawn { retry(2, gang.1); }
+        spawn { print("galley result: " + retry(0, gang.2)); }
+    }
+    print("all dreads joined.");
+
+    print("-- bad run --");
+    clot {
+        dread {
+            spawn { retry(0, Task { station: Helm, load: 99 }); }
+            spawn { print("sibling still joins"); }
+        }
+    } catch e {
+        print("healed: " + e.message);
+    }
+}

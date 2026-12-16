@@ -13,7 +13,7 @@ public final class Lexer {
 
     static {
         KEYWORDS.put("wuk", Type.KW_WUK);
-        KEYWORDS.put("fi", Type.KW_FI);
+        KEYWORDS.put("fix", Type.KW_FIX);
         KEYWORDS.put("vary", Type.KW_VARY);
         KEYWORDS.put("if", Type.KW_IF);
         KEYWORDS.put("else", Type.KW_ELSE);
@@ -26,11 +26,15 @@ public final class Lexer {
         KEYWORDS.put("dread", Type.KW_DREAD);
         KEYWORDS.put("spawn", Type.KW_SPAWN);
         KEYWORDS.put("return", Type.KW_RETURN);
+        KEYWORDS.put("enum", Type.KW_ENUM);
+        KEYWORDS.put("struct", Type.KW_STRUCT);
         // Reserved. Parser says "not yet" with a reason.
         KEYWORDS.put("valahala", Type.KW_VALAHALA);
-        KEYWORDS.put("selecta", Type.KW_SELECTA);
-        KEYWORDS.put("marley", Type.KW_MARLEY);
         KEYWORDS.put("ref", Type.KW_REF);
+        KEYWORDS.put("trait", Type.KW_TRAIT);
+        KEYWORDS.put("interface", Type.KW_INTERFACE);
+        KEYWORDS.put("give", Type.KW_GIVE);
+        KEYWORDS.put("is", Type.KW_IS);
     }
 
     private final CharSequence src;
@@ -215,7 +219,7 @@ public final class Lexer {
                     advance();
                     add(Type.AMP_AMP, "&&", startLine, startCol);
                 } else {
-                    throw error(startLine, startCol, "single '&' is not Rasta. Use '&&'.");
+                    add(Type.AMP, "&", startLine, startCol);
                 }
             }
             case '|' -> {
@@ -223,7 +227,7 @@ public final class Lexer {
                     advance();
                     add(Type.PIPE_PIPE, "||", startLine, startCol);
                 } else {
-                    throw error(startLine, startCol, "single '|' is not Rasta. Use '||'.");
+                    add(Type.PIPE, "|", startLine, startCol);
                 }
             }
             default -> throw error(startLine, startCol, "unexpected character: '" + c + "'");

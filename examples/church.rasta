@@ -1,0 +1,52 @@
+// Church numerals: numbers as pure wuks. First-class wuks, curried calls, closures.
+// No lists. No loops. Just application.
+
+fix zero = wuk(f) { wuk(x) { x } };
+
+fix succ = wuk(n) {
+    wuk(f) {
+        wuk(x) { f(n(f)(x)) }
+    }
+};
+
+fix add = wuk(m) {
+    wuk(n) {
+        wuk(f) {
+            wuk(x) { m(f)(n(f)(x)) }
+        }
+    }
+};
+
+fix mul = wuk(m) {
+    wuk(n) {
+        wuk(f) {
+            wuk(x) { m(n(f))(x) }
+        }
+    }
+};
+
+fix pow = wuk(m) {
+    wuk(n) { n(m) }
+};
+
+wuk fromInt(n) {
+    if n == 0 { zero } else { succ(fromInt(n - 1)) }
+}
+
+wuk toInt(n) {
+    n(wuk(x) { x + 1 })(0)
+}
+
+wuk main() {
+    fix two = succ(succ(zero));
+    fix three = succ(two);
+    fix five = add(two)(three);
+    fix six = mul(two)(three);
+    fix eight = pow(two)(three);
+    print("two   = " + toInt(two));
+    print("three = " + toInt(three));
+    print("2 + 3 = " + toInt(five));
+    print("2 * 3 = " + toInt(six));
+    print("2 ^ 3 = " + toInt(eight));
+    print("7 from Int = " + toInt(fromInt(7)));
+}

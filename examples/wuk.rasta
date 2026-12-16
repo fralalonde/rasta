@@ -9,8 +9,8 @@ wuk makeAdder(a) {
     wuk(b) { a + b }
 }
 
-fi addTen = makeAdder(10);
-fi square = wuk(x) { x * x };
+fix addTen = makeAdder(10);
+fix square = wuk(x) { x * x };
 
 wuk main() {
     print("fact(6) = " + fact(6));

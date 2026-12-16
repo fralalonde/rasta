@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Maven bootstrap (test + package)
+        run: mvn -B -ntp verify
+
+      - name: Smoke run examples
+        run: |
+          bin/jah run
+          for file in examples/*.rasta; do
+            echo "== $file"
+            bin/jah run "$file"
+          done
+          bin/rastac check examples/hello.rasta
+
+      - name: Smoke jah new + build validate
+        run: |
+          bin/jah new smoke-app
+          bin/jah run smoke-app
+          (cd smoke-app && "$GITHUB_WORKSPACE/bin/jah" build validate)

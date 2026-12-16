@@ -15,9 +15,10 @@ import rasta.lang.RastaRunner;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
+import rasta.lsp.RastaLspServer;
 
 /**
- * jah — Rasta build tool. Cargo manners. Maven 4 inside, KDL Jahfile outside.
+ * jah — Rasta build tool. Runs the app. Maven 4 inside, KDL Jahfile outside.
  * No Gradle. Ever.
  */
 public final class Jah {
@@ -52,6 +53,7 @@ public final class Jah {
             case "check" -> cmdCheck(args, out, err, cwd);
             case "new", "init" -> cmdNew(args, out, err, cwd);
             case "build" -> cmdBuild(args, out, err, cwd);
+            case "serve" -> cmdServe(err);
             default -> {
                 err.println("jah: don't know '" + args[0] + "'. Try: jah help");
                 yield 2;
@@ -73,6 +75,7 @@ public final class Jah {
                   jah check [file.rasta | dir] parse only. No run.
                   jah new <name>               make a Rasta project with KDL Jahfile
                   jah build [maven args...]    embedded Maven 4 on the KDL model
+                  jah serve                    LSP server on stdin/stdout
                   jah version                  show version
                   jah help                     this
 
@@ -207,6 +210,16 @@ public final class Jah {
             return new MavenCling().run(mavenArgs.toArray(new String[0]), System.in, out, err, true);
         } catch (IOException | RuntimeException e) {
             err.println("jah: Maven 4 wobbled: " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private static int cmdServe(PrintStream err) {
+        try {
+            RastaLspServer.run(System.in, System.out, err);
+            return 0;
+        } catch (IOException e) {
+            err.println("jah: serve: " + e.getMessage());
             return 1;
         }
     }

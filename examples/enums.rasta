@@ -1,0 +1,34 @@
+// Enums are first-class: pass them, return them, order them, store them in structs.
+
+enum Tide { Low, Slack, High }
+
+struct Window { tide: Tide, height: Int }
+
+wuk tideName(t) {
+    if t == Low { "low" }
+    else if t == Slack { "slack" }
+    else { "high" }
+}
+
+wuk taller(window, by) {
+    Window { tide: window.tide, height: window.height + by }
+}
+
+wuk main() {
+    fix w = Window { tide: Slack, height: 3 };
+    print(w);
+    print("ordinal = " + ord(w.tide));
+    print("next tide = " + succ(w.tide));
+    print("taller = " + taller(w, 2));
+
+    fix pair = (tideName(w.tide), w.height);
+    print("pair = " + pair);
+
+    print("ordered: " + (Low < Slack && Slack < High));
+
+    clot {
+        succ(High)
+    } catch e {
+        print("edge: " + e.message);
+    }
+}
