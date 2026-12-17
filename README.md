@@ -112,8 +112,9 @@ release pipeline from GraalVM native executables:
 
 | Archive | Contents |
 |---|---|
-| `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode/` extension files, `README.md`, `Jahfile`, and `VERSION` |
-| `SHA256SUMS` | Checksums for every platform archive |
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `README.md`, `Jahfile`, and `VERSION` |
+| `rasta-vscode-<X.Y.Z>.vsix` | Standard VS Code extension package, installable with `code --install-extension` |
+| `SHA256SUMS` | Checksums for every platform archive and the VS Code extension package |
 
 Platform labels use the operating system and architecture, such as `linux-x86_64`,
 `macos-arm64`, and `windows-x86_64`.
@@ -210,19 +211,30 @@ The `rasta-vscode/` module is a VS Code extension that starts `jah serve` and sp
 with the editor. It provides diagnostics on open and change, semantic-token syntax
 coloring, completion, hover documentation, and language configuration.
 
-First install `jah` on your `PATH` as shown above. Then build and install the extension
-from the repository root:
+Every GitHub Release attaches `rasta-vscode-<X.Y.Z>.vsix`, and each platform archive
+contains the same package. First install `jah` on your `PATH` as shown above. Then
+install the extension with the standard VS Code command:
 
 ```sh
-cd rasta-vscode
-npx @vscode/vsce package
-code --install-extension rasta-vscode-0.0.1.vsix
-cd ..
+code --install-extension rasta-vscode-X.Y.Z.vsix
 ```
 
-The extension packages directly from the folder with its own JSON-RPC LSP client; only
-the `vsce` packaging command is needed. If `jah` lives outside your `PATH`, point the
-extension at it in VS Code settings:
+After extracting a platform archive, install from the copy inside it:
+
+```sh
+code --install-extension ~/.local/share/rasta-vX.Y.Z-linux-x86_64/rasta-vscode-X.Y.Z.vsix
+```
+
+The VS Code Command Palette also offers Extensions: Install from VSIX... for the same
+package. To build a local extension package from the repository root and install it:
+
+```sh
+python3 scripts/package_vsix.py vX.Y.Z dist
+code --install-extension dist/rasta-vscode-X.Y.Z.vsix
+```
+
+The extension packages directly from the folder with its own JSON-RPC LSP client. If
+`jah` lives outside your `PATH`, point the extension at it in VS Code settings:
 
 ```json
 {

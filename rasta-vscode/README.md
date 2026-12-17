@@ -41,15 +41,25 @@ this to your settings:
 
 ## Package and install
 
-From the repository root:
+Release archives and GitHub Releases attach a ready `rasta-vscode-<X.Y.Z>.vsix`
+package. Install it with the standard VS Code command:
 
 ```sh
-cd rasta-vscode
-npx @vscode/vsce package
-code --install-extension rasta-vscode-0.0.1.vsix
+code --install-extension rasta-vscode-X.Y.Z.vsix
 ```
 
-The extension has no npm dependencies; `vsce` packages the folder as-is.
+The VS Code Command Palette also offers Extensions: Install from VSIX... for the
+downloaded package.
+
+From the repository root, build a local package with the release version stamped in:
+
+```sh
+python3 scripts/package_vsix.py vX.Y.Z dist
+code --install-extension dist/rasta-vscode-X.Y.Z.vsix
+```
+
+The extension has no npm dependencies; the packaging script produces the standard VSIX
+layout directly.
 
 ## Settings
 

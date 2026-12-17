@@ -7,7 +7,7 @@ Creates one versioned archive:
   <outdir>/rasta-<safe-version>-<os>-<arch>.zip
 
 The archive contains every native executable, support files, documentation,
-examples, the VS Code extension sources, and library jars.
+examples, the packaged VS Code extension (.vsix and sources), and library jars.
 """
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from package_vsix import build_vsix
 NATIVE_TOOLS = ("jah", "rastac", "rasta-lsp")
 LIBRARY_JARS = (
     Path("rasta-lang/target/rasta-lang.jar"),
@@ -64,7 +66,11 @@ def sha256(path: Path) -> str:
 
 def write_checksums(outdir: Path) -> Path:
     lines = []
-    for archive in sorted(outdir.glob("*.zip"), key=lambda p: p.name):
+    archives = sorted(
+        [*outdir.glob("*.zip"), *outdir.glob("*.vsix")],
+        key=lambda p: p.name,
+    )
+    for archive in archives:
         lines.append(f"{sha256(archive)}  {archive.name}")
     target = outdir / "SHA256SUMS"
     target.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
@@ -122,6 +128,7 @@ def main() -> int:
     archive_path = outdir / f"{top_name}.zip"
     if archive_path.exists():
         archive_path.unlink()
+    vsix = build_vsix(version, outdir)
 
     with tempfile.TemporaryDirectory(prefix=".rasta-package-", dir=str(outdir)) as temp_name:
         stage = Path(temp_name)
@@ -138,6 +145,7 @@ def main() -> int:
             shutil.copy2(ROOT / jar, root / "lib" / jar.name)
         shutil.copy2(ROOT / "README.md", root / "README.md")
         shutil.copy2(ROOT / "Jahfile", root / "Jahfile")
+        shutil.copy2(vsix, root / vsix.name)
         for doc in sorted((ROOT / "doc").glob("*.md")):
             shutil.copy2(doc, root / "doc" / doc.name)
         for example in sorted((ROOT / "examples").glob("*.rasta")):

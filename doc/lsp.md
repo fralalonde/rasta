@@ -70,11 +70,17 @@ semantic tokens, prefix filtering, unknown method error.
 ## VS Code extension
 
 The `rasta-vscode/` module packages a dependency-free VS Code extension with a small
-JSON-RPC LSP client. It spawns `jah serve`, forwards document sync, publishes diagnostics,
+JSON-RPC LSP client. Release GitHub Releases attach `rasta-vscode-<X.Y.Z>.vsix` built by
+`scripts/package_vsix.py`, and every platform archive carries the same VSIX package. It spawns `jah serve`, forwards document sync, publishes diagnostics,
 and registers completion, hover, and semantic-tokens providers. Package and install:
 
 ```sh
-cd rasta-vscode
-npx @vscode/vsce package
-code --install-extension rasta-vscode-0.0.1.vsix
+code --install-extension rasta-vscode-X.Y.Z.vsix
+```
+
+Build a local package from the repository root with:
+
+```sh
+python3 scripts/package_vsix.py vX.Y.Z dist
+code --install-extension dist/rasta-vscode-X.Y.Z.vsix
 ```

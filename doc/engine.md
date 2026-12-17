@@ -127,7 +127,7 @@ RastaRootNode
   scope mapping, LSP settings, activation on Rasta files and `Jahfile`.
 - `language-configuration.json`, `syntaxes/rasta.tmLanguage.json`: editor fallback coloring
   and comment/bracket behavior.
-- Packaged with `npx @vscode/vsce package`; no npm runtime dependencies.
+- Packaged as a standard `.vsix` by `scripts/package_vsix.py`; included in release assets and platform archives.
 
 ## jah
 

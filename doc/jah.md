@@ -124,7 +124,7 @@ Release = tag. No version edits in POMs or Jahfiles. No version in artifact file
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
 | `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah; also built as native `rasta-lsp`. |
-| `rasta-vscode` | extension | VS Code extension; packaged with `vsce`, speaks LSP to `jah serve`. |
+| `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve`. |
 | `rastac` | yes | compiler front-end CLI: `check`, `run`; native executable via `scripts/build_native.py` |
 | `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
 

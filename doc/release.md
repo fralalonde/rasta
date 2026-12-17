@@ -94,12 +94,16 @@ release-plan protocol as the local flow:
      archive.
   Each build job installs GraalVM through `graalvm/setup-graalvm`, builds a bootstrap
   `jah` CLI, runs `jah release ci prepare` to materialize the same local release version,
-  and uploads its single platform zip.
+  and uploads its single platform zip. The Linux job also runs
+  `python3 scripts/package_vsix.py "$VERSION" dist` and uploads the resulting
+  `rasta-vscode-<X.Y.Z>.vsix`; `scripts/package_dist.py` embeds a copy in each platform
+  zip.
 - `publish` runs on Ubuntu after all platform builds succeed. It builds the bootstrap
   CLI, runs `jah release ci prepare`, verifies every platform job reported the same
   version, downloads all platform zips, writes one shared `SHA256SUMS`, and then:
   1. Runs `jah release ci publish` when `release=true`, publishing prepared tags.
-  2. Creates or updates the GitHub Release and attaches `dist/*.zip` plus `SHA256SUMS`.
+  2. Creates or updates the GitHub Release and attaches `dist/*.zip`,
+     `dist/*.vsix`, and `SHA256SUMS`.
   3. On failure or cancellation with a prepared tag, runs
      `bin/jah release ci cleanup || true` to roll back this attempt's unpublished local
      tag.
@@ -150,9 +154,9 @@ updates `outdir/SHA256SUMS`:
 Platform labels are `linux`/`macos`/`windows` plus `x86_64`/`arm64`, for example
 `linux-x86_64` or `macos-arm64`. Version labels are included in filenames; `+` becomes `-`
 for snapshot versions. Each archive carries the version of every tool plus the library
-jars, documentation, examples, and VS Code extension sources. CI combines the three
-platform archives from its split jobs and regenerates one shared `SHA256SUMS` before
-attaching them to the GitHub Release.
+jars, documentation, examples, VS Code extension sources, and the packaged `.vsix`.
+CI combines the three platform archives and the VSIX from its split jobs and regenerates
+one shared `SHA256SUMS` before attaching them to the GitHub Release.
 
 ## Implementation
 
@@ -162,8 +166,9 @@ attaching them to the GitHub Release.
 - `scripts/build_native.py` — GraalVM Native Image build for the host platform.
 - `scripts/smoke_native.py` — native executable smoke checks (examples, Java FFI, LSP,
   `jah new`, embedded Maven `validate`).
+- `scripts/package_vsix.py` — standard VS Code `.vsix` package with release version.
 - `scripts/package_dist.py` / `scripts/package-dist.sh` — one versioned platform zip,
-  support files, libraries, and checksums.
+  support files, libraries, embedded VSIX, and checksums.
 - `.github/workflows/ci.yml` — release-aware CI pipeline with split Linux/macOS/Windows
   native builds and shared publish job.
 - `rasta-lang/src/main/resources/META-INF/native-image/` and

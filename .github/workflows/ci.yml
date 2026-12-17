@@ -92,6 +92,11 @@ jobs:
       - name: Smoke native executables
         run: python scripts/smoke_native.py
 
+      - name: Package VS Code extension
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: python3 scripts/package_vsix.py "$VERSION" dist
+
       - name: Package platform archive
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -101,7 +106,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rasta-native-linux
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.vsix
           if-no-files-found: error
 
   build-macos:
@@ -268,6 +275,7 @@ jobs:
           name: rasta-${{ steps.release.outputs.version }}
           path: |
             dist/*.zip
+            dist/*.vsix
             dist/SHA256SUMS
           if-no-files-found: error
 
@@ -297,9 +305,9 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" dist/*.zip dist/SHA256SUMS --clobber
+            gh release upload "$VERSION" dist/*.zip dist/*.vsix dist/SHA256SUMS --clobber
           else
-            gh release create "$VERSION" dist/*.zip dist/SHA256SUMS \
+            gh release create "$VERSION" dist/*.zip dist/*.vsix dist/SHA256SUMS \
               --title "Rasta $VERSION" \
               --notes "Rasta $VERSION, built from ${GITHUB_SHA}."
           fi
