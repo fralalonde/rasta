@@ -154,7 +154,7 @@ public final class Resolver {
     private static int depthAndMark(Scope scope, Binding binding) {
         int depth = scope.frame.depthTo(binding.owner);
         if (depth > 0) {
-            scope.frame.capturesParent = true;
+            markCaptures(scope.frame, binding.owner);
             if (binding.paramIndex >= 0) {
                 binding.captured = true;
             }
@@ -162,10 +162,18 @@ public final class Resolver {
         return depth;
     }
 
+    private static void markCaptures(FrameLayout from, FrameLayout owner) {
+        FrameLayout current = from;
+        while (current != null && current != owner) {
+            current.capturesParent = true;
+            current = current.parent;
+        }
+    }
+
     private static SlotRef slotRef(Scope scope, String name, Binding binding) {
         int depth = scope.frame.depthTo(binding.owner);
         if (depth > 0) {
-            scope.frame.capturesParent = true;
+            markCaptures(scope.frame, binding.owner);
         }
         if (binding.paramIndex >= 0) {
             binding.captured = true;

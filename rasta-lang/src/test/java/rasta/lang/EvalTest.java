@@ -73,6 +73,10 @@ class EvalTest {
                 bump();
                 c
                 """));
+        assertEquals(4L, RastaTestSupport.evalLong("""
+                let make = fn(a) { fn(b) { fn(c) { a + b + c } } };
+                make(1)(1)(2)
+                """));
     }
 
     @Test
