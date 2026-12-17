@@ -1,14 +1,6 @@
 package rasta.lang.nodes;
 
-import java.util.Arrays;
-import rasta.lang.Env;
-import rasta.lang.RastaStructType;
-import rasta.lang.RastaValues;
-
-/**
- * {@code struct Point { x: Int, y: Int }}. Declares a nominal closed struct type.
- * Field types are parsed and kept for the checker/editor; bootstrap eval stores names.
- */
+/** {@code struct Point { x: Int, y: Int }} syntax. */
 public final class StructDeclNode extends ExprNode {
 
     private final String name;
@@ -21,10 +13,15 @@ public final class StructDeclNode extends ExprNode {
         this.fieldTypes = fieldTypes;
     }
 
-    @Override
-    public Object eval(Env env) {
-        env.declare(name, new RastaStructType(name,
-                Arrays.asList(fieldNames), Arrays.asList(fieldTypes)), false);
-        return RastaValues.UNIT;
+    public String name() {
+        return name;
+    }
+
+    public String[] fieldNames() {
+        return fieldNames;
+    }
+
+    public String[] fieldTypes() {
+        return fieldTypes;
     }
 }

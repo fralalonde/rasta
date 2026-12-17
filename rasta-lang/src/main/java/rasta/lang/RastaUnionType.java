@@ -14,7 +14,8 @@ public record RastaUnionType(String name, List<RastaUnionVariant> variants) {
     }
 
     public RastaUnionVariant findVariant(String variantName) {
-        for (RastaUnionVariant variant : variants) {
+        for (int i = 0; i < variants.size(); i++) {
+            RastaUnionVariant variant = variants.get(i);
             if (variant.name().equals(variantName)) {
                 return variant;
             }

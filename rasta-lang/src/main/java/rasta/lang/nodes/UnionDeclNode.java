@@ -1,17 +1,9 @@
 package rasta.lang.nodes;
 
 import java.util.List;
-import rasta.lang.Env;
-import rasta.lang.RastaUnionType;
 import rasta.lang.RastaUnionVariant;
-import rasta.lang.RastaValues;
 
-/**
- * {@code union Shape { Point, Circle(Float), Rect(Float, Float) }}.
- * Declares a nominal tagged union. Variants are accessed through the union name:
- * {@code Shape.Point} (unit value) or {@code Shape.Circle(1.5)} (constructor).
- * The companion tag enum is {@code Shape.Tag}; {@code discriminant(value)} returns it.
- */
+/** {@code union Shape { Point, Circle(Float) }} syntax. */
 public final class UnionDeclNode extends ExprNode {
 
     private final String name;
@@ -22,9 +14,11 @@ public final class UnionDeclNode extends ExprNode {
         this.variants = variants;
     }
 
-    @Override
-    public Object eval(Env env) {
-        env.declare(name, new RastaUnionType(name, variants), false);
-        return RastaValues.UNIT;
+    public String name() {
+        return name;
+    }
+
+    public List<RastaUnionVariant> variants() {
+        return variants;
     }
 }

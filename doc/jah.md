@@ -25,15 +25,18 @@ jah serve
 ```
 
 `jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `fn main()`, it runs it.
-No Maven startup for `run`/`check` — fast.
+The source `bin/jah`/`bin/rastac` launchers prefer a built native executable under
+`build/native/<os>-<arch>/bin/` for fast startup, with `RASTA_USE_JVM=1` forcing the JVM
+launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM options or selecting the JVM binary.
 
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
 completion, hover. See [lsp.md](lsp.md).
 
 `jah release` mirrors the release script: local `major`/`minor`/`patch` with prompts,
 `version`/`list`, and noninteractive `ci major|minor|patch|prepare|publish|cleanup`.
-Releases publish versioned `.zip` archives to GitHub Releases through CI. See
-[release.md](release.md).
+Releases publish one versioned `.zip` archive per platform (native `jah`, `rastac`, and
+`rasta-lsp` executables plus library jars, docs, examples, and extension files) to GitHub
+Releases through CI. See [release.md](release.md).
 
 ## Jahfile — KDL
 
@@ -120,13 +123,16 @@ Release = tag. No version edits in POMs or Jahfiles. No version in artifact file
 | Module | Executable? | Notes |
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
-| `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah. |
+| `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah; also built as native `rasta-lsp`. |
 | `rasta-vscode` | extension | VS Code extension; packaged with `vsce`, speaks LSP to `jah serve`. |
-| `rastac` | yes | compiler front-end CLI: `check`, `run` |
-| `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp` |
+| `rastac` | yes | compiler front-end CLI: `check`, `run`; native executable via `scripts/build_native.py` |
+| `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
 
-Each executable gets a module and a launcher in `bin/`. Add new executable = new module
-+ `bin/` launcher. `mvn -q package` builds all; `mvn test` runs all tests.
+Each executable gets a module and a launcher in `bin/` for source checkouts. Add a new
+executable = new module + `bin/` launcher + entry in `scripts/build_native.py`. `mvn -q
+package` builds all jars; `mvn test` runs all tests. `python3 scripts/build_native.py`
+builds native executables for the host platform into `build/native/<os>-<arch>/bin/`
+using GraalVM installed with `rsdk` (or `GRAALVM_HOME`/`JAVA_HOME`).
 
 ## Roadmap
 

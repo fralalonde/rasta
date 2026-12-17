@@ -1,24 +1,21 @@
 package rasta.lang.nodes;
 
-import com.oracle.truffle.api.nodes.Node.Child;
-import rasta.lang.Env;
-import rasta.lang.RastaFunction;
-
 /** {@code fn(x) { ... }} as an expression. First-class fn. */
 public final class LambdaNode extends ExprNode {
 
     private final String[] params;
-
-    @Child
-    private BlockNode body;
+    private final BlockNode body;
 
     public LambdaNode(String[] params, BlockNode body) {
         this.params = params;
         this.body = body;
     }
 
-    @Override
-    public Object eval(Env env) {
-        return new RastaFunction("lambda", params, body, env);
+    public String[] params() {
+        return params;
+    }
+
+    public BlockNode body() {
+        return body;
     }
 }

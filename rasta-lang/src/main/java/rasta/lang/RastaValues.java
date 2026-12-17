@@ -1,7 +1,6 @@
 package rasta.lang;
 
 import com.oracle.truffle.api.interop.TruffleObject;
-import java.util.List;
 
 /** Small truth-pool: unit, display, type names, calls. Blunt helpers. */
 public final class RastaValues {
@@ -20,6 +19,14 @@ public final class RastaValues {
     }
 
     public static final Object UNIT = Unit.UNIT;
+
+    /** Frame-slot sentinel for a lexically declared name that has not run yet. */
+    public static final Object UNBOUND = new Object() {
+        @Override
+        public String toString() {
+            return "<unbound>";
+        }
+    };
 
     public static String typeName(Object value) {
         if (value instanceof Long) {
@@ -117,16 +124,6 @@ public final class RastaValues {
             return d;
         }
         throw new RastaPanic(context + ": want Float, got " + typeName(value));
-    }
-
-    public static Object call(Object callee, List<Object> args, Env env) {
-        if (callee instanceof RastaFunction fn) {
-            return fn.call(args, env);
-        }
-        if (callee instanceof RastaCallable callable) {
-            return callable.call(args, env);
-        }
-        throw new RastaPanic("not a fn: " + display(callee));
     }
 
     /**

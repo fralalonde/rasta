@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import org.graalvm.polyglot.PolyglotException;
 import rasta.lang.RastaErrors;
 import rasta.lang.RastaRunner;
+import rasta.lang.RastaVersion;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
@@ -55,8 +56,7 @@ public final class Rastac {
     }
 
     private static String version() {
-        String v = Rastac.class.getPackage().getImplementationVersion();
-        return v == null || v.isBlank() ? "dev" : v;
+        return RastaVersion.get();
     }
 
     private static void printUsage(PrintStream out) {

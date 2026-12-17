@@ -1,0 +1,77 @@
+// Benchmark: four-node dread cluster routes a message 16000 hops around a mailbox ring.
+fn nodeSegment(queue, nextQueue, resultQueue, roundsLeft, finish) {
+    if roundsLeft == 0 {
+        0
+    } else {
+        let value = queue.take();
+        let next = value + 1;
+        if finish && roundsLeft == 1 {
+            resultQueue.put(next);
+        } else {
+            nextQueue.put(next);
+        }
+        nodeSegment(queue, nextQueue, resultQueue, roundsLeft - 1, finish)
+    }
+}
+
+fn nodeLoop(queue, nextQueue, resultQueue, roundsLeft, last) {
+    if roundsLeft <= 400 {
+        nodeSegment(queue, nextQueue, resultQueue, roundsLeft, last)
+    } else {
+        nodeSegment(queue, nextQueue, resultQueue, 400, false);
+        nodeLoop(queue, nextQueue, resultQueue, roundsLeft - 400, last)
+    }
+}
+
+fn run() {
+    let q0 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    let q1 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    let q2 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    let q3 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    let resultQueue = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    q0.put(0);
+    dread {
+        spawn { nodeLoop(q0, q1, resultQueue, 4000, false); }
+        spawn { nodeLoop(q1, q2, resultQueue, 4000, false); }
+        spawn { nodeLoop(q2, q3, resultQueue, 4000, false); }
+        spawn { nodeLoop(q3, q0, resultQueue, 4000, true); }
+    }
+    resultQueue.take()
+}
+
+fn timed(clock) {
+    let start = clock.nanoTime();
+    let result = run();
+    clock.nanoTime() - start
+}
+
+fn warmUntil(clock, deadline, remaining) {
+    if remaining == 0 {
+        0
+    } else if clock.nanoTime() >= deadline {
+        0
+    } else {
+        run();
+        warmUntil(clock, deadline, remaining - 1)
+    }
+}
+
+fn min2(a, b) {
+    if a < b { a } else { b }
+}
+
+fn main() {
+    print("BENCH_START");
+    let clock = javaClass("java.lang.System");
+    let coldStart = clock.nanoTime();
+    let result = run();
+    let cold = clock.nanoTime() - coldStart;
+    warmUntil(clock, clock.nanoTime() + 1000000000, 500);
+    let a = timed(clock);
+    let b = timed(clock);
+    let c = timed(clock);
+    let best = min2(min2(a, b), c);
+    print("COLD " + cold);
+    print("WARM " + best);
+    print("RESULT " + result);
+}

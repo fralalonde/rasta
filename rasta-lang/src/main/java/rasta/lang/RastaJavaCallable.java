@@ -1,10 +1,10 @@
 package rasta.lang;
 
+import com.oracle.truffle.api.CompilerDirectives;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.List;
 import rasta.lang.JavaFfi.Conversion;
 
 /** A Java method or constructor resolved dynamically by arity and argument types. */
@@ -14,12 +14,25 @@ public final class RastaJavaCallable implements RastaCallable {
     private final Object receiver;
     private final String name;
     private final boolean constructor;
+    private final Method[] methods;
+    private final Constructor<?>[] constructors;
 
-    public RastaJavaCallable(Class<?> owner, Object receiver, String name, boolean constructor) {
+    public RastaJavaCallable(Class<?> owner, Object receiver, String name, Method[] methods) {
         this.owner = owner;
         this.receiver = receiver;
         this.name = name;
-        this.constructor = constructor;
+        this.constructor = false;
+        this.methods = methods;
+        this.constructors = null;
+    }
+
+    public RastaJavaCallable(Class<?> owner, Constructor<?>[] constructors) {
+        this.owner = owner;
+        this.receiver = null;
+        this.name = "new";
+        this.constructor = true;
+        this.methods = null;
+        this.constructors = constructors;
     }
 
     @Override
@@ -33,19 +46,22 @@ public final class RastaJavaCallable implements RastaCallable {
     }
 
     @Override
-    public Object call(List<Object> args, Env env) {
+    public Object call(Object[] rawArgs) {
+        Object[] args = new Object[rawArgs.length - 1];
+        System.arraycopy(rawArgs, 1, args, 0, args.length);
         if (constructor) {
             return construct(args);
         }
         return invokeMethod(args);
     }
 
-    private Object construct(List<Object> args) {
+    @CompilerDirectives.TruffleBoundary
+    private Object construct(Object[] args) {
         Constructor<?> best = null;
         Object[] bestArgs = null;
         int bestCost = Integer.MAX_VALUE;
-        for (Constructor<?> constructorCtor : owner.getConstructors()) {
-            if (constructorCtor.getParameterCount() != args.size()) {
+        for (Constructor<?> constructorCtor : constructors) {
+            if (constructorCtor.getParameterCount() != args.length) {
                 continue;
             }
             Conversion[] conversions = convertArgs(args, constructorCtor.getParameterTypes());
@@ -61,7 +77,7 @@ public final class RastaJavaCallable implements RastaCallable {
         }
         if (best == null) {
             throw new RastaPanic("java: no matching constructor for " + owner.getName()
-                    + " with " + args.size() + " args");
+                    + " with " + args.length + " args");
         }
         try {
             return JavaFfi.wrap(best.newInstance(bestArgs));
@@ -72,19 +88,17 @@ public final class RastaJavaCallable implements RastaCallable {
         }
     }
 
-    private Object invokeMethod(List<Object> args) {
+    @CompilerDirectives.TruffleBoundary
+    private Object invokeMethod(Object[] args) {
         boolean staticContext = receiver == null;
         Method best = null;
         Object[] bestArgs = null;
         int bestCost = Integer.MAX_VALUE;
-        for (Method method : owner.getMethods()) {
-            if (!method.getName().equals(name)) {
-                continue;
-            }
+        for (Method method : methods) {
             if (staticContext != Modifier.isStatic(method.getModifiers())) {
                 continue;
             }
-            if (method.getParameterCount() != args.size()) {
+            if (method.getParameterCount() != args.length) {
                 continue;
             }
             Conversion[] conversions = convertArgs(args, method.getParameterTypes());
@@ -100,7 +114,7 @@ public final class RastaJavaCallable implements RastaCallable {
         }
         if (best == null) {
             String target = owner.getName() + (staticContext ? "." : "#") + name;
-            throw new RastaPanic("java: no matching method " + target + " with " + args.size() + " args");
+            throw new RastaPanic("java: no matching method " + target + " with " + args.length + " args");
         }
         try {
             return JavaFfi.wrap(best.invoke(staticContext ? null : receiver, bestArgs));
@@ -111,10 +125,10 @@ public final class RastaJavaCallable implements RastaCallable {
         }
     }
 
-    private static Conversion[] convertArgs(List<Object> args, Class<?>[] parameterTypes) {
-        Conversion[] result = new Conversion[args.size()];
-        for (int i = 0; i < args.size(); i++) {
-            Conversion conversion = JavaFfi.convert(args.get(i), parameterTypes[i]);
+    private static Conversion[] convertArgs(Object[] args, Class<?>[] parameterTypes) {
+        Conversion[] result = new Conversion[args.length];
+        for (int i = 0; i < args.length; i++) {
+            Conversion conversion = JavaFfi.convert(args[i], parameterTypes[i]);
             if (conversion == null) {
                 return null;
             }

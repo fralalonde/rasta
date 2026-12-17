@@ -1,4 +1,5 @@
 target/
+build/
 dist/
 .git-versioned-pom.xml
 *.vsix

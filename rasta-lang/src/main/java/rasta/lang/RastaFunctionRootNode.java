@@ -1,0 +1,64 @@
+package rasta.lang;
+
+import com.oracle.truffle.api.TruffleLanguage;
+import com.oracle.truffle.api.frame.FrameDescriptor;
+import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.nodes.Node.Child;
+import com.oracle.truffle.api.nodes.RootNode;
+import rasta.lang.runtime.RastaNode;
+
+/** Root of one user function or lambda. Arguments: [capturedFrame, arg0, ...]. */
+public final class RastaFunctionRootNode extends RootNode {
+
+    private final String name;
+    private final int arity;
+    private final long paramMask;
+    private final FrameDescriptor descriptor;
+
+    @Child
+    private RastaNode body;
+
+    public RastaFunctionRootNode(RastaLanguage language, String name, FrameDescriptor descriptor,
+            int arity, long paramMask, RastaNode body) {
+        super(language, descriptor);
+        this.name = name;
+        this.arity = arity;
+        this.paramMask = paramMask;
+        this.descriptor = descriptor;
+        this.body = body;
+    }
+
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        if (paramMask != 0L) {
+            Object[] callArgs = frame.getArguments();
+            for (int i = 0; i < arity; i++) {
+                if ((paramMask & (1L << i)) != 0L) {
+                    setParam(frame, i, callArgs[i + 1]);
+                }
+            }
+        }
+        try {
+            return body.execute(frame);
+        } catch (ReturnSignal signal) {
+            return signal.value;
+        }
+    }
+
+    private static void setParam(VirtualFrame frame, int slot, Object value) {
+        if (value instanceof Long l) {
+            frame.setLong(slot, l);
+        } else if (value instanceof Double d) {
+            frame.setDouble(slot, d);
+        } else if (value instanceof Boolean b) {
+            frame.setBoolean(slot, b);
+        } else {
+            frame.setObject(slot, value);
+        }
+    }
+}

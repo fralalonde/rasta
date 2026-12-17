@@ -1,18 +1,11 @@
 package rasta.lang.nodes;
 
-import com.oracle.truffle.api.nodes.Node.Child;
-import rasta.lang.Env;
-import rasta.lang.RastaFunction;
-import rasta.lang.RastaValues;
-
-/** {@code fn name(params) { body }}. Immutable binding, closure over enclosing env. */
+/** {@code fn name(params) { body }}. */
 public final class FunctionDeclNode extends ExprNode {
 
     private final String name;
     private final String[] params;
-
-    @Child
-    private BlockNode body;
+    private final BlockNode body;
 
     public FunctionDeclNode(String name, String[] params, BlockNode body) {
         this.name = name;
@@ -20,10 +13,15 @@ public final class FunctionDeclNode extends ExprNode {
         this.body = body;
     }
 
-    @Override
-    public Object eval(Env env) {
-        RastaFunction fn = new RastaFunction(name, params, body, env);
-        env.declare(name, fn, false);
-        return RastaValues.UNIT;
+    public String name() {
+        return name;
+    }
+
+    public String[] params() {
+        return params;
+    }
+
+    public BlockNode body() {
+        return body;
     }
 }

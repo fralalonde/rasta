@@ -14,4 +14,8 @@ public sealed interface RastaUnionValue permits RastaUnionUnit, RastaUnionTuple 
     RastaUnionVariant variant();
 
     List<Object> payload();
+
+    default Object payloadAt(int index) {
+        return payload().get(index);
+    }
 }

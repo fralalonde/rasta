@@ -1,0 +1,101 @@
+// Benchmark: four producers and four consumers exchange 16000 queue messages.
+fn produce(queue, n) {
+    if n == 0 {
+        0
+    } else {
+        queue.put(n);
+        produce(queue, n - 1)
+    }
+}
+
+fn produceRange(queue, n, count) {
+    if count == 0 {
+        0
+    } else {
+        queue.put(n);
+        produceRange(queue, n - 1, count - 1)
+    }
+}
+
+fn produceBatches(queue, n) {
+    if n == 0 {
+        0
+    } else if n <= 200 {
+        produceRange(queue, n, n)
+    } else {
+        produceRange(queue, n, 200);
+        produceBatches(queue, n - 200)
+    }
+}
+
+fn consume(queue, n, total) {
+    if n == 0 {
+        total
+    } else {
+        let value = queue.take();
+        consume(queue, n - 1, total + value)
+    }
+}
+
+fn consumeBatches(queue, n, total) {
+    if n == 0 {
+        total
+    } else if n <= 200 {
+        consume(queue, n, total)
+    } else {
+        consumeBatches(queue, n - 200, consume(queue, 200, total))
+    }
+}
+
+fn run() {
+    let queue = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    let total = javaClass("java.util.concurrent.atomic.AtomicLong").new(0);
+    dread {
+        spawn { produceBatches(queue, 4000); }
+        spawn { produceBatches(queue, 4000); }
+        spawn { produceBatches(queue, 4000); }
+        spawn { produceBatches(queue, 4000); }
+        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
+        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
+        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
+        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
+    }
+    total.get()
+}
+
+fn timed(clock) {
+    let start = clock.nanoTime();
+    let result = run();
+    clock.nanoTime() - start
+}
+
+fn warmUntil(clock, deadline, remaining) {
+    if remaining == 0 {
+        0
+    } else if clock.nanoTime() >= deadline {
+        0
+    } else {
+        run();
+        warmUntil(clock, deadline, remaining - 1)
+    }
+}
+
+fn min2(a, b) {
+    if a < b { a } else { b }
+}
+
+fn main() {
+    print("BENCH_START");
+    let clock = javaClass("java.lang.System");
+    let coldStart = clock.nanoTime();
+    let result = run();
+    let cold = clock.nanoTime() - coldStart;
+    warmUntil(clock, clock.nanoTime() + 1000000000, 500);
+    let a = timed(clock);
+    let b = timed(clock);
+    let c = timed(clock);
+    let best = min2(min2(a, b), c);
+    print("COLD " + cold);
+    print("WARM " + best);
+    print("RESULT " + result);
+}

@@ -1,38 +1,35 @@
 package rasta.lang;
 
-import java.util.List;
-import rasta.lang.nodes.BlockNode;
+import com.oracle.truffle.api.CallTarget;
+import com.oracle.truffle.api.frame.MaterializedFrame;
 
-/** A fn: closure or builtin. Immutable. Safe to share across dreads. */
+/** A fn: closure with a direct CallTarget or a builtin. Immutable and shareable. */
 public final class RastaFunction {
 
     @FunctionalInterface
     public interface Builtin {
-        Object call(List<Object> args, Env callerEnv);
+        Object call(Object[] args);
     }
 
     private final String name;
-    private final String[] params;
-    private final BlockNode body;
-    private final Env closure;
+    private final int arity;
+    private final CallTarget callTarget;
+    private final MaterializedFrame capturedFrame;
     private final Builtin builtin;
 
-    public RastaFunction(String name, String[] params, BlockNode body, Env closure) {
+    public RastaFunction(String name, int arity, CallTarget callTarget, MaterializedFrame capturedFrame) {
         this.name = name;
-        this.params = params.clone();
-        this.body = body;
-        this.closure = closure;
+        this.arity = arity;
+        this.callTarget = callTarget;
+        this.capturedFrame = capturedFrame;
         this.builtin = null;
     }
 
     private RastaFunction(String name, int arity, Builtin builtin) {
         this.name = name;
-        this.params = new String[arity];
-        for (int i = 0; i < arity; i++) {
-            this.params[i] = "arg" + i;
-        }
-        this.body = null;
-        this.closure = null;
+        this.arity = arity;
+        this.callTarget = null;
+        this.capturedFrame = null;
         this.builtin = builtin;
     }
 
@@ -45,25 +42,42 @@ public final class RastaFunction {
     }
 
     public int arity() {
-        return params.length;
+        return arity;
     }
 
-    public Object call(List<Object> args, Env callerEnv) {
-        if (args.size() != params.length) {
-            throw new RastaPanic(name + " wants " + params.length + " args, got " + args.size());
+    public boolean isClosure() {
+        return callTarget != null;
+    }
+
+    public boolean isBuiltin() {
+        return builtin != null;
+    }
+
+    public CallTarget callTarget() {
+        return callTarget;
+    }
+
+    public MaterializedFrame capturedFrame() {
+        return capturedFrame;
+    }
+
+    public Object callBuiltin(Object[] callArgs) {
+        checkArity(callArgs.length - 1);
+        return builtin.call(callArgs);
+    }
+
+    public void checkArity(int got) {
+        if (got != arity) {
+            throw new RastaPanic(name + " wants " + arity + " args, got " + got);
         }
-        if (builtin != null) {
-            return builtin.call(args, callerEnv);
+    }
+
+    public Object callFast(Object[] callArgs) {
+        checkArity(callArgs.length - 1);
+        if (callTarget != null) {
+            callArgs[0] = capturedFrame;
+            return callTarget.call(callArgs);
         }
-        // Closure env is shared on purpose: captured mut bindings stay live.
-        Env bodyEnv = closure.child();
-        for (int i = 0; i < params.length; i++) {
-            bodyEnv.declare(params[i], args.get(i), false);
-        }
-        try {
-            return body.evalIn(bodyEnv);
-        } catch (ReturnSignal signal) {
-            return signal.value;
-        }
+        return builtin.call(callArgs);
     }
 }

@@ -11,11 +11,14 @@ public final class RastaRunner {
     }
 
     public static Context newContext(OutputStream out, OutputStream err) {
-        return Context.newBuilder(RastaLanguage.ID)
+        Context.Builder builder = Context.newBuilder(RastaLanguage.ID)
                 .out(out)
                 .err(err)
-                .option("engine.WarnInterpreterOnly", "false")
-                .build();
+                .option("engine.WarnInterpreterOnly", "false");
+        if (Boolean.getBoolean("rasta.allowExperimentalOptions")) {
+            builder.allowExperimentalOptions(true);
+        }
+        return builder.build();
     }
 
     public static void runSource(String code, String name, OutputStream out, OutputStream err) {
@@ -29,4 +32,5 @@ public final class RastaRunner {
             context.eval(source);
         }
     }
+
 }

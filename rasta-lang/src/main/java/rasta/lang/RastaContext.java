@@ -4,7 +4,7 @@ import com.oracle.truffle.api.TruffleLanguage;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
-/** One Rasta context. Holds the streams. Nothing else yet. */
+/** One Rasta context. Holds the streams. */
 public final class RastaContext {
 
     private final PrintStream out;

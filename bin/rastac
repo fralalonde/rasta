@@ -1,7 +1,19 @@
 #!/bin/sh
-# rastac — Rasta compiler front-end launcher. Works from a source checkout or a release zip.
+# rastac — Rasta compiler front-end launcher. Prefers a built native executable for
+# local platform work; set RASTA_USE_JVM=1 to force the JVM launcher.
 set -e
-DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+case "$0" in
+  */*) ROOT=${0%/*}/.. ;;
+  *) ROOT=. ;;
+esac
+DIR=$(CDPATH= cd -- "$ROOT" && pwd)
+if [ "${RASTA_USE_JVM:-0}" != "1" ]; then
+  for candidate in "$DIR"/build/native/*/bin/rastac "$DIR"/build/native/*/bin/rastac.exe; do
+    if [ -x "$candidate" ]; then
+      exec "$candidate" "$@"
+    fi
+  done
+fi
 if [ -f "$DIR/rastac/target/rastac.jar" ]; then
   JAR="$DIR/rastac/target/rastac.jar"
 elif [ -f "$DIR/lib/rastac.jar" ]; then
@@ -10,4 +22,5 @@ else
   echo "rastac: no jar found. Build first: mvn -q package" >&2
   exit 1
 fi
-exec java --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"
+# shellcheck disable=SC2086
+exec "${JAVA:-java}" ${RASTA_JAVA_OPTS:-} --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"

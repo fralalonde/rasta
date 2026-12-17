@@ -1,26 +1,39 @@
 package rasta.lang;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 /** Builtin functions. Tiny on purpose. Stdlib grows later. */
 public final class Builtins {
+
+    private static final List<String> NAMES = List.of(
+            "print", "panic", "Err", "len", "ord", "succ", "pred",
+            "discriminant", "reflect", "javaClass");
 
     private Builtins() {
     }
 
-    public static void install(Env env) {
-        env.declare("print", RastaFunction.builtin("print", 1, (args, caller) -> {
-            caller.context().out().println(RastaValues.display(args.get(0)));
+    public static List<String> names() {
+        return NAMES;
+    }
+
+    public static Map<String, RastaFunction> create(RastaContext context) {
+        Map<String, RastaFunction> functions = new LinkedHashMap<>();
+        functions.put("print", RastaFunction.builtin("print", 1, (args) -> {
+            context.out().println(RastaValues.display(args[1]));
             return RastaValues.UNIT;
-        }), false);
+        }));
 
-        env.declare("panic", RastaFunction.builtin("panic", 1, (args, caller) -> {
-            throw new RastaPanic(RastaValues.display(args.get(0)));
-        }), false);
+        functions.put("panic", RastaFunction.builtin("panic", 1, (args) -> {
+            throw new RastaPanic(RastaValues.display(args[1]));
+        }));
 
-        env.declare("Err", RastaFunction.builtin("Err", 1,
-                (args, caller) -> new RastaErr(args.get(0))), false);
+        functions.put("Err", RastaFunction.builtin("Err", 1,
+                (args) -> new RastaErr(args[1])));
 
-        env.declare("len", RastaFunction.builtin("len", 1, (args, caller) -> {
-            Object value = args.get(0);
+        functions.put("len", RastaFunction.builtin("len", 1, (args) -> {
+            Object value = args[1];
             if (value instanceof String s) {
                 return (long) s.length();
             }
@@ -28,18 +41,18 @@ public final class Builtins {
                 return (long) tuple.items().size();
             }
             throw new RastaPanic("len: want Text or Tuple, got " + RastaValues.typeName(value));
-        }), false);
+        }));
 
-        env.declare("ord", RastaFunction.builtin("ord", 1, (args, caller) -> {
-            Object value = args.get(0);
+        functions.put("ord", RastaFunction.builtin("ord", 1, (args) -> {
+            Object value = args[1];
             if (value instanceof RastaEnumValue e) {
                 return (long) e.ordinal();
             }
             throw new RastaPanic("ord: want enum, got " + RastaValues.typeName(value));
-        }), false);
+        }));
 
-        env.declare("succ", RastaFunction.builtin("succ", 1, (args, caller) -> {
-            Object value = args.get(0);
+        functions.put("succ", RastaFunction.builtin("succ", 1, (args) -> {
+            Object value = args[1];
             if (value instanceof RastaEnumValue e) {
                 if (e.ordinal() + 1 >= e.type().variants().size()) {
                     throw new RastaPanic("succ: " + e + " is the last " + e.type().name());
@@ -47,10 +60,10 @@ public final class Builtins {
                 return e.type().variant(e.ordinal() + 1);
             }
             throw new RastaPanic("succ: want enum, got " + RastaValues.typeName(value));
-        }), false);
+        }));
 
-        env.declare("pred", RastaFunction.builtin("pred", 1, (args, caller) -> {
-            Object value = args.get(0);
+        functions.put("pred", RastaFunction.builtin("pred", 1, (args) -> {
+            Object value = args[1];
             if (value instanceof RastaEnumValue e) {
                 if (e.ordinal() == 0) {
                     throw new RastaPanic("pred: " + e + " is the first " + e.type().name());
@@ -58,20 +71,21 @@ public final class Builtins {
                 return e.type().variant(e.ordinal() - 1);
             }
             throw new RastaPanic("pred: want enum, got " + RastaValues.typeName(value));
-        }), false);
+        }));
 
-        env.declare("discriminant", RastaFunction.builtin("discriminant", 1, (args, caller) -> {
-            Object value = args.get(0);
+        functions.put("discriminant", RastaFunction.builtin("discriminant", 1, (args) -> {
+            Object value = args[1];
             if (value instanceof RastaUnionValue union) {
                 return new RastaEnumValue(union.type().tagEnum(),
                         union.variant().name(), union.variant().ordinal());
             }
             throw new RastaPanic("discriminant: want union, got " + RastaValues.typeName(value));
-        }), false);
+        }));
 
-        env.declare("reflect", RastaFunction.builtin("reflect", 1,
-                (args, caller) -> RastaReflection.of(args.get(0))), false);
+        functions.put("reflect", RastaFunction.builtin("reflect", 1,
+                (args) -> RastaReflection.of(args[1])));
 
-        JavaFfi.install(env);
+        functions.put("javaClass", JavaFfi.javaClassFunction());
+        return functions;
     }
 }

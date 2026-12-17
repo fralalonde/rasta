@@ -13,6 +13,7 @@ import org.graalvm.polyglot.PolyglotException;
 import rasta.jah.kdl.KdlException;
 import rasta.lang.RastaErrors;
 import rasta.lang.RastaRunner;
+import rasta.lang.RastaVersion;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
@@ -65,8 +66,7 @@ public final class Jah {
     }
 
     private static String version() {
-        String v = Jah.class.getPackage().getImplementationVersion();
-        return v == null || v.isBlank() ? "dev" : v;
+        return RastaVersion.get();
     }
 
     private static void printUsage(PrintStream out) {

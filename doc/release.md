@@ -83,50 +83,91 @@ release-plan protocol as the local flow:
 
 - Triggers: pushes to any branch, pull requests, and `workflow_dispatch`. A release push
   carries the branch and tag together; the branch starts the pipeline.
-- Stages:
-  1. Checkout full history and set up JDK 25.
-  2. Build a bootstrap `jah` CLI.
-  3. `jah release ci prepare` selects or prepares the version and exposes
-     `release` / `version` step outputs.
-  4. `mvn verify` runs tests and rebuilds versioned manifests.
-  5. Extension checks, example smoke runs, and `jah new` / `jah build validate` smoke.
-  6. `scripts/package-dist.sh <version> dist` builds versioned `.zip` archives and
-     `SHA256SUMS`.
-  7. Upload workflow artifacts for every run.
-  8. `jah release ci publish` publishes prepared tags when `release=true`.
-  9. `gh release create` / `gh release upload --clobber` attaches the archives and
-     checksums to the GitHub Release for the version. Local releases reuse their already
-     published immutable tag; automatic default-branch patch releases create the tag
-     first.
-  10. On failure or cancellation with a prepared tag, `jah release ci cleanup || true`
-      rolls back only this attempt's unpublished local tag.
+- Native builds are split by platform:
+  1. `build-linux` runs in an Ubuntu 24.04 container, installs Maven, tests the toolchain,
+     checks extension sources, runs bootstrap and `jah new` smoke checks, builds native
+     executables, and packages the Linux archive.
+  2. `build-macos` runs on a macOS runner, builds native executables with GraalVM Native
+     Image, smoke-tests them, and packages the macOS archive.
+  3. `build-windows` runs on a Windows runner with MSVC build tools, builds native
+     executables with GraalVM Native Image, smoke-tests them, and packages the Windows
+     archive.
+  Each build job installs GraalVM through `graalvm/setup-graalvm`, builds a bootstrap
+  `jah` CLI, runs `jah release ci prepare` to materialize the same local release version,
+  and uploads its single platform zip.
+- `publish` runs on Ubuntu after all platform builds succeed. It builds the bootstrap
+  CLI, runs `jah release ci prepare`, verifies every platform job reported the same
+  version, downloads all platform zips, writes one shared `SHA256SUMS`, and then:
+  1. Runs `jah release ci publish` when `release=true`, publishing prepared tags.
+  2. Creates or updates the GitHub Release and attaches `dist/*.zip` plus `SHA256SUMS`.
+  3. On failure or cancellation with a prepared tag, runs
+     `bin/jah release ci cleanup || true` to roll back this attempt's unpublished local
+     tag.
+- On a local release whose immutable tag is already published, `jah release ci prepare`
+  reports the existing tag and the publish job still uploads the platform archives to its
+  GitHub Release.
+
+### Native executables
+
+`scripts/build_native.py` builds `jah`, `rastac`, and `rasta-lsp` for the host platform
+with GraalVM `native-image`. It resolves GraalVM from `GRAALVM_HOME`, the Java selected by
+`rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
+system and architecture under `build/native/<os>-<arch>/bin/`:
+
+```sh
+rsdk install java 25.0.5.1-graal
+rsdk default java 25.0.5.1-graal
+mvn -q package
+python3 scripts/build_native.py
+python3 scripts/smoke_native.py
+```
+
+The build uses the unshaded runtime classpath so GraalVM's module-path metadata stays
+intact, initializes the generated Truffle language provider at build time, and includes
+reachability metadata under `META-INF/native-image/`:
+
+- `jah/`: reflection and resource metadata for embedded Maven 4, Guice/Sisu, JLine, and
+  Gson, traced from `jah build validate` with Guice bytecode generation disabled so the
+  reflective path matches Native Image.
+- `rasta-lang/`: public reflection metadata for the documented Java FFI classes and
+  `System.nanoTime()`.
+
+Windows outputs use the `.exe` suffix. Native executables are built on their target
+platform because GraalVM Native Image links against the host OS toolchain.
 
 ### Archives
 
-`scripts/package-dist.sh <version> [outdir]` requires built jars (`mvn package`) and
-`zip` / `sha256sum`. Version labels are included in filenames; `+` becomes `-` for
-snapshot versions.
+`scripts/package_dist.py <version> [outdir]` (also reachable through the POSIX shim
+`scripts/package-dist.sh`) requires built native executables for the current platform and
+built jars (`mvn package`). It detects the host platform and writes one versioned zip and
+updates `outdir/SHA256SUMS`:
 
 | Archive | Layout |
 |---|---|
-| `rasta-<safe-version>.zip` | `rasta-<safe-version>/bin/{jah,rastac}`, `lib/{jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `examples/`, `README.md`, `Jahfile`, `VERSION` |
-| `jah-<safe-version>.zip` | `jah-<safe-version>/bin/jah`, `lib/jah.jar`, `README.md`, `VERSION` |
-| `rastac-<safe-version>.zip` | `rastac-<safe-version>/bin/rastac`, `lib/rastac.jar`, `README.md`, `VERSION` |
-| `rasta-lang-<safe-version>.zip` | `rasta-lang-<safe-version>/lib/rasta-lang.jar`, `README.md`, `VERSION` |
-| `rasta-lsp-<safe-version>.zip` | `rasta-lsp-<safe-version>/lib/rasta-lsp.jar`, `README.md`, `VERSION` |
-| `rasta-vscode-<safe-version>.zip` | `rasta-vscode-<safe-version>/` extension files, `README.md`, `VERSION` |
-| `SHA256SUMS` | SHA-256 checksums for all archives |
+| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{jah,rastac,rasta-lsp}` (`.exe` on Windows), `lib/{jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `examples/`, `rasta-vscode/`, `README.md`, `Jahfile`, `VERSION` |
+| `SHA256SUMS` | SHA-256 checksums for the platform archives in the output directory |
 
-The `bin/jah` and `bin/rastac` launchers resolve both source-checkout jars and release
-archive `lib/` jars. Installation and update steps are in the root README.
+Platform labels are `linux`/`macos`/`windows` plus `x86_64`/`arm64`, for example
+`linux-x86_64` or `macos-arm64`. Version labels are included in filenames; `+` becomes `-`
+for snapshot versions. Each archive carries the version of every tool plus the library
+jars, documentation, examples, and VS Code extension sources. CI combines the three
+platform archives from its split jobs and regenerates one shared `SHA256SUMS` before
+attaching them to the GitHub Release.
 
 ## Implementation
 
 - `jah/src/main/java/rasta/jah/Release.java` — release engine.
 - `jah/src/main/java/rasta/jah/ReleaseCli.java` — option parsing, help text, exit codes
   (0 success, 1 release error, 2 argument error).
-- `scripts/package-dist.sh` — versioned zip archives and checksums.
-- `.github/workflows/ci.yml` — release-aware CI pipeline.
+- `scripts/build_native.py` — GraalVM Native Image build for the host platform.
+- `scripts/smoke_native.py` — native executable smoke checks (examples, Java FFI, LSP,
+  `jah new`, embedded Maven `validate`).
+- `scripts/package_dist.py` / `scripts/package-dist.sh` — one versioned platform zip,
+  support files, libraries, and checksums.
+- `.github/workflows/ci.yml` — release-aware CI pipeline with split Linux/macOS/Windows
+  native builds and shared publish job.
+- `rasta-lang/src/main/resources/META-INF/native-image/` and
+  `jah/src/main/resources/META-INF/native-image/` — Native Image reachability metadata.
 - Tests: `jah/src/test/java/rasta/jah/ReleaseTest.java` covers options/help, version/list,
   CI prepare/plan/cleanup, publish atomic tags + idempotence, prompt flows, and a full
   `--push` run with a stubbed `gh`.

@@ -13,8 +13,206 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build and release
+  build-linux:
+    name: Build Linux native archive
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare container toolchain
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git gzip nodejs python3 tar build-essential zlib1g-dev
+          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz \
+            | tar -xz -C /opt
+          ln -s /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm'
+          github-token: ${{ github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Build bootstrap CLI
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Synchronize tags and prepare version
+        id: release
+        run: java -jar jah/target/jah.jar release ci prepare
+
+      - name: Test and verify
+        run: mvn -B -ntp verify
+
+      - name: Check VS Code extension sources
+        run: |
+          node --check rasta-vscode/extension.js
+          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/package.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/syntaxes/rasta.tmLanguage.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/language-configuration.json', 'utf8'))"
+
+      - name: Smoke run examples with bootstrap CLI
+        run: |
+          bin/jah run
+          for file in examples/*.rasta; do
+            echo "== $file"
+            bin/jah run "$file"
+          done
+          bin/rastac check examples/hello.rasta
+
+      - name: Smoke jah new + build validate with bootstrap CLI
+        run: |
+          bin/jah new smoke-app
+          bin/jah run smoke-app
+          (cd smoke-app && "$GITHUB_WORKSPACE/bin/jah" build validate)
+          rm -rf smoke-app
+
+      - name: Build native executables
+        run: python scripts/build_native.py
+
+      - name: Smoke native executables
+        run: python scripts/smoke_native.py
+
+      - name: Package platform archive
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: python scripts/package_dist.py "$VERSION" dist
+
+      - name: Upload platform artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasta-native-linux
+          path: dist/*.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS native archive
+    runs-on: macos-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm'
+          github-token: ${{ github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Build bootstrap CLI
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Synchronize tags and prepare version
+        id: release
+        run: java -jar jah/target/jah.jar release ci prepare
+
+      - name: Build native executables
+        run: python scripts/build_native.py
+
+      - name: Smoke native executables
+        run: python scripts/smoke_native.py
+
+      - name: Package platform archive
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: python scripts/package_dist.py "$VERSION" dist
+
+      - name: Upload platform artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasta-native-macos
+          path: dist/*.zip
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows native archive
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm'
+          github-token: ${{ github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Build bootstrap CLI
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Synchronize tags and prepare version
+        id: release
+        run: java -jar jah/target/jah.jar release ci prepare
+
+      - name: Set up MSVC build tools
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build native executables
+        run: python scripts/build_native.py
+
+      - name: Smoke native executables
+        run: python scripts/smoke_native.py
+
+      - name: Package platform archive
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: python scripts/package_dist.py "$VERSION" dist
+
+      - name: Upload platform artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasta-native-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish release archive
+    needs: [build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -37,30 +235,38 @@ jobs:
         id: release
         run: bin/jah release ci prepare
 
-      - name: Test and package
-        run: mvn -B -ntp verify
-
-      - name: Check VS Code extension sources
+      - name: Verify platform build versions match
+        env:
+          EXPECTED_LINUX: ${{ needs.build-linux.outputs.version }}
+          EXPECTED_MACOS: ${{ needs.build-macos.outputs.version }}
+          EXPECTED_WINDOWS: ${{ needs.build-windows.outputs.version }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
-          node --check rasta-vscode/extension.js
-          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/package.json', 'utf8'))"
-          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/syntaxes/rasta.tmLanguage.json', 'utf8'))"
-          node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/language-configuration.json', 'utf8'))"
-
-      - name: Smoke run examples
-        run: |
-          bin/jah run
-          for file in examples/*.rasta; do
-            echo "== $file"
-            bin/jah run "$file"
+          for expected in "$EXPECTED_LINUX" "$EXPECTED_MACOS" "$EXPECTED_WINDOWS"; do
+            if [ "$expected" != "$VERSION" ]; then
+              echo "Version mismatch: platform build got '$expected', publish prepared '$VERSION'." >&2
+              exit 1
+            fi
           done
-          bin/rastac check examples/hello.rasta
 
-      - name: Smoke jah new + build validate
-        run: |
-          bin/jah new smoke-app
-          bin/jah run smoke-app
-          (cd smoke-app && "$GITHUB_WORKSPACE/bin/jah" build validate)
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: rasta-native-*
+          merge-multiple: true
+
+      - name: Write combined checksums
+        run: python3 scripts/package_dist.py --checksums dist
+
+      - name: Upload combined build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasta-${{ steps.release.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
 
       - name: Determine tagged build
         id: tagged
@@ -73,19 +279,6 @@ jobs:
           else
             echo "tagged=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Package versioned distributions
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-        run: scripts/package-dist.sh "$VERSION" dist
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rasta-${{ steps.release.outputs.version }}
-          path: |
-            dist/*.zip
-            dist/SHA256SUMS
 
       - name: Publish release tags
         if: steps.release.outputs.release == 'true'

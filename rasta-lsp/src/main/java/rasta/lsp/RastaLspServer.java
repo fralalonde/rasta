@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.util.HashMap;
 import java.util.Map;
+import rasta.lang.RastaVersion;
 
 /**
  * Rasta language server. Speaks LSP over stdin/stdout. Started by {@code jah serve}.
@@ -146,8 +147,7 @@ public final class RastaLspServer {
 
         JsonObject serverInfo = new JsonObject();
         serverInfo.addProperty("name", "rasta-lsp");
-        String version = RastaLspServer.class.getPackage().getImplementationVersion();
-        serverInfo.addProperty("version", version == null || version.isBlank() ? "dev" : version);
+        serverInfo.addProperty("version", RastaVersion.get());
 
         JsonObject result = new JsonObject();
         result.add("capabilities", capabilities);

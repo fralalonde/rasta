@@ -1,0 +1,245 @@
+package rasta.lang.runtime;
+
+import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.nodes.Node.Child;
+import java.util.ArrayList;
+import java.util.List;
+import rasta.lang.JavaFfi;
+import rasta.lang.RastaEnumType;
+import rasta.lang.RastaErr;
+import rasta.lang.RastaFunction;
+import rasta.lang.RastaJavaClass;
+import rasta.lang.RastaJavaObject;
+import rasta.lang.RastaPanic;
+import rasta.lang.RastaReflection;
+import rasta.lang.RastaStructValue;
+import rasta.lang.RastaTuple;
+import rasta.lang.RastaUnionTuple;
+import rasta.lang.RastaUnionType;
+import rasta.lang.RastaUnionUnit;
+import rasta.lang.RastaUnionVariant;
+import rasta.lang.RastaValues;
+
+/** Member access and uniform UFCS method call syntax. */
+public final class FieldNode extends RastaNode {
+
+    private final String field;
+    private final SlotRef methodRef;
+    private record UnionCache(RastaUnionType type, RastaUnionVariant variant,
+            RastaFunction constructor) {
+    }
+
+    private volatile UnionCache unionCache;
+
+    @Child
+    private RastaNode base;
+
+    public FieldNode(String field, SlotRef methodRef, RastaNode base) {
+        this.field = field;
+        this.methodRef = methodRef;
+        this.base = base;
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        Object value = base.execute(frame);
+        if (value instanceof RastaUnionType unionType) {
+            return resolveUnionType(frame, unionType);
+        }
+        return resolveValue(frame, value, field, methodRef);
+    }
+
+    private Object resolveUnionType(VirtualFrame frame, RastaUnionType unionType) {
+        if ("Tag".equals(field)) {
+            return unionType.tagEnum();
+        }
+        UnionCache cache = unionCache;
+        if (cache == null || cache.type() != unionType) {
+            RastaUnionVariant found = unionType.findVariant(field);
+            RastaFunction constructor = null;
+            if (found != null && !found.isUnit()) {
+                constructor = RastaFunction.builtin(found.name(), found.arity(),
+                        (args) -> constructUnion(unionType, found, args));
+            }
+            cache = new UnionCache(unionType, found, constructor);
+            unionCache = cache;
+        }
+        RastaFunction constructor = cache.constructor();
+        if (constructor != null) {
+            return constructor;
+        }
+        RastaUnionVariant variant = cache.variant();
+        if (variant != null) {
+            return new RastaUnionUnit(unionType, variant);
+        }
+        Object method = boundMethod(frame, field, unionType, methodRef);
+        if (method != null) {
+            return method;
+        }
+        throw new RastaPanic("union " + unionType.name() + " has no variant " + field);
+    }
+
+    static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef) {
+        if (value instanceof RastaReflection reflection) {
+            Object result = reflectionField(reflection, field);
+            if (result != null) {
+                return result;
+            }
+        }
+        if (value instanceof RastaJavaClass javaClass) {
+            Object member = JavaFfi.member(javaClass, field);
+            if (member != null) {
+                return member;
+            }
+        }
+        if (value instanceof RastaJavaObject javaObject) {
+            Object member = JavaFfi.member(javaObject, field);
+            if (member != null) {
+                return member;
+            }
+        }
+        if (value instanceof RastaErr err && "value".equals(field)) {
+            return err.value();
+        }
+        if (value instanceof String text && "length".equals(field)) {
+            return (long) text.length();
+        }
+        if (value instanceof RastaEnumType enumType) {
+            int idx = enumType.indexOf(field);
+            if (idx >= 0) {
+                return enumType.variant(idx);
+            }
+            Object method = boundMethod(frame, field, value, methodRef);
+            if (method != null) {
+                return method;
+            }
+            throw new RastaPanic("enum " + enumType.name() + " has no variant " + field);
+        }
+        if (value instanceof RastaUnionType unionType) {
+            if ("Tag".equals(field)) {
+                return unionType.tagEnum();
+            }
+            RastaUnionVariant variant = unionType.findVariant(field);
+            if (variant != null) {
+                if (variant.isUnit()) {
+                    return new RastaUnionUnit(unionType, variant);
+                }
+                return RastaFunction.builtin(variant.name(), variant.arity(),
+                        (args) -> constructUnion(unionType, variant, args));
+            }
+            Object method = boundMethod(frame, field, value, methodRef);
+            if (method != null) {
+                return method;
+            }
+            throw new RastaPanic("union " + unionType.name() + " has no variant " + field);
+        }
+        if (value instanceof RastaStructValue struct) {
+            if (struct.hasField(field)) {
+                return struct.get(field);
+            }
+            Object method = boundMethod(frame, field, value, methodRef);
+            if (method != null) {
+                return method;
+            }
+            throw new RastaPanic("struct " + struct.type().name() + " has no field ." + field);
+        }
+        if (value instanceof RastaTuple tuple) {
+            try {
+                int idx = Integer.parseInt(field);
+                if (idx >= 0 && idx < tuple.items().size()) {
+                    return tuple.items().get(idx);
+                }
+            } catch (NumberFormatException ignored) {
+                // fall through to method lookup
+            }
+            Object method = boundMethod(frame, field, value, methodRef);
+            if (method != null) {
+                return method;
+            }
+            throw new RastaPanic("tuple has no index ." + field
+                    + " (size " + tuple.items().size() + ")");
+        }
+        Object method = boundMethod(frame, field, value, methodRef);
+        if (method != null) {
+            return method;
+        }
+        throw new RastaPanic("no field ." + field + " on " + RastaValues.typeName(value));
+    }
+
+    private static Object constructUnion(RastaUnionType type, RastaUnionVariant variant, Object[] args) {
+        int arity = args.length - 1;
+        if (arity == 1) {
+            return new RastaUnionTuple(type, variant, args[1]);
+        }
+        if (arity == 2) {
+            return new RastaUnionTuple(type, variant, args[1], args[2]);
+        }
+        Object[] payload = new Object[arity];
+        System.arraycopy(args, 1, payload, 0, arity);
+        return new RastaUnionTuple(type, variant, payload);
+    }
+
+    private static Object boundMethod(VirtualFrame frame, String name, Object receiver,
+            SlotRef methodRef) {
+        if (methodRef == null || !methodRef.resolved()) {
+            return null;
+        }
+        Object candidate = readSlot(frame, methodRef.depth(), methodRef.slot());
+        if (candidate == RastaValues.UNBOUND) {
+            return null;
+        }
+        if (candidate instanceof RastaFunction target && target.arity() >= 1) {
+            return new RastaBoundMethod(name, target, receiver);
+        }
+        return null;
+    }
+
+    private static Object reflectionField(RastaReflection reflection, String name) {
+        switch (name) {
+            case "kind":
+                return reflection.kind();
+            case "name":
+                return reflection.name();
+            case "arity":
+                return (long) reflection.arity();
+            case "field_count":
+                return (long) reflection.fieldNames().size();
+            case "field_names":
+                return tupleOrUnit(reflection.fieldNames());
+            case "field_types":
+                return tupleOrUnit(reflection.fieldTypes());
+            case "variant_count":
+                return (long) reflection.variantNames().size();
+            case "variant_names":
+                return tupleOrUnit(reflection.variantNames());
+            case "variant_arities": {
+                List<Object> values = new ArrayList<>();
+                for (Integer arity : reflection.variantArities()) {
+                    values.add((long) arity);
+                }
+                return values.isEmpty() ? RastaValues.UNIT : new RastaTuple(values);
+            }
+            case "variant_types": {
+                if (reflection.variantTypes().isEmpty()) {
+                    return RastaValues.UNIT;
+                }
+                List<Object> values = new ArrayList<>();
+                for (List<String> payloadTypes : reflection.variantTypes()) {
+                    values.add(payloadTypes.isEmpty()
+                            ? RastaValues.UNIT
+                            : new RastaTuple(new ArrayList<Object>(payloadTypes)));
+                }
+                return new RastaTuple(values);
+            }
+            default:
+                return null;
+        }
+    }
+
+    private static Object tupleOrUnit(List<String> values) {
+        if (values.isEmpty()) {
+            return RastaValues.UNIT;
+        }
+        return new RastaTuple(new ArrayList<Object>(values));
+    }
+}

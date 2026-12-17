@@ -47,9 +47,11 @@ dread { spawn { x = 5; } }
 x   // still 0
 ```
 
-Caveat, v0: functions capture their original env; a closure that mutates an outer `mut`
-still mutates that env from any dread. Share values, keep mutable state per task. Message
-passing and channels live in the concurrency stdlib design.
+Each spawn receives a deep-copied lexical frame chain, so a closure created inside a
+spawn also sees the snapshot. Closures created before a dread that mutate a captured
+`mut` still share that outer binding; share immutable values and keep mutable state per
+task. Message passing and channels live in the concurrency stdlib design; the bench suite
+exercises spawn, message queue, and cluster mailbox protocols through Java FFI.
 
 ## Why structured
 

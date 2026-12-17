@@ -5,7 +5,7 @@ What runs today. Blunt.
 ## Stack
 
 - JDK 25 target (release 21 bytecode for libs; built/tested on JDK 25)
-- GraalVM Truffle `truffle-api` 25.0.5.1 (DSL processor for language registration)
+- GraalVM Truffle `truffle-api` 25.0.5.1 (language provider plus node DSL specializations)
 - `org.graalvm.polyglot.Context` host embed. Plain shaded jars for CLIs.
 - Maven 4.0.0-rc-7 inside `jah` (embedded via `MavenCling`)
 - Gson 2.14.0 for LSP framing/JSON
@@ -17,23 +17,51 @@ What runs today. Blunt.
 
 ```
 RastaLanguage (@TruffleLanguage.Registration)
-  parse(ParsingRequest) -> Lexer -> Parser -> BlockNode AST
+  parse(ParsingRequest) -> Lexer -> Parser -> syntax AST (rasta.lang.nodes)
+  -> Resolver/compiler -> runtime tree (rasta.lang.runtime) + FrameDescriptor
   returns RastaRootNode.getCallTarget()
 RastaRootNode
-  Env + Builtins.install + program.evalIn(env) + auto-call zero-arg main()
+  writes builtin slots + executes compiled top-level program + auto-calls zero-arg main()
   result crosses polyglot edge via RastaValues.toInterop (Unit = TruffleObject marker)
 ```
 
-- AST nodes live in `rasta.lang.nodes`, extend Truffle `Node`, carry `@Child`/`@Children`.
-- Evaluation is a **bootstrap tree-walk** over lexical `Env` maps, not Truffle frames yet.
-  Nodes are stateless, safe enough for dread child execution.
-- `RastaFunction` = closure (`params`, `BlockNode`, captured `Env`) or builtin lambda.
-  Calls catch internal `ReturnSignal` (not a language error).
+- Parsed syntax nodes live in `rasta.lang.nodes`; compiled execution nodes live in
+  `rasta.lang.runtime` and extend `RastaNode` with `execute(VirtualFrame)`,
+  `executeLong`, `executeDouble`, and `executeBoolean` primitive helpers.
+- `Resolver` assigns every lexical binding a Truffle frame slot in its function/root
+  `FrameDescriptor`. Blocks share their function frame with unique slots for shadowing;
+  closures capture materialized parent frames only when they reference outer slots and
+  access outer bindings through lexical depth. Non-capturing closures reuse a singleton
+  `RastaFunction`. Dread spawns receive deep-copied frame-chain snapshots so child
+  mutations stay isolated.
+- `RastaFunction` = closure (`name`, `arity`, direct `CallTarget`, captured frame) or
+  builtin. Each function/lambda declaration compiles once to a `RastaFunctionRootNode`
+  call target. Calls use one array layout `[capturedFrame, arg0, ...]`; uncaptured
+  parameters read the argument array directly through `ParamNode`, and only captured
+  parameters copy into frame slots using a compile-time `paramMask`. `CallNode` uses DSL
+  specializations with a compilation-final monomorphic `DirectCallNode` cache and an
+  `IndirectCallNode` fallback. Calls catch internal `ReturnSignal` (not a language error).
+- `org.graalvm.truffle:truffle-runtime` supplies the optimizing HotSpot/JVMCI Truffle
+  runtime for JVM runs (`-XX:+UseJVMCICompiler` on GraalVM); Native Image builds exclude
+  the HotSpot runtime/compiler jars and use GraalVM's own Truffle support. `@ExplodeLoop`
+  on child-array loops lets partial evaluation inline node children; Java FFI reflection
+  and exception translation are `@TruffleBoundary` slow paths.
+- Arithmetic, equality, comparisons, unary negation/not, truthy conditions, literal pattern
+  tests, and calls use Truffle DSL specializations (`@Specialization`, `@Cached`). Primitive
+  values stay unboxed through arithmetic and control-flow fast paths; frame slots store
+  longs/doubles/booleans directly when written.
+- Pattern matching compiles to pattern nodes that write bindings into arm frame slots;
+  literal tests are DSL-specialized and union/enum/tuple/struct/`Err` patterns are compiled
+  directly without environment maps or temporary HashMaps. Union/enum path patterns cache
+  the resolved variant identity and compare it directly after warm-up; duplicate pattern
+  bindings are detected at compile time and bindings write slots without re-checking on the
+  hot path.
 - Syntax: `fn`, `let`, `mut`; unit literal `()`; enum/struct/union/tuple support; `match`
   expressions with guards, bindings, literal/tuple/struct/union/enum/`Err` patterns.
-- Uniform postfix methods: `FieldNode` resolves fields first, then binds a global
-  function/builtin as a method with the receiver prepended (`shape.kind()` ->
-  `kind(shape)`).
+- Uniform postfix methods: `FieldNode` resolves fields first, then binds a lexical
+  function/builtin as a method with the receiver prepended (`shape.kind()` -> `kind(shape)`).
+  Bound methods use lightweight `RastaBoundMethod` objects; postfix `.len()` on `Text` and
+  tuples has a direct fast path with the general field lookup as fallback.
 - Errors: `RastaPanic extends AbstractTruffleException` carries panic messages;
   `panic(msg)` builtin throws it. `Err(value)` builtin returns `RastaErr` with `.value`.
   Runtime mistakes (type, arity, unbound, divide by zero, bad field/index) also throw
@@ -43,25 +71,29 @@ RastaRootNode
   Panics are delivered to the caller or thread handler; CLI prints `panic: ...`.
 - `RastaSyntaxException` carries source/line/column/reason; CLI formats `file:line:col: reason`,
   LSP converts to diagnostics; CLI prints `error: ...` for syntax.
-- Enums: `RastaEnumType` + `RastaEnumValue`; parser `enum Name { ... }`; variants bound in env
-  and qualified via `FieldNode`; `ord`/`succ`/`pred` builtins; same-type ordinal compare.
+- Enums: `RastaEnumType` + `RastaEnumValue`; parser `enum Name { ... }`; variants bound in
+  frame slots and qualified via `FieldNode`; `ord`/`succ`/`pred` builtins; same-type ordinal compare.
 - Tuples: `RastaTuple`, `TupleNode`; `.0`/`.1` via `FieldNode`; float-token split handles `.0.1`.
 - Structs: `RastaStructType`, `RastaStructValue`, `StructDeclNode`, `StructLitNode`; field
   types parsed as token strings for now; runtime checks field names exact.
 - Declared unions: `UnionDeclNode` declares `RastaUnionType`; variants are `RastaUnionVariant`
   with ordinal and payload type strings. Runtime values use a Java sealed interface
   `RastaUnionValue permits RastaUnionUnit, RastaUnionTuple` (bootstrap mirror of lowering a
-  declared union to a sealed interface with one record per variant). Field access on a union
-  type yields unit values or constructor functions (`Shape.Point`, `Shape.Circle(1.5)`).
-  `discriminant(value)` builtin returns `RastaEnumValue` of companion `Name.Tag` enum; union
-  values compare structurally and print `Shape.Circle(1.5)`.
-- `DreadNode` snapshots env per spawn, runs `SpawnNode` on `Executors.newThreadPerTaskExecutor`
-  with named virtual threads, waits all futures, unwraps panic from `ExecutionException`.
+  declared union to a sealed interface with one record per variant). Tuple variants store
+  one/two payloads inline and expose indexed payload access, materializing payload lists
+  only when needed. Field access on a union type yields unit values or cached constructor
+  functions (`Shape.Point`, `Shape.Circle(1.5)`). `discriminant(value)` builtin returns a
+  `RastaEnumValue` of companion `Name.Tag` enum; union values compare structurally and
+  print `Shape.Circle(1.5)`.
+- `DreadNode` snapshots frame chains per spawn via `FrameSnapshot`, starts each `SpawnNode`
+  directly on a named virtual thread (`Thread.ofVirtual().name(...).start(...)`), joins all
+  threads, and rethrows panics from the shared failure array.
 - Parser errors and panics are guest exceptions; CLI catches `PolyglotException` through
   `RastaErrors.format` and prints `error:` for syntax, `panic:` for runtime panics.
-- Match expressions: `MatchNode` + `MatchArm` + `rasta.lang.patterns.RastaPattern`
-  (wildcard, bind, literal, tuple, struct, path/constant, enum/union variant, `Err`).
-  Bindings live immutably in the arm env; guards evaluate after binding.
+- Match expressions: parsed with `rasta.lang.patterns.RastaPattern` (wildcard, bind,
+  literal, tuple, struct, path/constant, enum/union variant, `Err`), then compiled to
+  `MatchNode` + `MatchArm` + runtime pattern nodes. Pattern bindings write frame slots;
+  guards use specialized `TruthyNode` evaluation after binding.
 - Reflection: `RastaReflection` record built by `reflect(value)`; exposes `kind`, `name`,
   `arity`, field and variant metadata as fields; `FieldNode` reads them. Covers Rasta
   values and type handles, tuples, `Err`, functions, reflection itself, and Java wrappers.
@@ -122,6 +154,10 @@ RastaRootNode
   branch/rev → `${commit.short}${dirty.snapshot}`. No git → untouched placeholder.
 - Artifact names fixed: `jah/target/jah.jar`, `rastac/target/rastac.jar`,
   `rasta-lsp/target/rasta-lsp.jar`, `rasta-lang/target/rasta-lang.jar`.
+- Native Image builds use the unshaded runtime classpath, initialize the generated Truffle
+  language provider at build time, and carry reachability metadata under each module's
+  `META-INF/native-image/` for Java FFI and embedded Maven 4. Host-platform executables
+  land in `build/native/<os>-<arch>/bin/`.
 
 ## Known bootstrap gaps (ordered)
 
@@ -132,7 +168,8 @@ RastaRootNode
 4. `ref` reserved for explicit reference types; see [types.md](types.md).
 5. Static pattern exhaustiveness/unreachable-arm checks and anonymous-union `is` narrowing
    are spec; runtime matching and union payload destructuring are live.
-6. Env maps instead of Truffle frames/DSL specializations; no PE/compilation yet.
+6. Graal partial-evaluation and polymorphic cache tuning for deeper frameless closure
+   capture and dynamic call-site workloads.
 7. No bytecode generation; `rastac` front-end only. The JVM backend lowers declared unions
    to sealed interfaces with one record per variant; bootstrap uses `RastaUnionValue`.
 8. No lists/maps/loops/imports/destructuring; recursion works.

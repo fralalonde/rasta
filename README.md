@@ -107,32 +107,31 @@ continues with care. Blunt and serious.
 
 ### Release archives
 
-Versioned `.zip` archives are attached to every GitHub Release, built by the release
-pipeline:
+Every GitHub Release attaches one versioned `.zip` archive per platform, built by the
+release pipeline from GraalVM native executables:
 
 | Archive | Contents |
 |---|---|
-| `rasta-<version>.zip` | Complete toolchain: `bin/jah`, `bin/rastac`, `lib/*.jar`, docs, examples |
-| `jah-<version>.zip` | Standalone `jah` build tool |
-| `rastac-<version>.zip` | Standalone `rastac` compiler front end |
-| `rasta-lang-<version>.zip` | Language engine component |
-| `rasta-lsp-<version>.zip` | Language server component |
-| `rasta-vscode-<version>.zip` | VS Code extension files |
-| `SHA256SUMS` | Checksums for every archive |
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode/` extension files, `README.md`, `Jahfile`, and `VERSION` |
+| `SHA256SUMS` | Checksums for every platform archive |
 
-Install the complete toolchain from a release archive:
+Platform labels use the operating system and architecture, such as `linux-x86_64`,
+`macos-arm64`, and `windows-x86_64`.
+
+Install the toolchain from the archive for your platform:
 
 ```sh
-unzip rasta-vX.Y.Z.zip -d ~/.local/share
-export PATH="$HOME/.local/share/rasta-vX.Y.Z/bin:$PATH"
+unzip rasta-vX.Y.Z-linux-x86_64.zip -d ~/.local/share
+export PATH="$HOME/.local/share/rasta-vX.Y.Z-linux-x86_64/bin:$PATH"
 jah version
 rastac version
 ```
 
-Add the `PATH` line to your shell profile to keep the tools available across sessions.
-For updates, download the newer archive, extract it beside the previous version, and
-point `PATH` at the new `rasta-vX.Y.Z/bin` directory. Components install independently
-from their own archives. Verify downloads with:
+On Windows, extract the archive, add its `bin` directory to `PATH`, and run
+`jah.exe`, `rastac.exe`, or `rasta-lsp.exe`. On macOS and Linux, add the `PATH` line to
+your shell profile to keep the tools available across sessions. For updates, download
+the newer archive, extract it beside the previous version, and point `PATH` at the new
+`bin` directory. Verify downloads with:
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -143,8 +142,15 @@ file inside each archive records the full version.
 
 ### From source
 
-Requirements: JDK 25 or newer and Maven 3.9 or newer. The bootstrap build creates every
-module and executable:
+Requirements: JDK 25 or newer and Maven 3.9 or newer. Native executable builds use
+GraalVM with `native-image`, installed through `rsdk`:
+
+```sh
+rsdk install java 25.0.5.1-graal
+rsdk default java 25.0.5.1-graal
+```
+
+The bootstrap build creates every module, jar, and launcher:
 
 ```sh
 git clone https://github.com/fralalonde/rasta.git
@@ -174,6 +180,29 @@ across sessions. Verify with:
 jah version
 rastac version
 ```
+
+Build native executables for the current platform after the bootstrap build:
+
+```sh
+python3 scripts/build_native.py
+python3 scripts/smoke_native.py
+```
+
+`scripts/build_native.py` resolves GraalVM from `GRAALVM_HOME`, the Java selected by
+`rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
+system and architecture, writing `jah`, `rastac`, and `rasta-lsp` under
+`build/native/<os>-<arch>/bin/`. The `bin/jah` and `bin/rastac` launchers prefer a built
+native executable automatically for fast startup; set `RASTA_USE_JVM=1` to force the JVM
+launcher and pass JVM options through `RASTA_JAVA_OPTS` or `JAVA`. Package the local
+platform archive into `dist/` with:
+
+```sh
+python3 scripts/package_dist.py vX.Y.Z dist
+```
+
+CI builds the Linux archive in a container and splits macOS and Windows builds across
+their native runners, then publishes one versioned zip per platform with shared
+`SHA256SUMS`. See [doc/release.md](doc/release.md) for pipeline details.
 
 ### VS Code extension
 
@@ -240,15 +269,18 @@ On its first plugin-using build, `jah build` can fetch Maven plugins from Centra
 
 | Module | Purpose | Artifact |
 |---|---|---|
-| `rasta-lang/` | Truffle language engine | `rasta-lang/target/rasta-lang.jar` |
-| `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar` |
-| `rasta-vscode/` | VS Code extension using the LSP server | packaged `.vsix` |
-| `rastac/` | Compiler front-end CLI | `rastac/target/rastac.jar` |
-| `jah/` | Build tool CLI | `jah/target/jah.jar` |
+| `rasta-lang/` | Truffle language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
+| `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar`, native `rasta-lsp` executable |
+| `rasta-vscode/` | VS Code extension using the LSP server | packaged `.vsix`, archive support files |
+| `rastac/` | Compiler front-end CLI | `rastac/target/rastac.jar`, native `rastac` executable |
+| `jah/` | Build tool CLI | `jah/target/jah.jar`, native `jah` executable |
 | `examples/` | Runnable programs, from small to substantial | — |
 | `doc/` | Reference and design notes | — |
 
-Artifacts are versionless and keep stable filenames. Version comes from git tags through
+Jars are versionless and keep stable filenames. Native executable builds use GraalVM
+Native Image and write versioned tools to `build/native/<os>-<arch>/bin/`; release
+archives bundle those executables with library jars, support files, docs, examples, and
+VS Code extension sources. Version comes from git tags through
 [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension):
 
 - A tag `vX.Y.Z` produces release version `X.Y.Z`.
@@ -264,7 +296,9 @@ Releases happen by tagging, so POM files stay untouched. The bootstrap step uses
 Bootstrap v0 is alive and tested:
 
 - Lexer, recursive-descent parser, and clear `file:line:col` diagnostics.
-- Tree-walk evaluator on Truffle with registration, `Context`, `CallTarget`, and `RootNode`.
+- Truffle execution engine with lexical frame slots, direct call targets, inline call
+  caches, and DSL specializations for arithmetic, calls, closures, pattern matching, and
+  control flow.
 - `let`, `mut`, assignment, shadowing, `fn`, lambdas, closures, recursion, and `return`.
 - `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
 - Unit `()` as the empty block value, missing-`else` result, and quiet return value.
@@ -285,22 +319,27 @@ Bootstrap v0 is alive and tested:
 - `jah` with KDL `Jahfile`, embedded Maven 4, `ModelParser` SPI, and `run`, `check`, `new`,
   `build`, `serve`, and `release` (`major`/`minor`/`patch`, `version`, `list`, `ci` stages,
   prompts, stable annotated tags, atomic CI publication, and the release plan).
-- CI pipeline for releases: prepares versions, tests, packages versioned `.zip` archives
-  for the toolchain and components, uploads checksums, publishes tags, and attaches assets
-  to GitHub Releases.
+- CI pipeline for releases: prepares versions, tests, builds native executables for Linux,
+  macOS, and Windows in split jobs, packages one versioned `.zip` archive per platform
+  with executables, support files, and libraries, publishes combined checksums and tags,
+  and attaches the platform archives to GitHub Releases.
+- GraalVM/JVMCI benchmark suite with cold vs warm timings, start latency, compute workloads,
+  and dread spawn, message passing, and cluster mailbox workloads (`bench/`).
 - `rasta-lsp` with parse diagnostics, semantic tokens, completion, and hover.
 - `rasta-vscode` extension launching `jah serve` with diagnostics, semantic tokens,
   completion, hover, and syntax configuration.
 - `rastac check` and `rastac run`.
 - GitHub Actions CI covering the Maven build, tests, example runs, extension syntax check,
-  and a fresh `jah new` project through `jah build validate`.
+  native executable builds on Linux, macOS, and Windows, native smoke tests, and a fresh
+  `jah new` project through `jah build validate`.
 - `mvn test` runs the full suite.
 
 ## Next steps
 
 1. Hindley-Milner inference and type checking with anonymous unions, enums, tuples,
    structs, traits, and interfaces ([doc/inference.md](doc/inference.md), [doc/types.md](doc/types.md)).
-2. Truffle frames and DSL specializations to replace the environment maps.
+2. Further Graal partial-evaluation tuning, closure capture profiles, and polymorphic inline
+   cache tuning.
 3. Explicit `ref` reference types and unit-union optionals ([doc/types.md](doc/types.md)).
 4. Trait monomorphization and interface dispatch ([doc/traits.md](doc/traits.md)).
 5. `is` union narrowing ([doc/unions.md](doc/unions.md)) and destructuring.

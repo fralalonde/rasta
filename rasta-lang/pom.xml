@@ -26,6 +26,12 @@
       <artifactId>truffle-dsl-processor</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.graalvm.truffle</groupId>
+      <artifactId>truffle-runtime</artifactId>
+      <version>${graal.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
       <scope>test</scope>
@@ -34,6 +40,16 @@
 
   <build>
     <finalName>rasta-lang</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+      </resource>
+      <resource>
+        <directory>src/main/version</directory>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -53,6 +69,15 @@
             </path>
           </annotationProcessorPaths>
         </configuration>
+        <executions>
+          <execution>
+            <id>default-testCompile</id>
+            <configuration>
+              <!-- Tests do not run the Truffle DSL processor; avoid regenerating the main provider. -->
+              <proc>none</proc>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

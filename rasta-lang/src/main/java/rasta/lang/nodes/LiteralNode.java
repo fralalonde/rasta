@@ -1,7 +1,6 @@
 package rasta.lang.nodes;
 
 import com.oracle.truffle.api.nodes.NodeInfo;
-import rasta.lang.Env;
 
 @NodeInfo(shortName = "lit")
 public final class LiteralNode extends ExprNode {
@@ -12,8 +11,7 @@ public final class LiteralNode extends ExprNode {
         this.value = value;
     }
 
-    @Override
-    public Object eval(Env env) {
+    public Object value() {
         return value;
     }
 }

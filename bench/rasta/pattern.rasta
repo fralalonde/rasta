@@ -1,0 +1,61 @@
+// Benchmark: depth-20 union construction and pattern matching.
+union Expr {
+    Lit(Int),
+    Add(Expr, Expr),
+}
+
+fn build(depth) {
+    if depth == 0 {
+        Expr.Lit(1)
+    } else {
+        Expr.Add(build(depth - 1), build(depth - 1))
+    }
+}
+
+fn eval(e) {
+    match e {
+        Expr.Lit(n) => n,
+        Expr.Add(a, b) => eval(a) + eval(b),
+    }
+}
+
+fn run() {
+    eval(build(20))
+}
+
+fn timed(clock) {
+    let start = clock.nanoTime();
+    let result = run();
+    clock.nanoTime() - start
+}
+
+fn warmUntil(clock, deadline, remaining) {
+    if remaining == 0 {
+        0
+    } else if clock.nanoTime() >= deadline {
+        0
+    } else {
+        run();
+        warmUntil(clock, deadline, remaining - 1)
+    }
+}
+
+fn min2(a, b) {
+    if a < b { a } else { b }
+}
+
+fn main() {
+    print("BENCH_START");
+    let clock = javaClass("java.lang.System");
+    let coldStart = clock.nanoTime();
+    let result = run();
+    let cold = clock.nanoTime() - coldStart;
+    warmUntil(clock, clock.nanoTime() + 1000000000, 500);
+    let a = timed(clock);
+    let b = timed(clock);
+    let c = timed(clock);
+    let best = min2(min2(a, b), c);
+    print("COLD " + cold);
+    print("WARM " + best);
+    print("RESULT " + result);
+}

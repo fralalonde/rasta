@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Package Rasta's native toolchain for the current platform.
+
+Usage: scripts/package_dist.py <version> [outdir]
+
+Creates one versioned archive:
+  <outdir>/rasta-<safe-version>-<os>-<arch>.zip
+
+The archive contains every native executable, support files, documentation,
+examples, the VS Code extension sources, and library jars.
+"""
+from __future__ import annotations
+
+import hashlib
+import platform
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NATIVE_TOOLS = ("jah", "rastac", "rasta-lsp")
+LIBRARY_JARS = (
+    Path("rasta-lang/target/rasta-lang.jar"),
+    Path("rasta-lsp/target/rasta-lsp.jar"),
+    Path("jah/target/jah.jar"),
+    Path("rastac/target/rastac.jar"),
+)
+VSCODE_FILES = (
+    "package.json",
+    "extension.js",
+    "language-configuration.json",
+    "README.md",
+    "syntaxes/rasta.tmLanguage.json",
+)
+
+
+def platform_label() -> str:
+    system = platform.system().lower()
+    os_name = {"linux": "linux", "darwin": "macos", "windows": "windows"}.get(system, system)
+    machine = platform.machine().lower()
+    arch = {
+        "amd64": "x86_64",
+        "x86_64": "x86_64",
+        "arm64": "arm64",
+        "aarch64": "arm64",
+    }.get(machine, machine)
+    return f"{os_name}-{arch}"
+
+
+def exe_suffix() -> str:
+    return ".exe" if platform.system().lower() == "windows" else ""
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_checksums(outdir: Path) -> Path:
+    lines = []
+    for archive in sorted(outdir.glob("*.zip"), key=lambda p: p.name):
+        lines.append(f"{sha256(archive)}  {archive.name}")
+    target = outdir / "SHA256SUMS"
+    target.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    return target
+
+
+def copy_executable(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, destination)
+    if platform.system().lower() != "windows":
+        destination.chmod(0o755)
+
+
+def main() -> int:
+    if len(sys.argv) >= 2 and sys.argv[1] == "--checksums":
+        outdir = Path(sys.argv[2]) if len(sys.argv) >= 3 else ROOT / "dist"
+        if not outdir.is_absolute():
+            outdir = ROOT / outdir
+        outdir.mkdir(parents=True, exist_ok=True)
+        target = write_checksums(outdir)
+        print(target)
+        return 0
+    if len(sys.argv) < 2 or len(sys.argv) > 3:
+        print("usage: scripts/package_dist.py <version> [outdir]", file=sys.stderr)
+        return 2
+    version = sys.argv[1]
+    outdir = Path(sys.argv[2]) if len(sys.argv) == 3 else ROOT / "dist"
+    if not outdir.is_absolute():
+        outdir = ROOT / outdir
+    outdir.mkdir(parents=True, exist_ok=True)
+    safe_version = re.sub(r"[/+]", "-", version)
+    label = platform_label()
+    suffix = exe_suffix()
+
+    native_bin = ROOT / "build" / "native" / label / "bin"
+    missing = [str(native_bin / (tool + suffix)) for tool in NATIVE_TOOLS
+               if not (native_bin / (tool + suffix)).is_file()]
+    if missing:
+        print(
+            "package-dist: missing native executables: " + ", ".join(missing) +
+            ". Run: python3 scripts/build_native.py",
+            file=sys.stderr,
+        )
+        return 1
+    missing_jars = [str(ROOT / jar) for jar in LIBRARY_JARS if not (ROOT / jar).is_file()]
+    if missing_jars:
+        print(
+            "package-dist: missing jars: " + ", ".join(missing_jars) +
+            ". Run: mvn package",
+            file=sys.stderr,
+        )
+        return 1
+
+    top_name = f"rasta-{safe_version}-{label}"
+    archive_path = outdir / f"{top_name}.zip"
+    if archive_path.exists():
+        archive_path.unlink()
+
+    with tempfile.TemporaryDirectory(prefix=".rasta-package-", dir=str(outdir)) as temp_name:
+        stage = Path(temp_name)
+        root = stage / top_name
+        (root / "bin").mkdir(parents=True)
+        (root / "lib").mkdir(parents=True)
+        (root / "doc").mkdir(parents=True)
+        (root / "examples").mkdir(parents=True)
+        (root / "rasta-vscode").mkdir(parents=True)
+
+        for tool in NATIVE_TOOLS:
+            copy_executable(native_bin / (tool + suffix), root / "bin" / (tool + suffix))
+        for jar in LIBRARY_JARS:
+            shutil.copy2(ROOT / jar, root / "lib" / jar.name)
+        shutil.copy2(ROOT / "README.md", root / "README.md")
+        shutil.copy2(ROOT / "Jahfile", root / "Jahfile")
+        for doc in sorted((ROOT / "doc").glob("*.md")):
+            shutil.copy2(doc, root / "doc" / doc.name)
+        for example in sorted((ROOT / "examples").glob("*.rasta")):
+            shutil.copy2(example, root / "examples" / example.name)
+        for relative in VSCODE_FILES:
+            source = ROOT / "rasta-vscode" / relative
+            destination = root / "rasta-vscode" / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+        (root / "VERSION").write_text(version + "\n", encoding="utf-8")
+
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    arcname = str(path.relative_to(stage))
+                    archive.write(path, arcname)
+
+    checksums = write_checksums(outdir)
+    print(f"Packaged Rasta {version} for {label} into {archive_path}")
+    print(archive_path)
+    print(checksums)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

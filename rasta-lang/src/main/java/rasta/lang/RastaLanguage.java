@@ -3,6 +3,7 @@ package rasta.lang;
 import com.oracle.truffle.api.CallTarget;
 import com.oracle.truffle.api.TruffleLanguage;
 import com.oracle.truffle.api.source.Source;
+import rasta.lang.compiler.Resolver;
 import rasta.lang.nodes.BlockNode;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
@@ -10,9 +11,9 @@ import rasta.lang.parser.Parser;
 /**
  * The Rasta language. Boss language for the Truffle engine.
  *
- * <p>v0 is a bootstrap: Truffle registration, parsing, CallTarget and Context are
- * real. The evaluator beneath is a tree-walk over lexical environments. Frames,
- * DSL specializations and the Hindley-Milner checker come next.</p>
+ * <p>Lexical bindings live in Truffle frame slots, closures carry direct
+ * CallTargets, and hot arithmetic, calls, pattern matches and control flow use
+ * Truffle DSL specializations with unboxed primitive paths.</p>
  */
 @TruffleLanguage.Registration(
         id = RastaLanguage.ID,
@@ -37,6 +38,7 @@ public final class RastaLanguage extends TruffleLanguage<RastaContext> {
         CharSequence chars = source.getCharacters();
         Parser parser = new Parser(new Lexer(chars, source.getName()).tokenize(), source.getName());
         BlockNode program = parser.parseProgram();
-        return new RastaRootNode(this, source.getName(), program).getCallTarget();
+        Resolver.CompiledProgram compiled = new Resolver(this).compileProgram(program);
+        return new RastaRootNode(this, source.getName(), compiled).getCallTarget();
     }
 }
