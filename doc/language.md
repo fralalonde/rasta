@@ -120,6 +120,21 @@ let sign = if n < 0 { "neg" } else if n == 0 { "zero" } else { "pos" };
 
 Without `else` and condition false → `()`.
 
+## While
+
+`while condition { body }` repeats while the condition is `Bool` true. The loop value is `()`.
+`return` inside the body returns from the enclosing `fn`.
+
+```rasta
+mut i = 0;
+mut sum = 0;
+while i < 5 {
+    sum = sum + i;
+    i = i + 1;
+}
+print(sum);   // 10
+```
+
 ## Errors
 
 Errors are ordinary values. `Err(value)` wraps expected failures; `panic("reason")`
@@ -219,7 +234,8 @@ print("all joined");
 
 All `spawn` blocks run on virtual threads. `dread` waits for all before leaving.
 A panic in any child is delivered to the caller after siblings finish. Only `spawn { }`
-allowed inside `dread`. No async, no await. See [dreads.md](dreads.md).
+allowed inside `dread`. Native `channel()` mailboxes pass values between tasks; `atomic(n)`
+provides an integer counter shared across tasks. See [dreads.md](dreads.md).
 
 ## Enums
 
@@ -312,6 +328,8 @@ print(p == Point { x: 1, y: 2 });   // true
 | `Err(value)` | `a -> Err<a>` | construct error payload value |
 | `discriminant(u)` | `Union -> Union.Tag` | active variant as companion tag enum |
 | `reflect(v)` | `a -> Reflection` | runtime reflection metadata (postfix `v.reflect()`) |
+| `channel()` | `() -> Channel` | native unbounded blocking mailbox with `put`/`send` and `take`/`recv` |
+| `atomic(initial)` | `Int -> Atomic` | native integer counter with `get`, `incrementAndGet`, `addAndGet` |
 | `javaClass(name)` | `Text -> JavaClass` | Java class handle for FFI |
 
 ## Reserved words (design)

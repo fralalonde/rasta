@@ -5,6 +5,8 @@ import com.oracle.truffle.api.nodes.Node.Child;
 import java.util.ArrayList;
 import java.util.List;
 import rasta.lang.JavaFfi;
+import rasta.lang.RastaAtomic;
+import rasta.lang.RastaChannel;
 import rasta.lang.RastaEnumType;
 import rasta.lang.RastaErr;
 import rasta.lang.RastaFunction;
@@ -96,6 +98,18 @@ public final class FieldNode extends RastaNode {
             Object member = JavaFfi.member(javaObject, field);
             if (member != null) {
                 return member;
+            }
+        }
+        if (value instanceof RastaChannel channel) {
+            Object method = channel.method(field);
+            if (method != null) {
+                return method;
+            }
+        }
+        if (value instanceof RastaAtomic atomic) {
+            Object method = atomic.method(field);
+            if (method != null) {
+                return method;
             }
         }
         if (value instanceof RastaErr err && "value".equals(field)) {

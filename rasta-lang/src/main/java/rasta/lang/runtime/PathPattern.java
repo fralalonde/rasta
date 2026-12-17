@@ -9,6 +9,7 @@ import java.util.Objects;
 import rasta.lang.RastaEnumValue;
 import rasta.lang.RastaErr;
 import rasta.lang.RastaPanic;
+import rasta.lang.RastaUnionType;
 import rasta.lang.RastaUnionValue;
 import rasta.lang.RastaUnionVariant;
 import rasta.lang.RastaValues;
@@ -20,6 +21,8 @@ public final class PathPattern extends PatternNode {
     private final String typeName;
     private final String variantName;
     private final int patternArity;
+    @CompilationFinal
+    private RastaUnionType resolvedType;
     @CompilationFinal
     private RastaUnionVariant resolvedVariant;
     @Children
@@ -67,6 +70,9 @@ public final class PathPattern extends PatternNode {
                 RastaUnionVariant variant = unionValue.variant();
                 RastaUnionVariant expected = resolvedVariant;
                 if (expected != variant) {
+                    if (resolvedType != null && unionValue.type() == resolvedType) {
+                        return false;
+                    }
                     if (!unionValue.type().name().equals(typeName)
                             || !variant.name().equals(variantName)) {
                         return false;
@@ -77,6 +83,7 @@ public final class PathPattern extends PatternNode {
                                 + " wants " + variantArity + " payloads, got " + patternArity);
                     }
                     CompilerDirectives.transferToInterpreterAndInvalidate();
+                    resolvedType = unionValue.type();
                     resolvedVariant = variant;
                 }
                 if (patternArity == 0) {

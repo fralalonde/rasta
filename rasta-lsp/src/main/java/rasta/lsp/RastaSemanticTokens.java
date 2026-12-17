@@ -22,11 +22,11 @@ final class RastaSemanticTokens {
     private static final int BOOLEAN = 8;
 
     private static final Set<String> KEYWORDS = Set.of(
-            "fn", "let", "mut", "if", "else", "true", "false",
+            "fn", "let", "mut", "if", "else", "while", "true", "false",
             "dread", "spawn", "return", "enum", "struct", "union", "match",
             "ref", "trait", "interface", "give", "is");
 
-    private static final Set<String> BUILTINS = Set.of("print", "len", "ord", "succ", "pred", "panic", "discriminant", "reflect", "javaClass");
+    private static final Set<String> BUILTINS = Set.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "channel", "atomic", "javaClass");
 
     record Span(int line, int start, int length, int type) {
     }

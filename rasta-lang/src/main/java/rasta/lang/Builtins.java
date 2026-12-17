@@ -9,7 +9,7 @@ public final class Builtins {
 
     private static final List<String> NAMES = List.of(
             "print", "panic", "Err", "len", "ord", "succ", "pred",
-            "discriminant", "reflect", "javaClass");
+            "discriminant", "reflect", "javaClass", "channel", "atomic");
 
     private Builtins() {
     }
@@ -84,6 +84,12 @@ public final class Builtins {
 
         functions.put("reflect", RastaFunction.builtin("reflect", 1,
                 (args) -> RastaReflection.of(args[1])));
+
+        functions.put("channel", RastaFunction.builtin("channel", 0,
+                (args) -> new RastaChannel()));
+
+        functions.put("atomic", RastaFunction.builtin("atomic", 1,
+                (args) -> new RastaAtomic(RastaValues.asInt(args[1], "atomic"))));
 
         functions.put("javaClass", JavaFfi.javaClassFunction());
         return functions;

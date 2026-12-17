@@ -311,7 +311,8 @@ Bootstrap v0 is alive and tested:
 - Truffle execution engine with lexical frame slots, direct call targets, inline call
   caches, and DSL specializations for arithmetic, calls, closures, pattern matching, and
   control flow.
-- `let`, `mut`, assignment, shadowing, `fn`, lambdas, closures, recursion, and `return`.
+- `let`, `mut`, assignment, shadowing, `fn`, lambdas, closures, recursion, `return`, and
+  `while` loops.
 - `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
 - Unit `()` as the empty block value, missing-`else` result, and quiet return value.
 - First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
@@ -325,9 +326,12 @@ Bootstrap v0 is alive and tested:
   overload resolution, checked-exception `Err`, RuntimeException panic, and `?`/`!`.
 - Tuples with indexed access and structs with validated field sets.
 - Builtins: `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, `discriminant`, `reflect`,
-  and `javaClass`.
+  `channel`, `atomic`, and `javaClass`.
 - Panic behavior for runtime defects; `Err(value)` values with payload field `.value`.
-- Dreads with virtual threads, full joining, snapshot isolation, and panic propagation.
+- Dreads with virtual threads, full joining, snapshot isolation, panic propagation, native
+  `channel()` mailboxes, and `atomic()` counters.
+- Java FFI with cached method handles for hot calls and reflection fallback for
+  caller-sensitive Java methods.
 - `jah` with KDL `Jahfile`, embedded Maven 4, `ModelParser` SPI, and `run`, `check`, `new`,
   `build`, `serve`, and `release` (`major`/`minor`/`patch`, `version`, `list`, `ci` stages,
   prompts, stable annotated tags, atomic CI publication, and the release plan).
@@ -366,6 +370,7 @@ Bootstrap v0 is alive and tested:
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
 - [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)
 - [jah](doc/jah.md) · [Release](doc/release.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
+- [Performance](doc/performance.md)
 
 ## One love
 

@@ -50,17 +50,32 @@ x   // still 0
 Each spawn receives a deep-copied lexical frame chain, so a closure created inside a
 spawn also sees the snapshot. Closures created before a dread that mutate a captured
 `mut` still share that outer binding; share immutable values and keep mutable state per
-task. Message passing and channels live in the concurrency stdlib design; the bench suite
-exercises spawn, message queue, and cluster mailbox protocols through Java FFI.
+task. Native `channel()` mailboxes and `atomic(initial)` counters use dedicated runtime
+types, so message passing and cluster protocols run with direct calls.
 
 ## Why structured
 
 Every scope owns its children. Structured scope does the join; virtual threads are cheap;
 panic unwinds in a straight line to the thread's default handler.
 
+## Channels and counters
+
+```rasta
+let inbox = channel();
+let count = atomic(0);
+dread {
+    spawn { count.incrementAndGet(); inbox.put("ready"); }
+    spawn { print(inbox.take()); }
+}
+print(count.get());
+```
+
+Channels block on `put`/`send` and `take`/`recv`; counters expose `get`,
+`incrementAndGet`, and `addAndGet`.
+
 ## Planned
 
+- channel capacity and close semantics
 - typed dread handles / scoped tasks beyond spawn-and-join
-- channels (mailbox, shared state by messages)
 - cancellation that still joins
 - deterministic `jah test` hooks for dread order

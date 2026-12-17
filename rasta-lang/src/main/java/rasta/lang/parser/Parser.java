@@ -447,6 +447,9 @@ public final class Parser {
             case KW_IF -> {
                 return parseIf();
             }
+            case KW_WHILE -> {
+                return parseWhile();
+            }
             case KW_MATCH -> {
                 return parseMatch();
             }
@@ -659,6 +662,14 @@ public final class Parser {
         expect(Type.RBRACE, "want '}' to close " + typeName.lexeme + " literal");
         return new StructLitNode(typeName.lexeme,
                 fields.toArray(new String[0]), values.toArray(new ExprNode[0]));
+    }
+
+    private ExprNode parseWhile() {
+        advance(); // 'while'
+        ExprNode condition = parseExpr();
+        BlockNode body = parseBlock();
+        consumeOptionalSemi();
+        return new WhileNode(condition, body);
     }
 
     private ExprNode parseIf() {

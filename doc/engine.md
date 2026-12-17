@@ -53,11 +53,12 @@ RastaRootNode
 - Pattern matching compiles to pattern nodes that write bindings into arm frame slots;
   literal tests are DSL-specialized and union/enum/tuple/struct/`Err` patterns are compiled
   directly without environment maps or temporary HashMaps. Union/enum path patterns cache
-  the resolved variant identity and compare it directly after warm-up; duplicate pattern
-  bindings are detected at compile time and bindings write slots without re-checking on the
-  hot path.
-- Syntax: `fn`, `let`, `mut`; unit literal `()`; enum/struct/union/tuple support; `match`
-  expressions with guards, bindings, literal/tuple/struct/union/enum/`Err` patterns.
+  the resolved variant identity and type; a same-type variant mismatch returns false on one
+  identity check after warm-up. Duplicate pattern bindings are detected at compile time and
+  bindings write slots without re-checking on the hot path.
+- Syntax: `fn`, `let`, `mut`; unit literal `()`; `while cond { body }` loops; enum/struct/
+  union/tuple support; `match` expressions with guards, bindings, literal/tuple/struct/union/
+  enum/`Err` patterns.
 - Uniform postfix methods: `FieldNode` resolves fields first, then binds a lexical
   function/builtin as a method with the receiver prepended (`shape.kind()` -> `kind(shape)`).
   Bound methods use lightweight `RastaBoundMethod` objects; postfix `.len()` on `Text` and
@@ -99,9 +100,15 @@ RastaRootNode
   values and type handles, tuples, `Err`, functions, reflection itself, and Java wrappers.
 - Java FFI: `javaClass(name)` -> `RastaJavaClass`; class handles expose `.new` and static
   members, instances `RastaJavaObject` expose fields and instance methods. `JavaFfi` +
-  `RastaJavaCallable` do dynamic overload resolution and value conversion. Checked Java
-  exceptions return `RastaErr(RastaJavaObject(exception))`; RuntimeException throws
-  `RastaJavaRuntime` (panic unless wrapped by `?`); Error panics; Java null maps to `()`.
+  `RastaJavaCallable` cache resolved overloads and invoke through `MethodHandle`s with
+  argument conversion into one array; caller-sensitive methods such as `Class.forName` use
+  reflection fallback. Checked Java exceptions return `RastaErr(RastaJavaObject(exception))`;
+  RuntimeException throws `RastaJavaRuntime` (panic unless wrapped by `?`); Error panics; Java
+  null maps to `()`.
+- Concurrency runtime: native `RastaChannel` (`channel()`) wraps a blocking unbounded queue
+  with `put`/`send` and `take`/`recv`; native `RastaAtomic` (`atomic(initial)`) wraps an
+  atomic integer with `get`, `incrementAndGet`, and `addAndGet`. Both are handled directly by
+  `FieldNode` method lookup and used by the dread message/cluster benchmarks.
 - Union declaration, pattern matching, reflection, Java FFI, `?`, and `!` are live.
   Anonymous union type annotations, `is` narrowing, and static checking of error/pattern
   exhaustiveness are spec/design.

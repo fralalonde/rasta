@@ -125,23 +125,34 @@ public final class Bench {
 
     private static long runDreadMessage() {
         LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>();
-        AtomicLong total = new AtomicLong(0);
+        LinkedBlockingQueue<Object> results = new LinkedBlockingQueue<>();
         Thread[] threads = new Thread[8];
         for (int i = 0; i < 4; i++) {
             threads[i] = Thread.ofVirtual().start(() -> produce(queue, 4000));
         }
         for (int i = 4; i < 8; i++) {
-            threads[i] = Thread.ofVirtual().start(() -> total.addAndGet(consume(queue, 4000)));
+            threads[i] = Thread.ofVirtual().start(() -> {
+                try {
+                    results.put(consume(queue, 4000));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("dread message interrupted", e);
+                }
+            });
         }
         try {
             for (Thread thread : threads) {
                 thread.join();
             }
+            long total = 0;
+            for (int i = 0; i < 4; i++) {
+                total += ((Number) results.take()).longValue();
+            }
+            return total;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException("dread message interrupted", e);
         }
-        return total.get();
     }
 
     // Benchmark 7: four-node dread cluster routing a message around a mailbox ring.

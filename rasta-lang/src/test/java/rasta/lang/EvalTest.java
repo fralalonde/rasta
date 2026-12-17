@@ -80,6 +80,44 @@ class EvalTest {
     }
 
     @Test
+    void whileLoopsAndMutableState() {
+        assertEquals(10L, RastaTestSupport.evalLong("""
+                mut i = 0;
+                mut sum = 0;
+                while i < 5 {
+                    sum = sum + i;
+                    i = i + 1;
+                }
+                sum
+                """));
+        assertEquals(3L, RastaTestSupport.evalLong("""
+                fn count() {
+                    mut n = 0;
+                    while true {
+                        n = n + 1;
+                        if n == 3 { return n; }
+                    }
+                    n
+                }
+                count()
+                """));
+    }
+
+    @Test
+    void nestedMutableCaptureIsShared() {
+        assertEquals(2L, RastaTestSupport.evalLong("""
+                fn make() {
+                    mut c = 0;
+                    let bump = fn() { c = c + 1; c };
+                    bump();
+                    bump();
+                    c
+                }
+                make()
+                """));
+    }
+
+    @Test
     void earlyReturnAndIfExpression() {
         assertEquals(7L, RastaTestSupport.evalLong("""
                 fn abs(x) { if x < 0 { return 0 - x; } x; }

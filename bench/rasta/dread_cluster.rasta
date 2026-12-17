@@ -24,11 +24,11 @@ fn nodeLoop(queue, nextQueue, resultQueue, roundsLeft, last) {
 }
 
 fn run() {
-    let q0 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
-    let q1 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
-    let q2 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
-    let q3 = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
-    let resultQueue = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
+    let q0 = channel();
+    let q1 = channel();
+    let q2 = channel();
+    let q3 = channel();
+    let resultQueue = channel();
     q0.put(0);
     dread {
         spawn { nodeLoop(q0, q1, resultQueue, 4000, false); }

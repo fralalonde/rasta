@@ -13,7 +13,7 @@ fn spawnTree(depth, counter) {
 }
 
 fn run() {
-    let counter = javaClass("java.util.concurrent.atomic.AtomicLong").new(0);
+    let counter = atomic(0);
     spawnTree(12, counter);
     counter.get()
 }

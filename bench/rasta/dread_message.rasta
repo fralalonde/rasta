@@ -48,19 +48,19 @@ fn consumeBatches(queue, n, total) {
 }
 
 fn run() {
-    let queue = javaClass("java.util.concurrent.LinkedBlockingQueue").new();
-    let total = javaClass("java.util.concurrent.atomic.AtomicLong").new(0);
+    let queue = channel();
+    let results = channel();
     dread {
         spawn { produceBatches(queue, 4000); }
         spawn { produceBatches(queue, 4000); }
         spawn { produceBatches(queue, 4000); }
         spawn { produceBatches(queue, 4000); }
-        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
-        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
-        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
-        spawn { total.addAndGet(consumeBatches(queue, 4000, 0)); }
+        spawn { results.put(consumeBatches(queue, 4000, 0)); }
+        spawn { results.put(consumeBatches(queue, 4000, 0)); }
+        spawn { results.put(consumeBatches(queue, 4000, 0)); }
+        spawn { results.put(consumeBatches(queue, 4000, 0)); }
     }
-    total.get()
+    results.take() + results.take() + results.take() + results.take()
 }
 
 fn timed(clock) {

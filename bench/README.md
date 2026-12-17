@@ -74,11 +74,10 @@ The runner compares results across languages before reporting timings.
 ## Concurrency workloads
 
 Rasta dreads are structured virtual-thread tasks with per-spawn frame snapshots. Message
-passing and cluster mailboxes in the benchmark use Java's `LinkedBlockingQueue` and
-`AtomicLong` through the Java FFI, keeping the same producer/consumer and ring-routing
-protocol on both sides while channels are added to the language runtime. The Java side
-uses virtual threads with the same queues, atomics, buffer sizes, message counts, and
-deterministic result checks.
+passing and cluster mailboxes use native Rasta `channel()` mailboxes and `atomic()`
+counters; the Java side mirrors the same protocol with `LinkedBlockingQueue` and
+`AtomicLong` on virtual threads. Both sides use the same buffer behavior, message counts,
+worker counts, and deterministic result checks.
 
 ## Reading the numbers
 

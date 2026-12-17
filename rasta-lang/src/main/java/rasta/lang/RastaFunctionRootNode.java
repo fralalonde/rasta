@@ -13,17 +13,19 @@ public final class RastaFunctionRootNode extends RootNode {
     private final String name;
     private final int arity;
     private final long paramMask;
+    private final boolean hasReturn;
     private final FrameDescriptor descriptor;
 
     @Child
     private RastaNode body;
 
     public RastaFunctionRootNode(RastaLanguage language, String name, FrameDescriptor descriptor,
-            int arity, long paramMask, RastaNode body) {
+            int arity, long paramMask, boolean hasReturn, RastaNode body) {
         super(language, descriptor);
         this.name = name;
         this.arity = arity;
         this.paramMask = paramMask;
+        this.hasReturn = hasReturn;
         this.descriptor = descriptor;
         this.body = body;
     }
@@ -42,6 +44,9 @@ public final class RastaFunctionRootNode extends RootNode {
                     setParam(frame, i, callArgs[i + 1]);
                 }
             }
+        }
+        if (!hasReturn) {
+            return body.execute(frame);
         }
         try {
             return body.execute(frame);

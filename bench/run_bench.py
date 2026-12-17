@@ -419,7 +419,7 @@ def main() -> int:
         "- Rasta timing uses `System.nanoTime()` through Java FFI around the workload; cold is the first invocation in a fresh process before any warm-up. Warm-up runs for 1 second (capped at 500 runs), then three timed passes run and the best pass is reported. The harness takes the best of `--tries` fresh-process tries per side.",
         "- Java timing uses `System.nanoTime()` around the workload with the same cold/warm split: one cold invocation, 1 second of warm-up, then three timed passes using repeated loops long enough to measure steady state, reporting the best average per invocation. The harness takes the best of `--tries` fresh-process tries per side.",
         "- Start latency is runner wall time from launching the process to reading the first line (`BENCH_START`) printed at benchmark entry, before warm-up or compute.",
-        "- Dread concurrency benchmarks use Rasta `dread`/`spawn` virtual threads and Java FFI queues/atomics for message passing and cluster mailboxes; Java uses virtual threads with the same queue/atomic workloads.",
+        "- Dread concurrency benchmarks use Rasta `dread`/`spawn` virtual threads with native `channel()` mailboxes and `atomic()` counters; Java uses virtual threads with the same queue/atomic workloads.",
     ]
     report = "\n".join(lines) + "\n"
     print(report, end="")

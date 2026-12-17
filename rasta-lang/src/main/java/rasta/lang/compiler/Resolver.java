@@ -71,6 +71,7 @@ import rasta.lang.runtime.UnresolvedVarNode;
 import rasta.lang.runtime.UnwrapNode;
 import rasta.lang.runtime.VarDeclNode;
 import rasta.lang.runtime.VarNode;
+import rasta.lang.runtime.WhileNode;
 import rasta.lang.runtime.WildcardPattern;
 
 /** Resolves parsed syntax to a lexical-slot runtime tree. */
@@ -238,6 +239,7 @@ public final class Resolver {
     }
 
     private final RastaLanguage language;
+    private boolean currentFunctionHasReturn;
 
     public Resolver(RastaLanguage language) {
         this.language = language;
@@ -335,7 +337,11 @@ public final class Resolver {
             paramBindings.add(binding);
         }
         BlockPlan plan = planBlock(body, functionScope);
+        boolean previousHasReturn = currentFunctionHasReturn;
+        currentFunctionHasReturn = false;
         RastaNode bodyNode = compileStatements(body.statements(), functionScope, plan);
+        boolean hasReturn = currentFunctionHasReturn;
+        currentFunctionHasReturn = previousHasReturn;
         long paramMask = 0L;
         for (int i = 0; i < paramBindings.size(); i++) {
             if (paramBindings.get(i).captured) {
@@ -345,7 +351,7 @@ public final class Resolver {
         FrameDescriptor descriptor = layout.build();
         rasta.lang.RastaFunctionRootNode root =
                 new rasta.lang.RastaFunctionRootNode(language, name, descriptor, params.length,
-                        paramMask, bodyNode);
+                        paramMask, hasReturn, bodyNode);
         CallTarget target = root.getCallTarget();
         return new FunctionTemplate(name, params.length, target, layout.capturesParent);
     }
@@ -417,6 +423,12 @@ public final class Resolver {
                 default -> throw new RastaPanic("unknown unary operator: " + unary.op());
             };
         }
+        if (raw instanceof rasta.lang.nodes.WhileNode whileNode) {
+            TruthyNode condition = TruthyNodeGen.create(
+                    compileExpr(whileNode.condition(), scope, position, plan), "while");
+            RastaNode body = compileScopedBlock(whileNode.body(), scope, position);
+            return new WhileNode(condition, body);
+        }
         if (raw instanceof rasta.lang.nodes.IfNode ifNode) {
             TruthyNode condition = TruthyNodeGen.create(
                     compileExpr(ifNode.cond(), scope, position, plan), "if");
@@ -448,6 +460,7 @@ public final class Resolver {
             return CallNodeGen.create(callee, new ArgumentsNode(argNodes));
         }
         if (raw instanceof rasta.lang.nodes.ReturnNode ret) {
+            currentFunctionHasReturn = true;
             return new ReturnNode(compileExpr(ret.value(), scope, position, plan));
         }
         if (raw instanceof rasta.lang.nodes.FunctionDeclNode decl) {

@@ -66,6 +66,20 @@ class DreadTest {
     }
 
     @Test
+    void nativeChannelsAndAtomicsWorkAcrossDreads() {
+        assertEquals(15L, RastaTestSupport.evalLong("""
+                let ch = channel();
+                let count = atomic(0);
+                dread {
+                    spawn { count.addAndGet(1); ch.put(2); }
+                    spawn { count.addAndGet(2); ch.put(3); }
+                    spawn { count.addAndGet(3); ch.put(4); }
+                }
+                ch.take() + ch.take() + ch.take() + count.get()
+                """));
+    }
+
+    @Test
     void dreadsGetASnapshotNotASharedMut() {
         assertEquals(0L, RastaTestSupport.evalLong("""
                 mut x = 0;

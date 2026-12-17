@@ -13,6 +13,7 @@ stmt       = fnDecl
            | structDecl
            | unionDecl
            | ident "=" expr
+           | "while" expr block
            | expr
            ;
 
@@ -45,6 +46,7 @@ primary    = INT | FLOAT | STRING | "true" | "false" | "()"
            | "(" expr ")"
            | "(" tupleItem { "," [ tupleItem ] } ")"
            | "if" expr block [ "else" ( block | ifExpr ) ]
+           | "while" expr block
            | "fn" "(" params ")" block
            | "match" expr "{" pattern [ "if" expr ] "=>" expr { "," pattern [ "if" expr ] "=>" expr } [ "," ] "}"
            | "return" [ expr ]
@@ -86,7 +88,8 @@ tupleItem     = expr ;
 - `match` expressions try arms top to bottom with optional `if` guards. Pattern details in
   [patterns.md](patterns.md). Uppercase identifiers are constant/path patterns; lowercase
   identifiers bind.
-- `panic`, `Err`, `discriminant`, `reflect`, and `javaClass` are builtin functions. Plain
+- `panic`, `Err`, `discriminant`, `reflect`, `channel`, `atomic`, and `javaClass` are builtin
+  functions. Plain
   `receiver.fn(args)` is method-call sugar for `fn(receiver, args)` (fields win).
 - Reserved tokens: `ref`, `trait`, `interface`, `give`, `is` → syntax error with doc hint.
 - Foreign-call `?` suffix (`javaCall(...)?`) is design for the interop bridge; see
@@ -100,7 +103,7 @@ tupleItem     = expr ;
 - Comments: `//` to EOL, `/* ... */`.
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
   (single `&`/`|` are type/grammar tokens; expressions do not consume them).
-- Keywords: `fn let mut if else true false dread spawn return enum struct union match`.
+- Keywords: `fn let mut if else while true false dread spawn return enum struct union match`.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

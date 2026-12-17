@@ -1,6 +1,6 @@
 # Rasta vs Java benchmarks
 
-- Date (UTC): 2026-12-17 03:22:39
+- Date (UTC): 2026-12-17 14:30:32
 - Platform: Linux x86_64
 - CPU: AMD Ryzen 7 5800HS with Radeon Graphics
 - JVM: java version "25.0.5.1" 2026-11-17 LTS
@@ -11,18 +11,18 @@
 
 | Benchmark | Operation class | Rasta cold | Rasta warm | Java cold | Java warm | Cold Rasta/Java | Warm Rasta/Java |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `fib` | Integer recursion | 287.4 ms | 43.3 ms | 10.7 ms | 5.4 ms | 27x | 8x |
-| `strings` | Text and allocation | 294.8 ms | 26.0 ms | 55.8 ms | 12.0 ms | 5x | 2x |
-| `closures` | Closures and higher-order calls | 584.7 ms | 53.3 ms | 19.2 ms | 7.6 ms | 31x | 7x |
-| `pattern` | Tagged unions and pattern matching | 522.5 ms | 102.6 ms | 51.8 ms | 13.9 ms | 10x | 7x |
+| `fib` | Integer recursion | 272.4 ms | 41.7 ms | 10.1 ms | 5.3 ms | 27x | 8x |
+| `strings` | Text and allocation | 288.7 ms | 23.7 ms | 53.3 ms | 11.4 ms | 5x | 2x |
+| `closures` | Closures and higher-order calls | 545.2 ms | 50.0 ms | 22.5 ms | 7.4 ms | 24x | 7x |
+| `pattern` | Tagged unions and pattern matching | 496.7 ms | 100.5 ms | 48.2 ms | 13.6 ms | 10x | 7x |
 
 ## Dread concurrency benchmarks
 
 | Benchmark | Operation class | Rasta cold | Rasta warm | Java cold | Java warm | Cold Rasta/Java | Warm Rasta/Java |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `dread_spawn` | Dread spawn and join | 70.8 ms | 10.5 ms | 31.8 ms | 0.8 ms | 2x | 13x |
-| `dread_message` | Dread message passing | 63.5 ms | 5.3 ms | 16.4 ms | 2.9 ms | 4x | 2x |
-| `dread_cluster` | Dread cluster mailboxes | 196.8 ms | 25.8 ms | 77.8 ms | 9.3 ms | 3x | 3x |
+| `dread_spawn` | Dread spawn and join | 56.7 ms | 10.0 ms | 31.4 ms | 0.8 ms | 2x | 13x |
+| `dread_message` | Dread message passing | 45.3 ms | 3.2 ms | 16.0 ms | 3.1 ms | 3x | 1x |
+| `dread_cluster` | Dread cluster mailboxes | 135.9 ms | 19.4 ms | 72.2 ms | 6.6 ms | 2x | 3x |
 
 ## Repeatability
 
@@ -30,13 +30,13 @@ Spread is `(max - min) / best` across the fresh-process tries for each side.
 
 | Benchmark | Rasta cold spread | Rasta warm spread | Java cold spread | Java warm spread |
 |---|---:|---:|---:|---:|
-| `fib` | 1.2% | 0.9% | 2.2% | 0.1% |
-| `strings` | 2.6% | 5.9% | 7.6% | 1.2% |
-| `closures` | 4.3% | 2.0% | 30.3% | 8.5% |
-| `pattern` | 1.0% | 3.0% | 2.8% | 13.9% |
-| `dread_spawn` | 3.3% | 8.6% | 8.1% | 23.4% |
-| `dread_message` | 10.1% | 71.5% | 7.6% | 5.1% |
-| `dread_cluster` | 3.6% | 36.3% | 9.1% | 5.1% |
+| `fib` | 2.2% | 1.6% | 7.6% | 2.2% |
+| `strings` | 2.7% | 3.4% | 5.2% | 1.1% |
+| `closures` | 2.5% | 2.6% | 7.3% | 2.3% |
+| `pattern` | 1.3% | 4.6% | 4.2% | 14.3% |
+| `dread_spawn` | 7.8% | 11.5% | 5.8% | 4.2% |
+| `dread_message` | 6.9% | 9.9% | 5.7% | 1.8% |
+| `dread_cluster` | 4.8% | 100.1% | 14.3% | 45.1% |
 
 ## Start latency
 
@@ -44,13 +44,13 @@ Best of the fresh-process tries. Wall time from process launch until the `BENCH_
 
 | Benchmark | Rasta start | Java start |
 |---|---:|---:|
-| `fib` | 470 ms | 48 ms |
-| `strings` | 464 ms | 46 ms |
-| `closures` | 471 ms | 46 ms |
-| `pattern` | 468 ms | 46 ms |
-| `dread_spawn` | 471 ms | 47 ms |
-| `dread_message` | 481 ms | 46 ms |
-| `dread_cluster` | 477 ms | 47 ms |
+| `fib` | 436 ms | 43 ms |
+| `strings` | 425 ms | 45 ms |
+| `closures` | 423 ms | 43 ms |
+| `pattern` | 441 ms | 44 ms |
+| `dread_spawn` | 433 ms | 44 ms |
+| `dread_message` | 435 ms | 45 ms |
+| `dread_cluster` | 439 ms | 44 ms |
 
 ## Workloads
 
@@ -71,4 +71,4 @@ Best of the fresh-process tries. Wall time from process launch until the `BENCH_
 - Rasta timing uses `System.nanoTime()` through Java FFI around the workload; cold is the first invocation in a fresh process before any warm-up. Warm-up runs for 1 second (capped at 500 runs), then three timed passes run and the best pass is reported. The harness takes the best of `--tries` fresh-process tries per side.
 - Java timing uses `System.nanoTime()` around the workload with the same cold/warm split: one cold invocation, 1 second of warm-up, then three timed passes using repeated loops long enough to measure steady state, reporting the best average per invocation. The harness takes the best of `--tries` fresh-process tries per side.
 - Start latency is runner wall time from launching the process to reading the first line (`BENCH_START`) printed at benchmark entry, before warm-up or compute.
-- Dread concurrency benchmarks use Rasta `dread`/`spawn` virtual threads and Java FFI queues/atomics for message passing and cluster mailboxes; Java uses virtual threads with the same queue/atomic workloads.
+- Dread concurrency benchmarks use Rasta `dread`/`spawn` virtual threads with native `channel()` mailboxes and `atomic()` counters; Java uses virtual threads with the same queue/atomic workloads.

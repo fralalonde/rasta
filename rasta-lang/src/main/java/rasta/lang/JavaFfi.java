@@ -7,6 +7,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.annotation.Annotation;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -181,7 +185,10 @@ public final class JavaFfi {
 
     @CompilerDirectives.TruffleBoundary
     static Object handleTarget(InvocationTargetException exception) {
-        Throwable cause = exception.getCause();
+        return handleThrown(exception.getCause());
+    }
+
+    static Object handleThrown(Throwable cause) {
         if (cause instanceof RuntimeException runtime) {
             throw new RastaJavaRuntime(runtime);
         }
@@ -192,6 +199,146 @@ public final class JavaFfi {
             return new RastaErr(new RastaJavaObject(checked));
         }
         throw new RastaPanic(String.valueOf(cause));
+    }
+
+    private static boolean isCallerSensitive(Method method) {
+        try {
+            for (Annotation annotation : method.getDeclaredAnnotations()) {
+                if (annotation.annotationType().getName().equals("jdk.internal.reflect.CallerSensitive")) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // If annotation metadata is unavailable, prefer the reflection fallback.
+            return true;
+        }
+        return false;
+    }
+
+    static MethodHandle prepareMethodHandle(Method method, boolean staticContext) {
+        if (isCallerSensitive(method)) {
+            return null;
+        }
+        try {
+            MethodHandle raw = MethodHandles.publicLookup().unreflect(method);
+            MethodHandle typed = raw.asType(raw.type().generic());
+            int spreadCount = method.getParameterCount() + (staticContext ? 0 : 1);
+            return spreadCount == 0 ? typed : typed.asSpreader(Object[].class, spreadCount);
+        } catch (IllegalAccessException | RuntimeException e) {
+            // Caller-sensitive methods (for example Class.forName) stay on reflection.
+            return null;
+        }
+    }
+
+    static MethodHandle prepareConstructorHandle(Constructor<?> constructor) {
+        try {
+            MethodHandle raw = MethodHandles.publicLookup().unreflectConstructor(constructor);
+            MethodHandle typed = raw.asType(raw.type().generic());
+            int spreadCount = constructor.getParameterCount();
+            return spreadCount == 0 ? typed : typed.asSpreader(Object[].class, spreadCount);
+        } catch (IllegalAccessException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Converts one value into target array slot without allocating Conversion wrappers. */
+    static boolean convertInto(Object arg, Class<?> target, Object[] out, int index) {
+        if (arg instanceof Long l) {
+            if (target == long.class || target == Long.class) {
+                out[index] = l;
+                return true;
+            }
+            if (target == int.class || target == Integer.class) {
+                out[index] = l.intValue();
+                return true;
+            }
+            if (target == short.class || target == Short.class) {
+                out[index] = l.shortValue();
+                return true;
+            }
+            if (target == byte.class || target == Byte.class) {
+                out[index] = l.byteValue();
+                return true;
+            }
+            if (target == double.class || target == Double.class) {
+                out[index] = l.doubleValue();
+                return true;
+            }
+            if (target == float.class || target == Float.class) {
+                out[index] = l.floatValue();
+                return true;
+            }
+            if (target == Object.class || (!target.isPrimitive() && target.isInstance(l))) {
+                out[index] = l;
+                return true;
+            }
+            return false;
+        }
+        if (arg instanceof Double d) {
+            if (target == double.class || target == Double.class) {
+                out[index] = d;
+                return true;
+            }
+            if (target == float.class || target == Float.class) {
+                out[index] = d.floatValue();
+                return true;
+            }
+            if (target == Object.class || (!target.isPrimitive() && target.isInstance(d))) {
+                out[index] = d;
+                return true;
+            }
+            return false;
+        }
+        if (arg instanceof Boolean b) {
+            if (target == boolean.class || target == Boolean.class) {
+                out[index] = b;
+                return true;
+            }
+            if (target == Object.class || (!target.isPrimitive() && target.isInstance(b))) {
+                out[index] = b;
+                return true;
+            }
+            return false;
+        }
+        if (arg instanceof String s) {
+            if (target == String.class || target == CharSequence.class || target == Object.class) {
+                out[index] = s;
+                return true;
+            }
+            if (!target.isPrimitive() && target.isInstance(s)) {
+                out[index] = s;
+                return true;
+            }
+            return false;
+        }
+        if (arg instanceof RastaJavaObject object) {
+            Object raw = object.target();
+            if (target == Object.class || (!target.isPrimitive() && target.isInstance(raw))) {
+                out[index] = raw;
+                return true;
+            }
+            return false;
+        }
+        if (arg instanceof RastaJavaClass classHandle) {
+            Class<?> raw = classHandle.type();
+            if (target == Class.class) {
+                out[index] = raw;
+                return true;
+            }
+            if (target == Object.class || (!target.isPrimitive() && target.isInstance(raw))) {
+                out[index] = raw;
+                return true;
+            }
+            return false;
+        }
+        if (arg == RastaValues.UNIT) {
+            if (target.isPrimitive()) {
+                return false;
+            }
+            out[index] = null;
+            return true;
+        }
+        return false;
     }
 
     static Conversion convert(Object arg, Class<?> target) {

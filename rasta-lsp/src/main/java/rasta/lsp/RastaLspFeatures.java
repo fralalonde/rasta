@@ -13,10 +13,10 @@ import rasta.lang.parser.Token.Type;
 final class RastaLspFeatures {
 
     static final List<String> KEYWORDS = List.of(
-            "fn", "let", "mut", "if", "else", "true", "false",
+            "fn", "let", "mut", "if", "else", "while", "true", "false",
             "dread", "spawn", "return", "enum", "struct", "union", "match");
 
-    static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "javaClass");
+    static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "channel", "atomic", "javaClass");
 
     private static final Map<String, String> HOVER = new LinkedHashMap<>();
 
@@ -28,6 +28,7 @@ final class RastaLspFeatures {
         HOVER.put("else", "**else** — branch for `if`. Supports `else if` chains.");
         HOVER.put("true", "**true** — `Bool` literal.");
         HOVER.put("false", "**false** — `Bool` literal.");
+        HOVER.put("while", "**while** — loop while condition is `Bool` true. `while cond { ... }` result is `()`.");
         HOVER.put("dread", "**dread** — structured concurrency scope. Holds `spawn { ... }` blocks only. Joins all before leaving.");
         HOVER.put("spawn", "**spawn** — one child task inside `dread { ... }`.");
         HOVER.put("return", "**return** — early return from a `fn`. `return expr;` or `return;` for `()`.");
@@ -44,6 +45,8 @@ final class RastaLspFeatures {
         HOVER.put("panic", "**panic(msg)** — unwind to the current thread/dread default panic handler. Not a value.");
         HOVER.put("Err", "**Err(value)** — error value wrapper. Unions carry success or `Err<E>`; payload is `.value`.");
         HOVER.put("reflect", "**reflect(value)** — runtime reflection record. Also callable postfix: `value.reflect()`. Fields: `kind`, `name`, `arity`, `field_count`, `field_names`, `field_types`, `variant_count`, `variant_names`, `variant_arities`, `variant_types`.");
+        HOVER.put("channel", "**channel()** — native unbounded blocking mailbox. Methods: `put`/`send`, `take`/`recv`.");
+        HOVER.put("atomic", "**atomic(initial)** — native shared integer counter. Methods: `get`, `incrementAndGet`, `addAndGet`.");
         HOVER.put("javaClass", "**javaClass(name)** — Java FFI class handle. `.new(args)` constructs; static methods and fields work on the handle; instances use postfix method calls. Checked exceptions become `Err`, RuntimeExceptions panic unless the call ends with `?`.");
     }
 

@@ -44,7 +44,7 @@
     },
     "keywords": {
       "name": "keyword.control.rasta",
-      "match": "\\b(fn|let|mut|if|else|enum|struct|union|match|dread|spawn|return|ref|trait|interface|give|is)\\b"
+      "match": "\\b(fn|let|mut|if|else|while|enum|struct|union|match|dread|spawn|return|ref|trait|interface|give|is)\\b"
     },
     "booleans": {
       "name": "constant.language.boolean.rasta",
