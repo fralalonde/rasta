@@ -1,5 +1,22 @@
 # Performance tracker
 
+## Windows experiment (2026-12-17)
+
+The existing suite was run on Windows AMD64 with GraalVM 25.0.5.1, four fresh
+processes per workload. Reusing the three bound methods on each native atomic
+cell removes a callable allocation from each subsequent method lookup. A repeated
+baseline versus the candidate gave best warm times of 39.0 vs 38.0 ms for
+`dread_spawn`, 14.7 vs 15.3 ms for `dread_message`, and 93.9 vs 114.1 ms for
+`dread_cluster`. Within-run spreads ranged from 17.6% to 62.4%, so these runs
+do not establish an end-to-end speedup or regression. Creating an atomic cell
+now allocates the three callables up front; this favors repeated method lookups.
+
+A compilation-final union constructor cache with a branch profile measured
+244.6 ms for `pattern`, versus a 134.7 ms baseline, and was discarded. A bulk
+Truffle frame-copy prototype measured 59.8 ms for `dread_spawn`, versus a
+49.1 ms baseline, and was also discarded. Both comparisons are noisy and the
+candidate run included both prototypes.
+
 What is fast, what is slow, and what was tried. Measurements come from
 [`bench/results.md`](../bench/results.md), run on GraalVM 25.0.5.1 with
 `-XX:+UseJVMCICompiler`, best of four fresh-process tries, cold and warm separated.

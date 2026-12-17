@@ -30,6 +30,7 @@ BENCH_DIR = ROOT / "bench"
 RASTA_DIR = BENCH_DIR / "rasta"
 JAVA_SOURCE = BENCH_DIR / "java" / "Bench.java"
 JAVA_FLAGS = ["-XX:+UseJVMCICompiler"]
+EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 
 @dataclass(frozen=True)
@@ -114,7 +115,7 @@ def find_graalvm_java() -> tuple[Path, str]:
         candidates.append(("RASTA_BENCH_JAVA", Path(explicit)))
     graal_home = os.environ.get("GRAALVM_HOME")
     if graal_home:
-        candidates.append(("GRAALVM_HOME", Path(graal_home) / "bin" / "java"))
+        candidates.append(("GRAALVM_HOME", Path(graal_home) / "bin" / f"java{EXE_SUFFIX}"))
     rsdk_home = Path(os.environ.get("RSDK_HOME", Path.home() / ".rsdk"))
     rsdk = None
     for name in ("rsdk", "rsdk.exe"):
@@ -129,12 +130,12 @@ def find_graalvm_java() -> tuple[Path, str]:
             current = run_command([str(rsdk), "current", "java"], ROOT)
             selected = (current.stdout or current.stderr).strip()
             if current.returncode == 0 and "graal" in selected.lower():
-                candidates.append(("rsdk", rsdk_home / "tools" / "java" / "current" / "bin" / "java"))
+                candidates.append(("rsdk", rsdk_home / "tools" / "java" / "current" / "bin" / f"java{EXE_SUFFIX}"))
         except OSError:
             pass
     java_home = os.environ.get("JAVA_HOME")
     if java_home:
-        candidates.append(("JAVA_HOME", Path(java_home) / "bin" / "java"))
+        candidates.append(("JAVA_HOME", Path(java_home) / "bin" / f"java{EXE_SUFFIX}"))
     path_java = shutil.which("java")
     if path_java:
         candidates.append(("PATH", Path(path_java)))
@@ -262,7 +263,7 @@ def main() -> int:
             return 1
 
     java, jdk = find_graalvm_java()
-    javac = java.parent / "javac"
+    javac = java.parent / f"javac{EXE_SUFFIX}"
     if not javac.is_file():
         javac = Path(shutil.which("javac") or "javac")
     graal_bin = str(java.parent)
@@ -271,6 +272,12 @@ def main() -> int:
     base_env["JAVA"] = str(java)
     base_env["RASTA_USE_JVM"] = "1"
     base_env["RASTA_JAVA_OPTS"] = " ".join(JAVA_FLAGS)
+    # Windows cannot execute the POSIX launcher. Mirror its JVM command directly.
+    rasta_command_prefix = (
+        [str(java), *JAVA_FLAGS, "--enable-native-access=ALL-UNNAMED",
+         "--sun-misc-unsafe-memory-access=allow", "-jar", str(ROOT / "jah/target/jah.jar")]
+        if os.name == "nt" else [str(jah)]
+    )
 
     with tempfile.TemporaryDirectory(prefix="rasta-bench-") as temp_name:
         classes = Path(temp_name)
@@ -292,7 +299,7 @@ def main() -> int:
             java_result = None
             for attempt in range(tries):
                 result, cold, warm, startup_ms = measure_process(
-                    [str(jah), "run", str(RASTA_DIR / f"{bench.name}.rasta")],
+                    rasta_command_prefix + ["run", str(RASTA_DIR / f"{bench.name}.rasta")],
                     f"Rasta {bench.name} try {attempt + 1}",
                     base_env,
                 )
@@ -337,6 +344,12 @@ def main() -> int:
                     "rasta_start_best": min(rasta_starts),
                     "java_start_best": min(java_starts),
                 }
+            )
+            print(
+                f"bench: {bench.name}: result={rasta_result}; "
+                f"Rasta cold={format_ns(min(rasta_cold))}, warm={format_ns(min(rasta_warm))}; "
+                f"Java cold={format_ns(min(java_cold))}, warm={format_ns(min(java_warm))}",
+                file=sys.stderr, flush=True,
             )
 
     cpu = platform.processor().strip()

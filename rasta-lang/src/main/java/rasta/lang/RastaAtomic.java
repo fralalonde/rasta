@@ -23,50 +23,56 @@ public final class RastaAtomic {
         return value.addAndGet(delta);
     }
 
+    private final RastaCallable getMethod = new RastaCallable() {
+        @Override
+        public String name() {
+            return "get";
+        }
+
+        @Override
+        public Object call(Object[] callArgs) {
+            if (callArgs.length - 1 != 0) {
+                throw new RastaPanic("get wants 0 args, got " + (callArgs.length - 1));
+            }
+            return get();
+        }
+    };
+
+    private final RastaCallable incrementAndGetMethod = new RastaCallable() {
+        @Override
+        public String name() {
+            return "incrementAndGet";
+        }
+
+        @Override
+        public Object call(Object[] callArgs) {
+            if (callArgs.length - 1 != 0) {
+                throw new RastaPanic("incrementAndGet wants 0 args, got " + (callArgs.length - 1));
+            }
+            return incrementAndGet();
+        }
+    };
+
+    private final RastaCallable addAndGetMethod = new RastaCallable() {
+        @Override
+        public String name() {
+            return "addAndGet";
+        }
+
+        @Override
+        public Object call(Object[] callArgs) {
+            if (callArgs.length - 1 != 1) {
+                throw new RastaPanic("addAndGet wants 1 args, got " + (callArgs.length - 1));
+            }
+            return addAndGet(RastaValues.asInt(callArgs[1], "addAndGet"));
+        }
+    };
+
     public RastaCallable method(String field) {
         return switch (field) {
-            case "get" -> new RastaCallable() {
-                @Override
-                public String name() {
-                    return "get";
-                }
-
-                @Override
-                public Object call(Object[] callArgs) {
-                    if (callArgs.length - 1 != 0) {
-                        throw new RastaPanic("get wants 0 args, got " + (callArgs.length - 1));
-                    }
-                    return get();
-                }
-            };
-            case "incrementAndGet" -> new RastaCallable() {
-                @Override
-                public String name() {
-                    return "incrementAndGet";
-                }
-
-                @Override
-                public Object call(Object[] callArgs) {
-                    if (callArgs.length - 1 != 0) {
-                        throw new RastaPanic("incrementAndGet wants 0 args, got " + (callArgs.length - 1));
-                    }
-                    return incrementAndGet();
-                }
-            };
-            case "addAndGet" -> new RastaCallable() {
-                @Override
-                public String name() {
-                    return "addAndGet";
-                }
-
-                @Override
-                public Object call(Object[] callArgs) {
-                    if (callArgs.length - 1 != 1) {
-                        throw new RastaPanic("addAndGet wants 1 args, got " + (callArgs.length - 1));
-                    }
-                    return addAndGet(RastaValues.asInt(callArgs[1], "addAndGet"));
-                }
-            };
+            case "get" -> getMethod;
+            case "incrementAndGet" -> incrementAndGetMethod;
+            case "addAndGet" -> addAndGetMethod;
             default -> null;
         };
     }

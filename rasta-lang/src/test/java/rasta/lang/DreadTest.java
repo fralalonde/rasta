@@ -80,6 +80,23 @@ class DreadTest {
     }
 
     @Test
+    void extractedAtomicMethodsStayBoundToTheirOwnCell() {
+        assertEquals(142L, RastaTestSupport.evalLong("""
+                let first = atomic(10);
+                let second = atomic(100);
+                let increment = first.incrementAndGet;
+                let add = second.addAndGet;
+                let read = first.get;
+                increment();
+                add(20);
+                read() + first.get() + second.get()
+                """));
+        PolyglotException error = assertThrows(PolyglotException.class, () ->
+                RastaTestSupport.evalLong("atomic(0).addAndGet()"));
+        assertTrue(error.getMessage().contains("addAndGet wants 1 args, got 0"), error.getMessage());
+    }
+
+    @Test
     void dreadsGetASnapshotNotASharedMut() {
         assertEquals(0L, RastaTestSupport.evalLong("""
                 mut x = 0;

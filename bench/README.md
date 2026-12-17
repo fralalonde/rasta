@@ -30,6 +30,9 @@ by `rsdk`, `JAVA_HOME`, or `java` on `PATH`. It requires GraalVM/JVMCI and runs 
 sides with `-XX:+UseJVMCICompiler`. Rasta uses the optimizing `truffle-runtime` provider
 and `bin/jah` with `RASTA_USE_JVM=1`, so the JVM benchmark path stays on GraalVM/JVMCI
 instead of taking the local native launcher shortcut.
+On Windows the runner resolves `java.exe`/`javac.exe` and invokes `jah.jar` with the
+same JVM flags directly, since `bin/jah` is a POSIX shell script. It prints a progress
+summary to stderr after each benchmark finishes.
 
 ## Benchmarks
 
