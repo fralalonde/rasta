@@ -231,10 +231,14 @@ def main() -> int:
         if os.name == "nt":
             classpath = classpath.replace("\\", "/")
         output = output_dir / (tool + suffix)
+        # native-image appends .exe on Windows when given a base name.
+        native_output = output_dir / tool if os.name == "nt" else output
         if output.exists():
             output.unlink()
+        if native_output != output and native_output.exists():
+            native_output.unlink()
         args_file = output_dir / f".{tool}.args"
-        output_arg = str(output)
+        output_arg = str(native_output)
         if os.name == "nt":
             output_arg = output_arg.replace("\\", "/")
         arguments = [
