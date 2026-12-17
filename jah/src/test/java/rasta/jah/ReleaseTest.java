@@ -265,8 +265,14 @@ class ReleaseTest {
     void pushRunsPipelineAndFollowsWorkflowRun() throws Exception {
         Path bin = dir.resolve("bin");
         Files.createDirectories(bin);
-        Path gh = bin.resolve("gh");
-        Files.writeString(gh, """
+        boolean windows = java.io.File.pathSeparatorChar == ';';
+        Path gh = bin.resolve(windows ? "gh.cmd" : "gh");
+        Files.writeString(gh, windows ? """
+                @echo off
+                if "%1 %2"=="run list" echo [{"databaseId":49870915780,"url":"https://example.test/runs/49870915780"}]
+                if "%1 %2"=="run watch" if not "%3"=="49870915780" exit /b 1
+                exit /b 0
+                """ : """
                 #!/bin/sh
                 case "$1 $2" in
                   "auth status") exit 0 ;;
@@ -279,7 +285,7 @@ class ReleaseTest {
                 exit 0
                 """);
         gh.toFile().setExecutable(true);
-        env.put("PATH", bin + ":" + env.getOrDefault("PATH", ""));
+        env.put("PATH", bin + java.io.File.pathSeparator + env.getOrDefault("PATH", ""));
 
         Result released = release("y\n", "patch", "--push");
         assertEquals(0, released.code(), released.err());

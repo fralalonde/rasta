@@ -200,6 +200,17 @@ public final class Release {
         effectiveEnv.putAll(extraEnv);
         List<String> resolved = new ArrayList<>(command);
         resolved.set(0, resolveExecutable(command.get(0), effectiveEnv));
+        if (java.io.File.pathSeparatorChar == ';'
+                && (resolved.get(0).toLowerCase(java.util.Locale.ROOT).endsWith(".cmd")
+                || resolved.get(0).toLowerCase(java.util.Locale.ROOT).endsWith(".bat"))) {
+            for (int i = 1; i < resolved.size(); i++) {
+                String argument = resolved.get(i);
+                // cmd.exe treats the generated --created value as output redirection.
+                if (argument.matches(">=\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z")) {
+                    resolved.set(i, "\"" + argument + "\"");
+                }
+            }
+        }
         ProcessBuilder builder = new ProcessBuilder(resolved).directory(directory.toFile());
         Map<String, String> processEnv = builder.environment();
         processEnv.clear();
@@ -238,13 +249,17 @@ public final class Release {
         if (path == null || path.isEmpty()) {
             return command;
         }
+        boolean windows = java.io.File.pathSeparatorChar == ';';
+        List<String> extensions = windows ? List.of("", ".exe", ".cmd", ".bat") : List.of("");
         for (String directory : path.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
             if (directory.isEmpty()) {
                 directory = ".";
             }
-            Path candidate = Path.of(directory).resolve(command);
-            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
-                return candidate.toAbsolutePath().toString();
+            for (String extension : extensions) {
+                Path candidate = Path.of(directory).resolve(command + extension);
+                if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                    return candidate.toAbsolutePath().toString();
+                }
             }
         }
         return command;
