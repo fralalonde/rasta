@@ -12,6 +12,7 @@ import rasta.lang.RastaVersion;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
+import rasta.lang.types.TypeChecker;
 
 /**
  * rastac — Rasta compiler front-end.
@@ -64,12 +65,12 @@ public final class Rastac {
                 rastac — Rasta compiler front-end (bootstrap)
 
                 usage:
-                  rastac check <file.rasta>   parse only. No run.
+                  rastac check <file.rasta>   parse and type check. No run.
                   rastac run <file.rasta>     run on bootstrap evaluator.
                   rastac version              show version
                   rastac help                 this
 
-                Roadmap: HM inference, type check, JVM bytecode. Blunt.""");
+                Roadmap: JVM bytecode. Blunt.""");
     }
 
     private static int cmdCheck(String[] args, PrintStream out, PrintStream err, Path cwd) {
@@ -79,7 +80,9 @@ public final class Rastac {
         }
         try {
             String code = Files.readString(file, StandardCharsets.UTF_8);
-            new Parser(new Lexer(code, file.toString()).tokenize(), file.toString()).parseProgram();
+            var program = new Parser(new Lexer(code, file.toString()).tokenize(), file.toString())
+                    .parseProgram();
+            TypeChecker.check(program, file.toString());
             out.println("irie: " + file.getFileName());
             return 0;
         } catch (RastaSyntaxException e) {

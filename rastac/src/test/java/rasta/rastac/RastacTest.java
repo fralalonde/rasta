@@ -82,6 +82,16 @@ class RastacTest {
     }
 
     @Test
+    void checkRejectsTypeErrorsWithHelpfulLocation() throws Exception {
+        file("typed.rasta", "fn add(x: Int) -> Int { x + 1 }\nadd(\"no\")\n");
+        Result r = run("check", "typed.rasta");
+        assertEquals(1, r.code());
+        assertTrue(r.err().contains("error: "), r.err());
+        assertTrue(r.err().contains("typed.rasta:2:5:"), r.err());
+        assertTrue(r.err().contains("expected Int, got Text"), r.err());
+    }
+
+    @Test
     void helpAndVersionWork() {
         assertEquals(0, run("help").code());
         Result v = run("version");

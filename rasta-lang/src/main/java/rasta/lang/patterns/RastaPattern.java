@@ -5,6 +5,23 @@ import java.util.List;
 /** Parsed pattern syntax for {@code match} expressions. */
 public abstract class RastaPattern {
 
+    private int line;
+    private int column;
+
+    public RastaPattern setPosition(int line, int column) {
+        this.line = line;
+        this.column = column;
+        return this;
+    }
+
+    public int line() {
+        return line;
+    }
+
+    public int column() {
+        return column;
+    }
+
     public static final class Wildcard extends RastaPattern {
     }
 

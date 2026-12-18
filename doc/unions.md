@@ -80,7 +80,7 @@ Pattern matching destructures payloads in declaration order and checks arity. Se
 [patterns.md](patterns.md). `shape.discriminant()` (postfix method syntax) returns the
 companion tag enum value.
 
-## Anonymous unions (type design)
+## Anonymous unions
 
 No declaration, no wrapper type. Write the set inline:
 
@@ -144,8 +144,9 @@ fn show(x: Int | Text) -> Text {
 - Narrowing is flow-sensitive, lexical, no mutation escape: a `mut` reassigned inside
   a branch widens back after the assignment.
 - Exhaustive chains remove handled members; `()` is inserted only where the type says unit.
-- In bootstrap v0 `is` is a reserved word; parser points here. Runtime check lands with
-  the checker.
+- `is` is live: it compiles to a runtime tag test and narrows immutable bindings in
+  `if`/`else` branches. Reassigning a narrowed `mut` binding widens it back to its
+  declared union type.
 
 ### Runtime shape
 
@@ -164,5 +165,6 @@ Bytecode backend can erase tags via flow/narrowing.
 
 Live in bootstrap v0: `union` declarations with unit and tuple variants, constructors,
 structural equality, display, companion `Name.Tag` enums, `discriminant(value)`, `Err`
-values, `!` unwrap, pattern matching with payload destructuring, and postfix method calls.
-Type-system design: anonymous union annotations and `is` narrowing.
+values, `!` unwrap, pattern matching with payload destructuring, postfix method calls,
+anonymous union annotations and joins, statically checked subtyping, and `is` narrowing
+at runtime and compile time.

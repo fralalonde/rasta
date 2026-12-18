@@ -168,7 +168,14 @@ public final class Lexer {
         char n = peek(0);
         switch (c) {
             case '+' -> add(Type.PLUS, "+", startLine, startCol);
-            case '-' -> add(Type.MINUS, "-", startLine, startCol);
+            case '-' -> {
+                if (n == '>') {
+                    advance();
+                    add(Type.ARROW, "->", startLine, startCol);
+                } else {
+                    add(Type.MINUS, "-", startLine, startCol);
+                }
+            }
             case '*' -> add(Type.STAR, "*", startLine, startCol);
             case '/' -> add(Type.SLASH, "/", startLine, startCol);
             case '%' -> add(Type.PERCENT, "%", startLine, startCol);

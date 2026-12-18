@@ -1,16 +1,25 @@
 package rasta.lang.nodes;
 
+import rasta.lang.types.TypeSyntax;
+
 /** {@code struct Point { x: Int, y: Int }} syntax. */
 public final class StructDeclNode extends ExprNode {
 
     private final String name;
     private final String[] fieldNames;
     private final String[] fieldTypes;
+    private final TypeSyntax[] fieldTypeSyntaxes;
 
     public StructDeclNode(String name, String[] fieldNames, String[] fieldTypes) {
+        this(name, fieldNames, fieldTypes, null);
+    }
+
+    public StructDeclNode(String name, String[] fieldNames, String[] fieldTypes,
+            TypeSyntax[] fieldTypeSyntaxes) {
         this.name = name;
         this.fieldNames = fieldNames;
         this.fieldTypes = fieldTypes;
+        this.fieldTypeSyntaxes = fieldTypeSyntaxes;
     }
 
     public String name() {
@@ -23,5 +32,9 @@ public final class StructDeclNode extends ExprNode {
 
     public String[] fieldTypes() {
         return fieldTypes;
+    }
+
+    public TypeSyntax[] fieldTypeSyntaxes() {
+        return fieldTypeSyntaxes;
     }
 }

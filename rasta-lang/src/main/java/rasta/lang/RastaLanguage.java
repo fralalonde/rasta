@@ -7,6 +7,7 @@ import rasta.lang.compiler.Resolver;
 import rasta.lang.nodes.BlockNode;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
+import rasta.lang.types.TypeChecker;
 
 /**
  * The Rasta language. Boss language for the Truffle engine.
@@ -38,6 +39,7 @@ public final class RastaLanguage extends TruffleLanguage<RastaContext> {
         CharSequence chars = source.getCharacters();
         Parser parser = new Parser(new Lexer(chars, source.getName()).tokenize(), source.getName());
         BlockNode program = parser.parseProgram();
+        TypeChecker.check(program, source.getName());
         Resolver.CompiledProgram compiled = new Resolver(this).compileProgram(program);
         return new RastaRootNode(this, source.getName(), compiled).getCallTarget();
     }

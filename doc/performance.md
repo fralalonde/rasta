@@ -115,9 +115,13 @@ Next:
   or use per-task immutable environments.
 - Add native `select`/cluster routing once channels are typed.
 
-### 4. Static type information or bytecode backend — open
+### 4. Static type information or bytecode backend — partial
 
-Groundwork in place:
+Done:
+- The Hindley-Milner checker in `rasta.lang.types.TypeChecker` runs before evaluation and
+  in `rastac check`, `jah check`, and LSP diagnostics. It covers inference, let
+  polymorphism, numeric promotion, annotations, unions, `is` narrowing, patterns, and
+  located expected/got diagnostics.
 - The compiler records per-function early-return flow (`hasReturn`) and uses it to choose
   whether a function needs the `ReturnSignal` handler.
 - Pattern nodes carry static resolved variant/type identity for the fast mismatch path.
@@ -125,8 +129,9 @@ Groundwork in place:
   per function body.
 
 Open:
-- Hindley-Milner inference/checking is still designed in [inference.md](inference.md) and
-  [types.md](types.md).
+- Static information is not yet fed back into lowered nodes to remove runtime checks,
+  unbox frame slots, or monomorphize operators; the checker runs once at compile time and
+  warm benchmark paths are unchanged.
 - A JVM bytecode backend for `rastac` is still roadmap; it would lower unboxed locals,
   direct invokes, sealed-interface union tags, and exhaustive pattern switches.
 - Static types are the prerequisite for monomorphizing operators, eliminating dynamic

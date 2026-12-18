@@ -170,6 +170,19 @@ class RastaLspServerTest {
     }
 
     @Test
+    void diagnosticsIncludeStaticTypeErrorsWithSpan() {
+        JsonArray diagnostics = RastaDiagnostics.compute(
+                "fn add(x: Int) -> Int { x + 1 }\nadd(\"no\")\n", "typed.rasta");
+        assertEquals(1, diagnostics.size());
+        JsonObject d = diagnostics.get(0).getAsJsonObject();
+        String message = d.get("message").getAsString();
+        assertTrue(message.contains("expected Int, got Text"), message);
+        JsonObject start = d.getAsJsonObject("range").getAsJsonObject("start");
+        assertEquals(1, start.get("line").getAsInt());
+        assertEquals(4, start.get("character").getAsInt());
+    }
+
+    @Test
     void unknownMethodReturnsProtocolError() throws Exception {
         List<JsonObject> replies = converse(
                 "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"dread/unknown\",\"params\":{}}");

@@ -1,0 +1,3135 @@
+package rasta.lang.types;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import rasta.lang.Builtins;
+import rasta.lang.RastaValues;
+import rasta.lang.nodes.*;
+import rasta.lang.patterns.RastaPattern;
+import rasta.lang.types.Type.Scheme;
+
+/**
+ * Hindley-Milner type checker with union joins, let-generalization, pattern
+ * typing, annotation checking, and helpful source diagnostics. Runs before
+ * evaluation; FFI and dynamic reflection values are typed as Dynamic.
+ */
+public final class TypeChecker {
+
+    private final String sourceName;
+    private int nextVarId = 1;
+
+    private final Map<String, Type.Named> namedTypes = new LinkedHashMap<>();
+    private final Map<String, EnumInfo> enums = new HashMap<>();
+    private final Map<String, StructInfo> structs = new HashMap<>();
+    private final Map<String, UnionInfo> unions = new HashMap<>();
+    private final List<UnionInfo> unionList = new ArrayList<>();
+    private final List<StructInfo> structList = new ArrayList<>();
+    private final IdentityHashMap<FunctionDeclNode, FunctionInfo> functionInfos =
+            new IdentityHashMap<>();
+
+    private TypeChecker(String sourceName) {
+        this.sourceName = sourceName;
+    }
+
+    public static void check(BlockNode program, String sourceName) {
+        new TypeChecker(sourceName).checkProgram(program);
+    }
+
+    // ------------------------------------------------------------------
+    // Data structures
+    // ------------------------------------------------------------------
+
+    private static final class Binding {
+        final String name;
+        Scheme scheme;
+        final boolean mutable;
+        final boolean flowOverride;
+        final Type widenedType;
+
+        Binding(String name, Scheme scheme, boolean mutable) {
+            this(name, scheme, mutable, false, null);
+        }
+
+        Binding(String name, Scheme scheme, boolean mutable, boolean flowOverride,
+                Type widenedType) {
+            this.name = name;
+            this.scheme = scheme;
+            this.mutable = mutable;
+            this.flowOverride = flowOverride;
+            this.widenedType = widenedType;
+        }
+    }
+
+    private static final class Env {
+        final Env parent;
+        final Map<String, Binding> bindings = new LinkedHashMap<>();
+
+        Env(Env parent) {
+            this.parent = parent;
+        }
+
+        Binding lookup(String name) {
+            Env current = this;
+            while (current != null) {
+                Binding found = current.bindings.get(name);
+                if (found != null) {
+                    return found;
+                }
+                current = current.parent;
+            }
+            return null;
+        }
+
+        void define(String name, Binding binding) {
+            bindings.put(name, binding);
+        }
+
+        Env child() {
+            return new Env(this);
+        }
+    }
+
+    private static final class FunctionContext {
+        final String name;
+        final Type returnType;
+        final boolean annotated;
+        final List<Type> returnTypes = new ArrayList<>();
+
+        FunctionContext(String name, Type returnType, boolean annotated) {
+            this.name = name;
+            this.returnType = returnType;
+            this.annotated = annotated;
+        }
+    }
+
+    private static final class EnumInfo {
+        Type.Named type;
+        EnumDeclNode node;
+        List<String> variants;
+    }
+
+    private static final class StructInfo {
+        Type.Named type;
+        StructDeclNode node;
+        List<String> fieldNames = new ArrayList<>();
+        List<Type> fieldTypes = new ArrayList<>();
+        Map<String, Type> fieldMap = new LinkedHashMap<>();
+    }
+
+    private static final class UnionInfo {
+        Type.Named type;
+        Type.Named tagType;
+        UnionDeclNode node;
+        List<String> variants = new ArrayList<>();
+        Map<String, List<Type>> payloadTypes = new LinkedHashMap<>();
+    }
+
+    private static final class FunctionInfo {
+        FunctionDeclNode node;
+        String name;
+        String[] paramNames;
+        List<Type> paramTypes;
+        Type returnType;
+        boolean annotatedReturn;
+        Type.FnType fnType;
+        Binding binding;
+        boolean checked;
+    }
+
+    private record Cond(Env thenEnv, Env elseEnv) {
+    }
+
+    // ------------------------------------------------------------------
+    // Entry and declaration collection
+    // ------------------------------------------------------------------
+
+    private void checkProgram(BlockNode program) {
+        Env root = new Env(null);
+        for (String name : Builtins.names()) {
+            root.define(name, new Binding(name, Scheme.mono(new Type.BuiltinType(name)), false));
+        }
+        checkStatements(program.statements(), root, null);
+    }
+
+    private Type checkBlock(BlockNode block, Env parent, FunctionContext ctx) {
+        Env scope = new Env(parent);
+        return checkStatements(block.statements(), scope, ctx);
+    }
+
+    private Type checkStatements(ExprNode[] statements, Env scope, FunctionContext ctx) {
+        collectTypeDecls(statements, scope);
+        resolveTypeDeclBodies(statements);
+        precollectFunctions(statements, scope);
+        Type last = Type.UNIT;
+        for (ExprNode statement : statements) {
+            last = checkStatement(statement, scope, ctx);
+        }
+        return last;
+    }
+
+    private void collectTypeDecls(ExprNode[] statements, Env scope) {
+        for (ExprNode statement : statements) {
+            if (statement instanceof EnumDeclNode decl) {
+                if (namedTypes.containsKey(decl.name())) {
+                    throw error(decl, "duplicate type declaration: " + decl.name());
+                }
+                Type.Named type = new Type.Named(decl.name(), Type.Kind.ENUM);
+                namedTypes.put(decl.name(), type);
+                EnumInfo info = new EnumInfo();
+                info.type = type;
+                info.node = decl;
+                info.variants = List.of(decl.variants());
+                enums.put(decl.name(), info);
+                scope.define(decl.name(),
+                        new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.ENUM)), false));
+                for (String variant : decl.variants()) {
+                    scope.define(variant,
+                            new Binding(variant, Scheme.mono(type), false));
+                }
+            } else if (statement instanceof StructDeclNode decl) {
+                if (namedTypes.containsKey(decl.name())) {
+                    throw error(decl, "duplicate type declaration: " + decl.name());
+                }
+                Type.Named type = new Type.Named(decl.name(), Type.Kind.STRUCT);
+                namedTypes.put(decl.name(), type);
+                StructInfo info = new StructInfo();
+                info.type = type;
+                info.node = decl;
+                structs.put(decl.name(), info);
+                structList.add(info);
+                scope.define(decl.name(),
+                        new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.STRUCT)), false));
+            } else if (statement instanceof UnionDeclNode decl) {
+                if (namedTypes.containsKey(decl.name())) {
+                    throw error(decl, "duplicate type declaration: " + decl.name());
+                }
+                Type.Named type = new Type.Named(decl.name(), Type.Kind.UNION);
+                namedTypes.put(decl.name(), type);
+                UnionInfo info = new UnionInfo();
+                info.type = type;
+                info.node = decl;
+                for (rasta.lang.RastaUnionVariant variant : decl.variants()) {
+                    info.variants.add(variant.name());
+                    info.payloadTypes.put(variant.name(), new ArrayList<>());
+                }
+                Type.Named tag = new Type.Named(decl.name() + ".Tag", Type.Kind.ENUM);
+                namedTypes.put(tag.name, tag);
+                EnumInfo tagInfo = new EnumInfo();
+                tagInfo.type = tag;
+                tagInfo.variants = List.copyOf(info.variants);
+                enums.put(tag.name, tagInfo);
+                info.tagType = tag;
+                unions.put(decl.name(), info);
+                unionList.add(info);
+                scope.define(decl.name(),
+                        new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.UNION)), false));
+            }
+        }
+    }
+
+    private void resolveTypeDeclBodies(ExprNode[] statements) {
+        for (ExprNode statement : statements) {
+            if (statement instanceof StructDeclNode decl) {
+                StructInfo info = structs.get(decl.name());
+                TypeSyntax[] syntaxes = decl.fieldTypeSyntaxes();
+                for (int i = 0; i < decl.fieldNames().length; i++) {
+                    Type fieldType = resolveType(syntaxes[i], false);
+                    info.fieldNames.add(decl.fieldNames()[i]);
+                    info.fieldTypes.add(fieldType);
+                    info.fieldMap.put(decl.fieldNames()[i], fieldType);
+                }
+            } else if (statement instanceof UnionDeclNode decl) {
+                UnionInfo info = unions.get(decl.name());
+                List<List<TypeSyntax>> allPayloads = decl.variantPayloadTypes();
+                if (allPayloads == null) {
+                    continue;
+                }
+                for (int i = 0; i < decl.variants().size(); i++) {
+                    String name = decl.variants().get(i).name();
+                    List<Type> resolved = new ArrayList<>();
+                    for (TypeSyntax syntax : allPayloads.get(i)) {
+                        resolved.add(resolveType(syntax, false));
+                    }
+                    info.payloadTypes.put(name, resolved);
+                }
+            }
+        }
+    }
+
+    private void precollectFunctions(ExprNode[] statements, Env scope) {
+        for (ExprNode statement : statements) {
+            if (statement instanceof FunctionDeclNode decl) {
+                FunctionInfo info = functionInfos.get(decl);
+                if (info == null) {
+                    info = buildFunctionInfo(decl);
+                    functionInfos.put(decl, info);
+                }
+                info.binding = new Binding(decl.name(), Scheme.mono(info.fnType), false);
+                scope.define(decl.name(), info.binding);
+            }
+        }
+    }
+
+    private FunctionInfo buildFunctionInfo(FunctionDeclNode decl) {
+        FunctionInfo info = new FunctionInfo();
+        info.node = decl;
+        info.name = decl.name();
+        info.paramNames = decl.params();
+        info.paramTypes = new ArrayList<>();
+        TypeSyntax[] annotations = decl.paramTypes();
+        for (int i = 0; i < decl.params().length; i++) {
+            TypeSyntax annotation = annotations == null ? null : annotations[i];
+            info.paramTypes.add(annotation == null ? freshVar() : resolveType(annotation, false));
+        }
+        if (decl.returnType() != null) {
+            info.returnType = resolveType(decl.returnType(), false);
+            info.annotatedReturn = true;
+        } else {
+            info.returnType = freshVar();
+            info.annotatedReturn = false;
+        }
+        info.fnType = new Type.FnType(info.paramTypes, info.returnType);
+        return info;
+    }
+
+    // ------------------------------------------------------------------
+    // Type resolution / unification / helpers
+    // ------------------------------------------------------------------
+
+    private Type.Var freshVar() {
+        return new Type.Var(nextVarId++);
+    }
+
+    private Type.Var freshVarWithConstraints(Type.Var source) {
+        Type.Var fresh = freshVar();
+        fresh.constraints.addAll(source.constraints);
+        return fresh;
+    }
+
+    private Type prune(Type type) {
+        int guard = 0;
+        while (type instanceof Type.Var v && v.instance != null && guard++ < 10000) {
+            type = v.instance;
+        }
+        return type;
+    }
+
+    private Type simplify(Type type) {
+        type = prune(type);
+        if (type instanceof Type.Var) {
+            return type;
+        }
+        if (type instanceof Type.TupleType tuple) {
+            List<Type> items = new ArrayList<>(tuple.items.size());
+            boolean changed = false;
+            for (Type item : tuple.items) {
+                Type simplified = simplify(item);
+                changed |= simplified != item;
+                items.add(simplified);
+            }
+            return changed ? new Type.TupleType(items) : tuple;
+        }
+        if (type instanceof Type.FnType fn) {
+            List<Type> params = new ArrayList<>(fn.params.size());
+            boolean changed = false;
+            for (Type param : fn.params) {
+                Type simplified = simplify(param);
+                changed |= simplified != param;
+                params.add(simplified);
+            }
+            Type result = simplify(fn.result);
+            changed |= result != fn.result;
+            return changed ? new Type.FnType(params, result) : fn;
+        }
+        if (type instanceof Type.ErrType err) {
+            if (err.payload == null) {
+                return err;
+            }
+            Type payload = simplify(err.payload);
+            return payload == err.payload ? err : new Type.ErrType(payload);
+        }
+        if (type instanceof Type.RefType ref) {
+            Type inner = simplify(ref.inner);
+            return inner == ref.inner ? ref : new Type.RefType(inner);
+        }
+        if (type instanceof Type.UnionType union) {
+            List<Type> members = new ArrayList<>();
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified == Type.NEVER) {
+                    continue;
+                }
+                if (simplified == Type.DYNAMIC) {
+                    return Type.DYNAMIC;
+                }
+                if (simplified instanceof Type.UnionType nested) {
+                    for (Type inner : nested.members) {
+                        addUniqueType(members, inner);
+                    }
+                } else {
+                    addUniqueType(members, simplified);
+                }
+            }
+            if (members.isEmpty()) {
+                return Type.NEVER;
+            }
+            if (members.size() == 1) {
+                return members.get(0);
+            }
+            if (members.size() == union.members.size()) {
+                boolean sameOrder = true;
+                for (int i = 0; i < members.size(); i++) {
+                    if (union.members.get(i) != members.get(i)) {
+                        sameOrder = false;
+                        break;
+                    }
+                }
+                if (sameOrder) {
+                    return union;
+                }
+            }
+            return new Type.UnionType(members);
+        }
+        return type;
+    }
+
+    private void addUniqueType(List<Type> list, Type candidate) {
+        for (Type existing : list) {
+            if (sameTypeNoBind(existing, candidate)) {
+                return;
+            }
+        }
+        list.add(candidate);
+    }
+
+    private Type makeUnion(List<Type> raw) {
+        List<Type> flat = new ArrayList<>();
+        for (Type item : raw) {
+            Type simplified = simplify(item);
+            if (simplified == Type.NEVER) {
+                continue;
+            }
+            if (simplified == Type.DYNAMIC) {
+                return Type.DYNAMIC;
+            }
+            if (simplified instanceof Type.UnionType nested) {
+                for (Type inner : nested.members) {
+                    addUniqueType(flat, simplify(inner));
+                }
+            } else {
+                addUniqueType(flat, simplified);
+            }
+        }
+        if (flat.isEmpty()) {
+            return Type.NEVER;
+        }
+        if (flat.size() == 1) {
+            return flat.get(0);
+        }
+        return new Type.UnionType(flat);
+    }
+
+    private boolean sameTypeNoBind(Type a, Type b) {
+        a = simplify(a);
+        b = simplify(b);
+        if (a == b) {
+            return true;
+        }
+        if (a instanceof Type.Named na && b instanceof Type.Named nb) {
+            return na.kind == nb.kind && na.name.equals(nb.name);
+        }
+        if (a instanceof Type.Meta ma && b instanceof Type.Meta mb) {
+            return ma.kind == mb.kind && sameTypeNoBind(ma.target, mb.target);
+        }
+        if (a instanceof Type.Var && b instanceof Type.Var) {
+            return a == b;
+        }
+        if (a instanceof Type.UnitType && b instanceof Type.UnitType) {
+            return true;
+        }
+        if (a instanceof Type.NeverType && b instanceof Type.NeverType) {
+            return true;
+        }
+        if (a instanceof Type.DynamicType && b instanceof Type.DynamicType) {
+            return true;
+        }
+        if (a instanceof Type.TupleType ta && b instanceof Type.TupleType tb) {
+            if (ta.items.size() != tb.items.size()) {
+                return false;
+            }
+            for (int i = 0; i < ta.items.size(); i++) {
+                if (!sameTypeNoBind(ta.items.get(i), tb.items.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (a instanceof Type.FnType fa && b instanceof Type.FnType fb) {
+            if (fa.params.size() != fb.params.size()) {
+                return false;
+            }
+            for (int i = 0; i < fa.params.size(); i++) {
+                if (!sameTypeNoBind(fa.params.get(i), fb.params.get(i))) {
+                    return false;
+                }
+            }
+            return sameTypeNoBind(fa.result, fb.result);
+        }
+        if (a instanceof Type.ErrType ea && b instanceof Type.ErrType eb) {
+            if (ea.payload == null || eb.payload == null) {
+                return ea.payload == eb.payload;
+            }
+            return sameTypeNoBind(ea.payload, eb.payload);
+        }
+        if (a instanceof Type.UnionType ua && b instanceof Type.UnionType ub) {
+            if (ua.members.size() != ub.members.size()) {
+                return false;
+            }
+            for (Type ma : ua.members) {
+                boolean found = false;
+                for (Type mb : ub.members) {
+                    if (sameTypeNoBind(ma, mb)) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (a instanceof Type.RefType ra && b instanceof Type.RefType rb) {
+            return sameTypeNoBind(ra.inner, rb.inner);
+        }
+        if (a instanceof Type.BuiltinType ba && b instanceof Type.BuiltinType bb) {
+            return ba.name.equals(bb.name);
+        }
+        if (a instanceof Type.BoundBuiltinType ba && b instanceof Type.BoundBuiltinType bb) {
+            return ba.name.equals(bb.name) && sameTypeNoBind(ba.receiver, bb.receiver);
+        }
+        return false;
+    }
+
+    private String format(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Named named) {
+            return named.name;
+        }
+        if (type instanceof Type.Meta meta) {
+            return meta.target.name;
+        }
+        if (type instanceof Type.UnitType) {
+            return "()";
+        }
+        if (type instanceof Type.NeverType) {
+            return "Never";
+        }
+        if (type instanceof Type.DynamicType) {
+            return "Dynamic";
+        }
+        if (type instanceof Type.Var v) {
+            if (v.hasConstraint(Type.NUMERIC)) {
+                return "a number";
+            }
+            if (v.hasConstraint(Type.ENUM)) {
+                return "an enum";
+            }
+            if (v.hasConstraint(Type.UNION)) {
+                return "a union";
+            }
+            return "unknown type";
+        }
+        if (type instanceof Type.TupleType tuple) {
+            StringBuilder sb = new StringBuilder("(");
+            for (int i = 0; i < tuple.items.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append(format(tuple.items.get(i)));
+            }
+            if (tuple.items.size() == 1) {
+                sb.append(',');
+            }
+            return sb.append(')').toString();
+        }
+        if (type instanceof Type.FnType fn) {
+            StringBuilder sb = new StringBuilder();
+            if (fn.params.size() == 1) {
+                sb.append(format(fn.params.get(0)));
+            } else {
+                sb.append('(');
+                for (int i = 0; i < fn.params.size(); i++) {
+                    if (i > 0) {
+                        sb.append(", ");
+                    }
+                    sb.append(format(fn.params.get(i)));
+                }
+                sb.append(')');
+            }
+            return sb.append(" -> ").append(format(fn.result)).toString();
+        }
+        if (type instanceof Type.ErrType err) {
+            return err.payload == null ? "Err" : "Err<" + format(err.payload) + ">";
+        }
+        if (type instanceof Type.UnionType union) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < union.members.size(); i++) {
+                if (i > 0) {
+                    sb.append(" | ");
+                }
+                sb.append(format(union.members.get(i)));
+            }
+            return sb.toString();
+        }
+        if (type instanceof Type.RefType ref) {
+            return "ref " + format(ref.inner);
+        }
+        if (type instanceof Type.BuiltinType builtin) {
+            return "fn " + builtin.name;
+        }
+        if (type instanceof Type.BoundBuiltinType builtin) {
+            return "fn " + builtin.name;
+        }
+        return type.toString();
+    }
+
+    private String withContext(String context, String message) {
+        return context == null || context.isEmpty() ? message : context + ": " + message;
+    }
+
+    private RastaTypeException error(ExprNode node, String message) {
+        int line = node.line() > 0 ? node.line() : 1;
+        int col = node.column() > 0 ? node.column() : 1;
+        return new RastaTypeException(sourceName, line, col, message);
+    }
+
+    private RastaTypeException error(RastaPattern pattern, String message) {
+        int line = pattern.line() > 0 ? pattern.line() : 1;
+        int col = pattern.column() > 0 ? pattern.column() : 1;
+        return new RastaTypeException(sourceName, line, col, message);
+    }
+
+    private RastaTypeException error(TypeSyntax syntax, String message) {
+        int line = syntax.line() > 0 ? syntax.line() : 1;
+        int col = syntax.column() > 0 ? syntax.column() : 1;
+        return new RastaTypeException(sourceName, line, col, message);
+    }
+
+    private RastaTypeException mismatchError(Type actual, Type expected, int line, int col,
+            String context) {
+        return new RastaTypeException(sourceName, Math.max(1, line), Math.max(1, col),
+                withContext(context, "expected " + format(expected) + ", got " + format(actual)));
+    }
+
+    private RastaTypeException constraintError(String constraint, Type actual, int line, int col,
+            String context) {
+        String msg = switch (constraint) {
+            case Type.NUMERIC -> "want numbers, got " + format(actual);
+            case Type.ENUM -> "want enum, got " + format(actual);
+            case Type.UNION -> "want union, got " + format(actual);
+            default -> "unsupported type, got " + format(actual);
+        };
+        return new RastaTypeException(sourceName, Math.max(1, line), Math.max(1, col),
+                withContext(context, msg));
+    }
+
+    private RastaTypeException errorAt(int line, int col, String message) {
+        return new RastaTypeException(sourceName, Math.max(1, line), Math.max(1, col), message);
+    }
+
+    private Type resolveType(TypeSyntax syntax, boolean allowErrWildcard) {
+        if (syntax instanceof TypeSyntax.Named named) {
+            String name = named.name();
+            List<TypeSyntax> args = named.args();
+            switch (name) {
+                case "Int":
+                    requireNoArgs(named, args);
+                    return Type.INT;
+                case "Float":
+                    requireNoArgs(named, args);
+                    return Type.FLOAT;
+                case "Bool":
+                    requireNoArgs(named, args);
+                    return Type.BOOL;
+                case "Text":
+                    requireNoArgs(named, args);
+                    return Type.TEXT;
+                case "Fn":
+                    requireNoArgs(named, args);
+                    return Type.FN;
+                case "Dynamic":
+                case "Any":
+                    requireNoArgs(named, args);
+                    return Type.DYNAMIC;
+                case "Never":
+                    requireNoArgs(named, args);
+                    return Type.NEVER;
+                case "Err":
+                    if (args.isEmpty()) {
+                        return Type.ERR_ANY;
+                    }
+                    if (args.size() != 1) {
+                        throw error(named, "Err takes one payload type: Err<Text>");
+                    }
+                    return new Type.ErrType(resolveType(args.get(0), false));
+                case "Atomic":
+                    requireNoArgs(named, args);
+                    return Type.ATOMIC;
+                case "Channel":
+                    requireNoArgs(named, args);
+                    return Type.CHANNEL;
+                case "Reflection":
+                    requireNoArgs(named, args);
+                    return Type.REFLECTION;
+                case "JavaClass":
+                    requireNoArgs(named, args);
+                    return Type.JAVA_CLASS;
+                case "JavaObject":
+                case "Foreign":
+                    requireNoArgs(named, args);
+                    return Type.JAVA_OBJECT;
+                default:
+                    break;
+            }
+            Type.Named registered = namedTypes.get(name);
+            if (registered != null) {
+                requireNoArgs(named, args);
+                return registered;
+            }
+            if (looksExceptionType(name)) {
+                requireNoArgs(named, args);
+                Type.Named existing = namedTypes.get(name);
+                if (existing == null) {
+                    existing = new Type.Named(name, Type.Kind.EXCEPTION);
+                    namedTypes.put(name, existing);
+                }
+                return existing;
+            }
+            throw error(named, "unknown type: " + name
+                    + "; use Int, Float, Bool, Text, (), Err<T>, a declared type, or a union A | B");
+        }
+        if (syntax instanceof TypeSyntax.Unit) {
+            return Type.UNIT;
+        }
+        if (syntax instanceof TypeSyntax.Tuple tuple) {
+            List<Type> items = new ArrayList<>();
+            for (TypeSyntax item : tuple.items()) {
+                items.add(resolveType(item, allowErrWildcard));
+            }
+            return new Type.TupleType(items);
+        }
+        if (syntax instanceof TypeSyntax.Union union) {
+            List<Type> members = new ArrayList<>();
+            for (TypeSyntax member : union.members()) {
+                members.add(resolveType(member, allowErrWildcard));
+            }
+            return makeUnion(members);
+        }
+        if (syntax instanceof TypeSyntax.Function fn) {
+            Type from = resolveType(fn.from(), allowErrWildcard);
+            Type to = resolveType(fn.to(), false);
+            return new Type.FnType(List.of(from), to);
+        }
+        if (syntax instanceof TypeSyntax.Ref ref) {
+            return new Type.RefType(resolveType(ref.inner(), allowErrWildcard));
+        }
+        throw error(syntax, "unknown type syntax: " + syntax.format());
+    }
+
+    private void requireNoArgs(TypeSyntax syntax, List<TypeSyntax> args) {
+        if (!args.isEmpty()) {
+            throw error(syntax, "type " + syntax.format() + " does not take type arguments");
+        }
+    }
+
+    private boolean looksExceptionType(String name) {
+        return name.equals("Throwable") || name.endsWith("Exception") || name.endsWith("Error");
+    }
+
+    private Set<Type.Var> freeVars(Type type) {
+        Set<Type.Var> out = Collections.newSetFromMap(new IdentityHashMap<>());
+        collectFreeVars(type, out);
+        return out;
+    }
+
+    private void collectFreeVars(Type type, Set<Type.Var> out) {
+        type = prune(type);
+        if (type instanceof Type.Var v) {
+            out.add(v);
+            return;
+        }
+        if (type instanceof Type.TupleType tuple) {
+            for (Type item : tuple.items) {
+                collectFreeVars(item, out);
+            }
+        } else if (type instanceof Type.FnType fn) {
+            for (Type param : fn.params) {
+                collectFreeVars(param, out);
+            }
+            collectFreeVars(fn.result, out);
+        } else if (type instanceof Type.ErrType err) {
+            if (err.payload != null) {
+                collectFreeVars(err.payload, out);
+            }
+        } else if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                collectFreeVars(member, out);
+            }
+        } else if (type instanceof Type.RefType ref) {
+            collectFreeVars(ref.inner, out);
+        } else if (type instanceof Type.BoundBuiltinType bound) {
+            collectFreeVars(bound.receiver, out);
+        }
+    }
+
+    private Set<Type.Var> envFreeVars(Env env) {
+        Set<Type.Var> out = Collections.newSetFromMap(new IdentityHashMap<>());
+        Env current = env;
+        while (current != null) {
+            for (Binding binding : current.bindings.values()) {
+                Set<Type.Var> vars = freeVars(binding.scheme.type);
+                for (Type.Var quantified : binding.scheme.vars) {
+                    vars.remove(quantified);
+                }
+                out.addAll(vars);
+            }
+            current = current.parent;
+        }
+        return out;
+    }
+
+    private Scheme generalize(Env env, Type type) {
+        Set<Type.Var> envVars = envFreeVars(env);
+        Set<Type.Var> free = freeVars(type);
+        List<Type.Var> quantified = new ArrayList<>();
+        for (Type.Var var : free) {
+            if (!envVars.contains(var)) {
+                quantified.add(var);
+            }
+        }
+        quantified.sort((a, b) -> Integer.compare(a.id, b.id));
+        return new Scheme(quantified, type);
+    }
+
+    private Type instantiate(Scheme scheme) {
+        if (scheme.vars.isEmpty()) {
+            return scheme.type;
+        }
+        IdentityHashMap<Type.Var, Type.Var> mapping = new IdentityHashMap<>();
+        for (Type.Var var : scheme.vars) {
+            mapping.put(var, freshVarWithConstraints(var));
+        }
+        return replaceVars(scheme.type, mapping);
+    }
+
+    private Type replaceVars(Type type, IdentityHashMap<Type.Var, Type.Var> mapping) {
+        type = prune(type);
+        if (type instanceof Type.Var v) {
+            Type.Var mapped = mapping.get(v);
+            return mapped != null ? mapped : v;
+        }
+        if (type instanceof Type.TupleType tuple) {
+            List<Type> items = new ArrayList<>();
+            for (Type item : tuple.items) {
+                items.add(replaceVars(item, mapping));
+            }
+            return new Type.TupleType(items);
+        }
+        if (type instanceof Type.FnType fn) {
+            List<Type> params = new ArrayList<>();
+            for (Type param : fn.params) {
+                params.add(replaceVars(param, mapping));
+            }
+            return new Type.FnType(params, replaceVars(fn.result, mapping));
+        }
+        if (type instanceof Type.ErrType err) {
+            return err.payload == null ? err : new Type.ErrType(replaceVars(err.payload, mapping));
+        }
+        if (type instanceof Type.UnionType union) {
+            List<Type> members = new ArrayList<>();
+            for (Type member : union.members) {
+                members.add(replaceVars(member, mapping));
+            }
+            return new Type.UnionType(members);
+        }
+        if (type instanceof Type.RefType ref) {
+            return new Type.RefType(replaceVars(ref.inner, mapping));
+        }
+        if (type instanceof Type.BoundBuiltinType bound) {
+            return new Type.BoundBuiltinType(bound.name, replaceVars(bound.receiver, mapping));
+        }
+        return type;
+    }
+
+    private boolean satisfiesConstraint(String constraint, Type type) {
+        type = simplify(type);
+        if (type == Type.DYNAMIC || type == Type.NEVER) {
+            return true;
+        }
+        if (type instanceof Type.Var v) {
+            return v.hasConstraint(constraint);
+        }
+        if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                if (!satisfiesConstraint(constraint, member)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (constraint.equals(Type.NUMERIC)) {
+            return type instanceof Type.Named named
+                    && (named.kind == Type.Kind.INT || named.kind == Type.Kind.FLOAT);
+        }
+        if (constraint.equals(Type.ENUM)) {
+            return type instanceof Type.Named named && named.kind == Type.Kind.ENUM;
+        }
+        if (constraint.equals(Type.UNION)) {
+            return type instanceof Type.Named named && named.kind == Type.Kind.UNION;
+        }
+        return true;
+    }
+
+    private void addConstraint(Type type, String constraint, int line, int col, String context) {
+        type = prune(type);
+        if (type instanceof Type.Var v) {
+            v.constraints.add(constraint);
+            return;
+        }
+        if (!satisfiesConstraint(constraint, type)) {
+            throw constraintError(constraint, type, line, col, context);
+        }
+    }
+
+    private boolean occurs(Type.Var needle, Type type) {
+        type = prune(type);
+        if (type == needle) {
+            return true;
+        }
+        if (type instanceof Type.Var) {
+            return false;
+        }
+        if (type instanceof Type.TupleType tuple) {
+            for (Type item : tuple.items) {
+                if (occurs(needle, item)) {
+                    return true;
+                }
+            }
+        } else if (type instanceof Type.FnType fn) {
+            for (Type param : fn.params) {
+                if (occurs(needle, param)) {
+                    return true;
+                }
+            }
+            return occurs(needle, fn.result);
+        } else if (type instanceof Type.ErrType err) {
+            return err.payload != null && occurs(needle, err.payload);
+        } else if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                if (occurs(needle, member)) {
+                    return true;
+                }
+            }
+        } else if (type instanceof Type.RefType ref) {
+            return occurs(needle, ref.inner);
+        } else if (type instanceof Type.BoundBuiltinType bound) {
+            return occurs(needle, bound.receiver);
+        }
+        return false;
+    }
+
+    private void bindVar(Type.Var var, Type rawTarget, int line, int col, String context) {
+        var = (Type.Var) prune(var);
+        Type target = simplify(rawTarget);
+        if (target == var) {
+            return;
+        }
+        if (target instanceof Type.Var other && other.instance == null) {
+            if (!var.constraints.isEmpty()) {
+                other.constraints.addAll(var.constraints);
+            }
+            var.instance = other;
+            return;
+        }
+        if (occurs(var, target)) {
+            throw errorAt(line, col, withContext(context,
+                    "infinite type: a type variable is used inside itself"));
+        }
+        for (String constraint : var.constraints) {
+            if (!satisfiesConstraint(constraint, target)) {
+                throw constraintError(constraint, target, line, col, context);
+            }
+        }
+        var.instance = target;
+    }
+
+    private void unify(Type a, Type b, int line, int col, String context) {
+        a = simplify(a);
+        b = simplify(b);
+        if (sameTypeNoBind(a, b)) {
+            return;
+        }
+        if (a == Type.NEVER || b == Type.NEVER) {
+            if (a instanceof Type.Var av) {
+                bindVar(av, b, line, col, context);
+            } else if (b instanceof Type.Var bv) {
+                bindVar(bv, a, line, col, context);
+            }
+            return;
+        }
+        if (a == Type.DYNAMIC || b == Type.DYNAMIC) {
+            return;
+        }
+        if (a instanceof Type.Var av) {
+            bindVar(av, b, line, col, context);
+            return;
+        }
+        if (b instanceof Type.Var bv) {
+            bindVar(bv, a, line, col, context);
+            return;
+        }
+        if (a instanceof Type.Named na && b instanceof Type.Named nb) {
+            if (na.kind == nb.kind && na.name.equals(nb.name)) {
+                return;
+            }
+            throw mismatchError(a, b, line, col, context);
+        }
+        if (a instanceof Type.TupleType ta && b instanceof Type.TupleType tb) {
+            if (ta.items.size() != tb.items.size()) {
+                throw mismatchError(a, b, line, col, context);
+            }
+            for (int i = 0; i < ta.items.size(); i++) {
+                unify(ta.items.get(i), tb.items.get(i), line, col, context);
+            }
+            return;
+        }
+        if (a instanceof Type.FnType fa && b instanceof Type.FnType fb) {
+            if (fa.params.size() != fb.params.size()) {
+                throw mismatchError(a, b, line, col, context);
+            }
+            for (int i = 0; i < fa.params.size(); i++) {
+                unify(fa.params.get(i), fb.params.get(i), line, col, context);
+            }
+            unify(fa.result, fb.result, line, col, context);
+            return;
+        }
+        if (a instanceof Type.ErrType ea && b instanceof Type.ErrType eb) {
+            if (ea.payload == null || eb.payload == null) {
+                return;
+            }
+            unify(ea.payload, eb.payload, line, col, context);
+            return;
+        }
+        if (a instanceof Type.UnionType || b instanceof Type.UnionType) {
+            checkSubtype(a, b, line, col, context);
+            return;
+        }
+        if (a instanceof Type.RefType ra && b instanceof Type.RefType rb) {
+            unify(ra.inner, rb.inner, line, col, context);
+            return;
+        }
+        if (a instanceof Type.UnitType && b instanceof Type.UnitType) {
+            return;
+        }
+        if (a instanceof Type.Meta ma && b instanceof Type.Meta mb) {
+            if (ma.kind == mb.kind && sameTypeNoBind(ma.target, mb.target)) {
+                return;
+            }
+            throw mismatchError(a, b, line, col, context);
+        }
+        if (a instanceof Type.BuiltinType ba && b instanceof Type.BuiltinType bb
+                && ba.name.equals(bb.name)) {
+            return;
+        }
+        if (a instanceof Type.BoundBuiltinType ba && b instanceof Type.BoundBuiltinType bb
+                && ba.name.equals(bb.name)) {
+            unify(ba.receiver, bb.receiver, line, col, context);
+            return;
+        }
+        throw mismatchError(a, b, line, col, context);
+    }
+
+    private boolean isSubtype(Type actual, Type expected) {
+        actual = simplify(actual);
+        expected = simplify(expected);
+        if (sameTypeNoBind(actual, expected)) {
+            return true;
+        }
+        if (actual == Type.NEVER || actual == Type.DYNAMIC || expected == Type.DYNAMIC) {
+            return true;
+        }
+        if (actual instanceof Type.Var || expected instanceof Type.Var) {
+            return false;
+        }
+        if (actual instanceof Type.UnionType au) {
+            for (Type member : au.members) {
+                if (!isSubtype(member, expected)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (expected instanceof Type.UnionType eu) {
+            for (Type member : eu.members) {
+                if (isSubtype(actual, member)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (isFunctionLike(actual)
+                && expected instanceof Type.Named ne && ne.kind == Type.Kind.FUNCTION) {
+            return true;
+        }
+        if (actual instanceof Type.Named na && na.kind == Type.Kind.FUNCTION
+                && expected instanceof Type.FnType) {
+            return true;
+        }
+        if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
+            if (na.kind == ne.kind && na.name.equals(ne.name)) {
+                return true;
+            }
+            return na.kind == Type.Kind.INT && ne.kind == Type.Kind.FLOAT;
+        }
+        if (actual instanceof Type.UnitType && expected instanceof Type.UnitType) {
+            return true;
+        }
+        if (actual instanceof Type.TupleType ta && expected instanceof Type.TupleType tb) {
+            if (ta.items.size() != tb.items.size()) {
+                return false;
+            }
+            for (int i = 0; i < ta.items.size(); i++) {
+                if (!isSubtype(ta.items.get(i), tb.items.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (actual instanceof Type.FnType fa && expected instanceof Type.FnType fb) {
+            if (fa.params.size() != fb.params.size()) {
+                return false;
+            }
+            for (int i = 0; i < fa.params.size(); i++) {
+                if (!isSubtype(fb.params.get(i), fa.params.get(i))) {
+                    return false;
+                }
+            }
+            return isSubtype(fa.result, fb.result);
+        }
+        if (actual instanceof Type.ErrType ea && expected instanceof Type.ErrType eb) {
+            if (eb.payload == null || ea.payload == null) {
+                return true;
+            }
+            return isSubtype(ea.payload, eb.payload);
+        }
+        if (actual instanceof Type.RefType ra && expected instanceof Type.RefType rb) {
+            return isSubtype(ra.inner, rb.inner) && isSubtype(rb.inner, ra.inner);
+        }
+        if (actual instanceof Type.Meta ma && expected instanceof Type.Meta mb) {
+            return ma.kind == mb.kind && sameTypeNoBind(ma.target, mb.target);
+        }
+        if (actual instanceof Type.BuiltinType ba && expected instanceof Type.BuiltinType bb) {
+            return ba.name.equals(bb.name);
+        }
+        if (actual instanceof Type.BoundBuiltinType ba && expected instanceof Type.BoundBuiltinType bb) {
+            return ba.name.equals(bb.name) && isSubtype(ba.receiver, bb.receiver);
+        }
+        return false;
+    }
+
+    private boolean containsUnboundVar(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Var) {
+            return true;
+        }
+        if (type instanceof Type.TupleType tuple) {
+            for (Type item : tuple.items) {
+                if (containsUnboundVar(item)) {
+                    return true;
+                }
+            }
+        } else if (type instanceof Type.FnType fn) {
+            for (Type param : fn.params) {
+                if (containsUnboundVar(param)) {
+                    return true;
+                }
+            }
+            return containsUnboundVar(fn.result);
+        } else if (type instanceof Type.ErrType err) {
+            return err.payload != null && containsUnboundVar(err.payload);
+        } else if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                if (containsUnboundVar(member)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean shapeCompatible(Type actual, Type expected) {
+        actual = simplify(actual);
+        expected = simplify(expected);
+        if (expected instanceof Type.Var) {
+            return true;
+        }
+        if (expected instanceof Type.UnionType eu) {
+            for (Type member : eu.members) {
+                if (shapeCompatible(actual, member)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (actual instanceof Type.Var) {
+            return true;
+        }
+        if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
+            return na.kind == ne.kind;
+        }
+        if (actual instanceof Type.TupleType ta && expected instanceof Type.TupleType tb) {
+            return ta.items.size() == tb.items.size();
+        }
+        if (actual instanceof Type.FnType fa && expected instanceof Type.FnType fb) {
+            return fa.params.size() == fb.params.size();
+        }
+        if (actual instanceof Type.ErrType && expected instanceof Type.ErrType) {
+            return true;
+        }
+        return sameTypeNoBind(actual, expected);
+    }
+
+    private boolean isFunctionLike(Type type) {
+        type = simplify(type);
+        return type instanceof Type.FnType || type instanceof Type.BuiltinType
+                || type instanceof Type.BoundBuiltinType
+                || (type instanceof Type.Named named && named.kind == Type.Kind.FUNCTION);
+    }
+
+    private void checkSubtype(Type actual, Type expected, int line, int col, String context) {
+        actual = simplify(actual);
+        expected = simplify(expected);
+        if (sameTypeNoBind(actual, expected)) {
+            return;
+        }
+        if (actual == Type.NEVER || actual == Type.DYNAMIC || expected == Type.DYNAMIC) {
+            return;
+        }
+        if (actual instanceof Type.Var av) {
+            unify(av, expected, line, col, context);
+            return;
+        }
+        if (expected instanceof Type.Var ev) {
+            unify(ev, actual, line, col, context);
+            return;
+        }
+        if (actual instanceof Type.UnionType au) {
+            for (Type member : au.members) {
+                checkSubtype(member, expected, line, col, context);
+            }
+            return;
+        }
+        if (expected instanceof Type.UnionType eu) {
+            if (isSubtype(actual, eu)) {
+                return;
+            }
+            if (containsUnboundVar(actual)) {
+                for (Type member : eu.members) {
+                    if (shapeCompatible(actual, member)) {
+                        checkSubtype(actual, member, line, col, context);
+                        return;
+                    }
+                }
+            }
+            throw mismatchError(actual, expected, line, col, context);
+        }
+        if (isFunctionLike(actual)
+                && expected instanceof Type.Named ne && ne.kind == Type.Kind.FUNCTION) {
+            return;
+        }
+        if (actual instanceof Type.Named na && na.kind == Type.Kind.FUNCTION
+                && expected instanceof Type.FnType) {
+            return;
+        }
+        if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
+            if (na.kind == ne.kind && na.name.equals(ne.name)) {
+                return;
+            }
+            if (na.kind == Type.Kind.INT && ne.kind == Type.Kind.FLOAT) {
+                return;
+            }
+            throw mismatchError(actual, expected, line, col, context);
+        }
+        if (actual instanceof Type.UnitType && expected instanceof Type.UnitType) {
+            return;
+        }
+        if (actual instanceof Type.TupleType ta && expected instanceof Type.TupleType tb) {
+            if (ta.items.size() != tb.items.size()) {
+                throw mismatchError(actual, expected, line, col, context);
+            }
+            for (int i = 0; i < ta.items.size(); i++) {
+                checkSubtype(ta.items.get(i), tb.items.get(i), line, col, context);
+            }
+            return;
+        }
+        if (actual instanceof Type.FnType fa && expected instanceof Type.FnType fb) {
+            if (fa.params.size() != fb.params.size()) {
+                throw mismatchError(actual, expected, line, col, context);
+            }
+            for (int i = 0; i < fa.params.size(); i++) {
+                checkSubtype(fb.params.get(i), fa.params.get(i), line, col, context);
+            }
+            checkSubtype(fa.result, fb.result, line, col, context);
+            return;
+        }
+        if (actual instanceof Type.ErrType ea && expected instanceof Type.ErrType eb) {
+            if (eb.payload == null || ea.payload == null) {
+                return;
+            }
+            checkSubtype(ea.payload, eb.payload, line, col, context);
+            return;
+        }
+        if (actual instanceof Type.RefType ra && expected instanceof Type.RefType rb) {
+            checkSubtype(ra.inner, rb.inner, line, col, context);
+            return;
+        }
+        if (actual instanceof Type.Meta ma && expected instanceof Type.Meta mb) {
+            if (ma.kind == mb.kind && sameTypeNoBind(ma.target, mb.target)) {
+                return;
+            }
+            throw mismatchError(actual, expected, line, col, context);
+        }
+        if (actual instanceof Type.BuiltinType ba && expected instanceof Type.BuiltinType bb
+                && ba.name.equals(bb.name)) {
+            return;
+        }
+        if (actual instanceof Type.BoundBuiltinType ba && expected instanceof Type.BoundBuiltinType bb
+                && ba.name.equals(bb.name)) {
+            checkSubtype(ba.receiver, bb.receiver, line, col, context);
+            return;
+        }
+        throw mismatchError(actual, expected, line, col, context);
+    }
+
+    private Type joinTypes(Type a, Type b) {
+        a = simplify(a);
+        b = simplify(b);
+        if (sameTypeNoBind(a, b)) {
+            return a;
+        }
+        if (a == Type.NEVER) {
+            return b;
+        }
+        if (b == Type.NEVER) {
+            return a;
+        }
+        if (a == Type.DYNAMIC || b == Type.DYNAMIC) {
+            return Type.DYNAMIC;
+        }
+        List<Type> members = new ArrayList<>();
+        addUniqueType(members, a);
+        addUniqueType(members, b);
+        return makeUnion(members);
+    }
+
+    private boolean eqCompatible(Type a, Type b) {
+        a = simplify(a);
+        b = simplify(b);
+        if (sameTypeNoBind(a, b)) {
+            return true;
+        }
+        if (a == Type.DYNAMIC || b == Type.DYNAMIC || a == Type.NEVER || b == Type.NEVER) {
+            return true;
+        }
+        if (a instanceof Type.Var || b instanceof Type.Var) {
+            return true;
+        }
+        if (a instanceof Type.UnionType || b instanceof Type.UnionType) {
+            return true;
+        }
+        if ((isFunctionLike(a) && b instanceof Type.Named nb
+                && nb.kind == Type.Kind.FUNCTION)
+                || (isFunctionLike(b) && a instanceof Type.Named na
+                && na.kind == Type.Kind.FUNCTION)) {
+            return true;
+        }
+        if (a instanceof Type.Named na && b instanceof Type.Named nb) {
+            if (na.kind == Type.Kind.ENUM || nb.kind == Type.Kind.ENUM) {
+                return na.kind == nb.kind && na.name.equals(nb.name);
+            }
+            boolean aNum = na.kind == Type.Kind.INT || na.kind == Type.Kind.FLOAT;
+            boolean bNum = nb.kind == Type.Kind.INT || nb.kind == Type.Kind.FLOAT;
+            if (aNum && bNum) {
+                return true;
+            }
+            return na.kind == nb.kind && na.name.equals(nb.name);
+        }
+        if (a instanceof Type.TupleType ta && b instanceof Type.TupleType tb) {
+            if (ta.items.size() != tb.items.size()) {
+                return false;
+            }
+            for (int i = 0; i < ta.items.size(); i++) {
+                if (!eqCompatible(ta.items.get(i), tb.items.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (a instanceof Type.ErrType ea && b instanceof Type.ErrType eb) {
+            if (ea.payload == null || eb.payload == null) {
+                return true;
+            }
+            return eqCompatible(ea.payload, eb.payload);
+        }
+        if (a instanceof Type.UnitType && b instanceof Type.UnitType) {
+            return true;
+        }
+        if (a instanceof Type.FnType || b instanceof Type.FnType) {
+            return shapeCompatible(a, b);
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------
+    // Statements / expressions
+    // ------------------------------------------------------------------
+
+    private Type checkStatement(ExprNode statement, Env scope, FunctionContext ctx) {
+        if (statement instanceof VarDeclNode decl) {
+            return checkVarDecl(decl, scope, ctx);
+        }
+        if (statement instanceof AssignNode assign) {
+            return checkAssign(assign, scope, ctx);
+        }
+        if (statement instanceof FunctionDeclNode decl) {
+            return checkFunctionStatement(decl, scope);
+        }
+        if (statement instanceof EnumDeclNode || statement instanceof StructDeclNode
+                || statement instanceof UnionDeclNode) {
+            return Type.UNIT;
+        }
+        return inferExpr(statement, scope, ctx);
+    }
+
+    private Type checkVarDecl(VarDeclNode decl, Env scope, FunctionContext ctx) {
+        Type expected = null;
+        if (decl.typeAnnotation() != null) {
+            expected = resolveType(decl.typeAnnotation(), false);
+        }
+        Type initType = inferExpr(decl.init(), scope, ctx);
+        Type bindingType;
+        if (expected != null) {
+            checkSubtype(initType, expected, decl.init().line(), decl.init().column(),
+                    "type annotation on " + decl.name());
+            bindingType = expected;
+        } else {
+            bindingType = initType;
+        }
+        Scheme scheme = decl.mutable()
+                ? Scheme.mono(bindingType)
+                : generalize(scope, bindingType);
+        scope.define(decl.name(), new Binding(decl.name(), scheme, decl.mutable()));
+        return Type.UNIT;
+    }
+
+    private Type checkAssign(AssignNode assign, Env scope, FunctionContext ctx) {
+        Binding binding = scope.lookup(assign.name());
+        if (binding == null) {
+            throw error(assign, "assign to unbound: " + assign.name());
+        }
+        if (!binding.mutable) {
+            throw error(assign, assign.name()
+                    + " is immutable (let); use mut " + assign.name() + " = ... to allow reassignment");
+        }
+        Type valueType = inferExpr(assign.value(), scope, ctx);
+        Type bindingType = binding.widenedType != null
+                ? simplify(binding.widenedType)
+                : simplify(instantiate(binding.scheme));
+        checkSubtype(valueType, bindingType, assign.value().line(), assign.value().column(),
+                "assignment to " + assign.name());
+        if (binding.widenedType != null) {
+            widenFlowOverrides(scope, assign.name(), bindingType);
+        }
+        return Type.UNIT;
+    }
+
+    private void widenFlowOverrides(Env scope, String name, Type widenedType) {
+        Env current = scope;
+        while (current != null) {
+            Binding binding = current.bindings.get(name);
+            if (binding == null) {
+                current = current.parent;
+                continue;
+            }
+            if (!binding.flowOverride) {
+                return;
+            }
+            binding.scheme = Scheme.mono(widenedType);
+            current = current.parent;
+        }
+    }
+
+    private Type checkFunctionStatement(FunctionDeclNode decl, Env scope) {
+        FunctionInfo info = functionInfos.get(decl);
+        if (info == null) {
+            info = buildFunctionInfo(decl);
+            functionInfos.put(decl, info);
+            info.binding = new Binding(decl.name(), Scheme.mono(info.fnType), false);
+        }
+        scope.define(decl.name(), info.binding);
+        if (!info.checked) {
+            checkFunctionBody(info, scope);
+            info.checked = true;
+        }
+        scope.bindings.remove(decl.name());
+        Scheme scheme = generalize(scope, info.fnType);
+        Binding generalized = new Binding(decl.name(), scheme, false);
+        info.binding = generalized;
+        scope.define(decl.name(), generalized);
+        return Type.UNIT;
+    }
+
+    private void checkFunctionBody(FunctionInfo info, Env enclosing) {
+        Env fnEnv = new Env(enclosing);
+        for (int i = 0; i < info.paramNames.length; i++) {
+            String name = info.paramNames[i];
+            Type type = info.paramTypes.get(i);
+            fnEnv.define(name, new Binding(name, Scheme.mono(type), false));
+        }
+        FunctionContext fctx = new FunctionContext(info.name, info.returnType, info.annotatedReturn);
+        Type bodyType = checkBlock(info.node.body(), fnEnv, fctx);
+        finalizeReturnType(info.name, info.returnType, info.annotatedReturn, fctx.returnTypes,
+                bodyType, info.node.body().line(), info.node.body().column());
+    }
+
+    private void finalizeReturnType(String name, Type declaredReturn, boolean annotated,
+            List<Type> returnTypes, Type bodyType, int line, int col) {
+        if (annotated) {
+            checkSubtype(bodyType, declaredReturn, line, col, "fn " + name + " returns");
+            return;
+        }
+        Type aggregated = Type.NEVER;
+        for (Type returned : returnTypes) {
+            aggregated = joinTypes(aggregated, returned);
+        }
+        aggregated = joinTypes(aggregated, bodyType);
+        Type rt = simplify(declaredReturn);
+        if (rt instanceof Type.Var v && v.instance == null) {
+            if (aggregated == v) {
+                return;
+            }
+            Type stripped = stripReturnVarFromUnion(aggregated, v);
+            if (stripped != null) {
+                unify(v, stripped, line, col, "fn " + name + " return");
+                return;
+            }
+            unify(v, aggregated, line, col, "fn " + name + " return");
+            return;
+        }
+        checkSubtype(aggregated, declaredReturn, line, col, "fn " + name + " returns");
+    }
+
+    private Type stripReturnVarFromUnion(Type body, Type.Var var) {
+        if (!(body instanceof Type.UnionType union)) {
+            return null;
+        }
+        List<Type> remaining = new ArrayList<>();
+        boolean removed = false;
+        for (Type member : union.members) {
+            if (simplify(member) == var) {
+                removed = true;
+            } else {
+                remaining.add(member);
+            }
+        }
+        if (!removed) {
+            return null;
+        }
+        if (remaining.isEmpty()) {
+            return Type.NEVER;
+        }
+        return makeUnion(remaining);
+    }
+
+    private Type inferExpr(ExprNode expr, Env env, FunctionContext ctx) {
+        if (expr instanceof LiteralNode literal) {
+            Object value = literal.value();
+            if (value instanceof Long) {
+                return Type.INT;
+            }
+            if (value instanceof Double) {
+                return Type.FLOAT;
+            }
+            if (value instanceof Boolean) {
+                return Type.BOOL;
+            }
+            if (value instanceof String) {
+                return Type.TEXT;
+            }
+            if (value == RastaValues.UNIT) {
+                return Type.UNIT;
+            }
+            return Type.DYNAMIC;
+        }
+        if (expr instanceof VarNode var) {
+            Binding binding = env.lookup(var.name());
+            if (binding == null) {
+                throw error(var, "unbound: " + var.name() + "; declare it before use");
+            }
+            return simplify(instantiate(binding.scheme));
+        }
+        if (expr instanceof VarDeclNode decl) {
+            return checkVarDecl(decl, env, ctx);
+        }
+        if (expr instanceof AssignNode assign) {
+            return checkAssign(assign, env, ctx);
+        }
+        if (expr instanceof UnaryNode unary) {
+            Type operand = inferExpr(unary.operand(), env, ctx);
+            return switch (unary.op()) {
+                case "!" -> {
+                    checkSubtype(operand, Type.BOOL, unary.operand().line(), unary.operand().column(),
+                            "operand of !");
+                    yield Type.BOOL;
+                }
+                case "-" -> unaryMinus(operand, unary);
+                default -> throw error(unary, "unknown unary operator: " + unary.op());
+            };
+        }
+        if (expr instanceof BinaryNode binary) {
+            return inferBinary(binary, env, ctx);
+        }
+        if (expr instanceof CallNode call) {
+            return inferCall(call, env, ctx);
+        }
+        if (expr instanceof FieldNode field) {
+            return inferField(field, env, ctx);
+        }
+        if (expr instanceof TupleNode tuple) {
+            List<Type> items = new ArrayList<>();
+            for (ExprNode item : tuple.items()) {
+                items.add(inferExpr(item, env, ctx));
+            }
+            return new Type.TupleType(items);
+        }
+        if (expr instanceof StructLitNode literal) {
+            return inferStructLiteral(literal, env, ctx);
+        }
+        if (expr instanceof IfNode ifNode) {
+            Cond cond = checkCondition(ifNode.cond(), env, ctx);
+            Type thenType = checkBlock(ifNode.thenBranch(), cond.thenEnv, ctx);
+            Type elseType;
+            if (ifNode.elseBranch() == null) {
+                elseType = Type.UNIT;
+            } else if (ifNode.elseBranch() instanceof BlockNode elseBlock) {
+                elseType = checkBlock(elseBlock, cond.elseEnv, ctx);
+            } else {
+                elseType = inferExpr(ifNode.elseBranch(), cond.elseEnv, ctx);
+            }
+            return joinTypes(thenType, elseType);
+        }
+        if (expr instanceof WhileNode whileNode) {
+            checkCondition(whileNode.condition(), env, ctx);
+            checkBlock(whileNode.body(), env, ctx);
+            return Type.UNIT;
+        }
+        if (expr instanceof BlockNode block) {
+            return checkBlock(block, env, ctx);
+        }
+        if (expr instanceof MatchNode match) {
+            return inferMatch(match, env, ctx);
+        }
+        if (expr instanceof ReturnNode ret) {
+            if (ctx == null) {
+                throw error(ret, "return outside fn");
+            }
+            Type valueType = inferExpr(ret.value(), env, ctx);
+            if (ctx.annotated) {
+                checkSubtype(valueType, ctx.returnType, ret.value().line(), ret.value().column(),
+                        "return in fn " + ctx.name);
+            } else {
+                ctx.returnTypes.add(valueType);
+            }
+            return Type.NEVER;
+        }
+        if (expr instanceof LambdaNode lambda) {
+            return inferLambda(lambda, env, ctx);
+        }
+        if (expr instanceof FunctionDeclNode decl) {
+            return checkFunctionStatement(decl, env);
+        }
+        if (expr instanceof DreadNode dread) {
+            for (SpawnNode spawn : dread.spawns()) {
+                checkBlock(spawn.body(), env, ctx);
+            }
+            return Type.UNIT;
+        }
+        if (expr instanceof QuestionNode question) {
+            Type inner = simplify(inferExpr(question.inner(), env, ctx));
+            if (inner == Type.DYNAMIC) {
+                return Type.DYNAMIC;
+            }
+            Type.ErrType runtimeErr = new Type.ErrType(runtimeExceptionType());
+            if (inner instanceof Type.UnionType union) {
+                boolean has = false;
+                for (Type member : union.members) {
+                    if (member instanceof Type.ErrType err && err.payload != null
+                            && sameTypeNoBind(err.payload, runtimeErr.payload)) {
+                        has = true;
+                    }
+                }
+                if (has) {
+                    return inner;
+                }
+                List<Type> members = new ArrayList<>(union.members);
+                members.add(runtimeErr);
+                return makeUnion(members);
+            }
+            if (inner instanceof Type.ErrType) {
+                return inner;
+            }
+            return makeUnion(List.of(inner, runtimeErr));
+        }
+        if (expr instanceof UnwrapNode unwrap) {
+            return unwrapType(inferExpr(unwrap.inner(), env, ctx));
+        }
+        if (expr instanceof IsNode is) {
+            inferExpr(is.expr(), env, ctx);
+            resolveType(is.type(), true);
+            return Type.BOOL;
+        }
+        if (expr instanceof EnumDeclNode || expr instanceof StructDeclNode
+                || expr instanceof UnionDeclNode) {
+            return Type.UNIT;
+        }
+        throw error(expr, "unsupported expression in type checker: "
+                + expr.getClass().getSimpleName());
+    }
+
+    private Type runtimeExceptionType() {
+        Type.Named existing = namedTypes.get("RuntimeException");
+        if (existing == null) {
+            existing = new Type.Named("RuntimeException", Type.Kind.EXCEPTION);
+            namedTypes.put("RuntimeException", existing);
+        }
+        return existing;
+    }
+
+    private Type unwrapType(Type type) {
+        type = simplify(type);
+        if (type == Type.DYNAMIC || type == Type.NEVER || type instanceof Type.Var) {
+            return type;
+        }
+        if (type instanceof Type.ErrType) {
+            return Type.NEVER;
+        }
+        if (type instanceof Type.UnionType union) {
+            List<Type> remaining = new ArrayList<>();
+            boolean removed = false;
+            for (Type member : union.members) {
+                if (member instanceof Type.ErrType) {
+                    removed = true;
+                } else {
+                    remaining.add(member);
+                }
+            }
+            if (!removed) {
+                return union;
+            }
+            if (remaining.isEmpty()) {
+                return Type.NEVER;
+            }
+            return makeUnion(remaining);
+        }
+        return type;
+    }
+
+    private Type unaryMinus(Type operand, UnaryNode node) {
+        operand = simplify(operand);
+        if (operand == Type.DYNAMIC || operand == Type.NEVER) {
+            return operand;
+        }
+        if (operand instanceof Type.Var) {
+            addConstraint(operand, Type.NUMERIC, node.line(), node.column(), "unary -");
+            return operand;
+        }
+        if (isNumericType(operand)) {
+            return operand instanceof Type.UnionType ? numericResultType(operand) : operand;
+        }
+        throw error(node, "-: want a number, got " + format(operand));
+    }
+
+    private Type inferLambda(LambdaNode lambda, Env env, FunctionContext ctx) {
+        List<Type> paramTypes = new ArrayList<>();
+        TypeSyntax[] annotations = lambda.paramTypes();
+        for (int i = 0; i < lambda.params().length; i++) {
+            TypeSyntax annotation = annotations == null ? null : annotations[i];
+            paramTypes.add(annotation == null ? freshVar() : resolveType(annotation, false));
+        }
+        Type returnType = lambda.returnType() == null
+                ? freshVar() : resolveType(lambda.returnType(), false);
+        Env lambdaEnv = new Env(env);
+        for (int i = 0; i < lambda.params().length; i++) {
+            String name = lambda.params()[i];
+            lambdaEnv.define(name, new Binding(name, Scheme.mono(paramTypes.get(i)), false));
+        }
+        boolean annotated = lambda.returnType() != null;
+        FunctionContext fctx = new FunctionContext("lambda", returnType, annotated);
+        Type bodyType = checkBlock(lambda.body(), lambdaEnv, fctx);
+        finalizeReturnType("lambda", returnType, annotated, fctx.returnTypes, bodyType,
+                lambda.body().line(), lambda.body().column());
+        return new Type.FnType(paramTypes, returnType);
+    }
+
+    private boolean isNumericType(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Named named) {
+            return named.kind == Type.Kind.INT || named.kind == Type.Kind.FLOAT;
+        }
+        if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                if (!isNumericType(member)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private Type numericResultType(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Var) {
+            return type;
+        }
+        if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                Type resolved = simplify(member);
+                if (resolved instanceof Type.Named named && named.kind == Type.Kind.FLOAT) {
+                    return Type.FLOAT;
+                }
+            }
+            return Type.INT;
+        }
+        return type;
+    }
+
+    private Type numericOp(String op, Type left, Type right, ExprNode node) {
+        left = simplify(left);
+        right = simplify(right);
+        if (left == Type.NEVER || right == Type.NEVER) {
+            return Type.NEVER;
+        }
+        if (left instanceof Type.Var lv) {
+            if (right instanceof Type.Var rv) {
+                addConstraint(lv, Type.NUMERIC, node.line(), node.column(), op);
+                addConstraint(rv, Type.NUMERIC, node.line(), node.column(), op);
+                unify(lv, rv, node.line(), node.column(), op);
+                return simplify(lv);
+            }
+            if (!isNumericType(right)) {
+                throw error(node, op + ": want numbers, got " + format(left) + " and " + format(right));
+            }
+            addConstraint(lv, Type.NUMERIC, node.line(), node.column(), op);
+            unify(lv, right, node.line(), node.column(), op);
+            return numericResultType(right);
+        }
+        if (right instanceof Type.Var rv) {
+            if (!isNumericType(left)) {
+                throw error(node, op + ": want numbers, got " + format(left) + " and " + format(right));
+            }
+            addConstraint(rv, Type.NUMERIC, node.line(), node.column(), op);
+            unify(rv, left, node.line(), node.column(), op);
+            return numericResultType(left);
+        }
+        if (!isNumericType(left) || !isNumericType(right)) {
+            throw error(node, op + ": want numbers, got " + format(left) + " and " + format(right));
+        }
+        boolean hasFloat = hasFloatMember(left) || hasFloatMember(right);
+        return hasFloat ? Type.FLOAT : Type.INT;
+    }
+
+    private boolean hasFloatMember(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Named named) {
+            return named.kind == Type.Kind.FLOAT;
+        }
+        if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                if (hasFloatMember(member)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private Type inferBinary(BinaryNode binary, Env env, FunctionContext ctx) {
+        String op = binary.op();
+        Type left = simplify(inferExpr(binary.left(), env, ctx));
+        Type right = simplify(inferExpr(binary.right(), env, ctx));
+        return switch (op) {
+            case "+" -> {
+                if (left == Type.NEVER || right == Type.NEVER) {
+                    yield Type.NEVER;
+                }
+                if (isText(left) || isText(right)) {
+                    yield Type.TEXT;
+                }
+                if (left == Type.DYNAMIC || right == Type.DYNAMIC) {
+                    yield Type.DYNAMIC;
+                }
+                yield numericOp("+", left, right, binary);
+            }
+            case "-", "*", "/", "%" -> {
+                if (left == Type.NEVER || right == Type.NEVER) {
+                    yield Type.NEVER;
+                }
+                if (left == Type.DYNAMIC || right == Type.DYNAMIC) {
+                    yield Type.DYNAMIC;
+                }
+                yield numericOp(op, left, right, binary);
+            }
+            case "<", "<=", ">", ">=" -> {
+                inferOrder(op, left, right, binary);
+                yield Type.BOOL;
+            }
+            case "==", "!=" -> {
+                inferEquality(op, left, right, binary);
+                yield Type.BOOL;
+            }
+            case "&&", "||" -> {
+                checkSubtype(left, Type.BOOL, binary.left().line(), binary.left().column(),
+                        "left operand of " + op);
+                checkSubtype(right, Type.BOOL, binary.right().line(), binary.right().column(),
+                        "right operand of " + op);
+                yield Type.BOOL;
+            }
+            default -> throw error(binary, "unknown operator: " + op);
+        };
+    }
+
+    private boolean isText(Type type) {
+        return type instanceof Type.Named named && named.kind == Type.Kind.TEXT;
+    }
+
+    private boolean isEnum(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Named named) {
+            return named.kind == Type.Kind.ENUM;
+        }
+        if (type instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                if (!isEnum(member)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void inferOrder(String op, Type left, Type right, BinaryNode node) {
+        left = simplify(left);
+        right = simplify(right);
+        if (left == Type.NEVER || right == Type.NEVER
+                || left == Type.DYNAMIC || right == Type.DYNAMIC) {
+            return;
+        }
+        if (left instanceof Type.Var lv) {
+            if (right instanceof Type.Var rv) {
+                addConstraint(lv, Type.NUMERIC, node.line(), node.column(), op);
+                addConstraint(rv, Type.NUMERIC, node.line(), node.column(), op);
+                unify(lv, rv, node.line(), node.column(), op);
+                return;
+            }
+            if (isText(right)) {
+                unify(lv, right, node.line(), node.column(), op);
+                return;
+            }
+            if (isEnum(right)) {
+                unify(lv, right, node.line(), node.column(), op);
+                return;
+            }
+            if (isNumericType(right)) {
+                addConstraint(lv, Type.NUMERIC, node.line(), node.column(), op);
+                unify(lv, right, node.line(), node.column(), op);
+                return;
+            }
+            throw error(node, op + ": want two numbers, Texts, or same-type enums, got "
+                    + format(left) + " and " + format(right));
+        }
+        if (right instanceof Type.Var rv) {
+            if (isText(left)) {
+                unify(rv, left, node.line(), node.column(), op);
+                return;
+            }
+            if (isEnum(left)) {
+                unify(rv, left, node.line(), node.column(), op);
+                return;
+            }
+            if (isNumericType(left)) {
+                addConstraint(rv, Type.NUMERIC, node.line(), node.column(), op);
+                unify(rv, left, node.line(), node.column(), op);
+                return;
+            }
+            throw error(node, op + ": want two numbers, Texts, or same-type enums, got "
+                    + format(left) + " and " + format(right));
+        }
+        if (isNumericType(left) && isNumericType(right)) {
+            return;
+        }
+        if (isText(left) && isText(right)) {
+            return;
+        }
+        if (isEnum(left) && isEnum(right)) {
+            checkEnumPair(op, left, right, node);
+            return;
+        }
+        throw error(node, op + ": want two numbers, Texts, or same-type enums, got "
+                + format(left) + " and " + format(right));
+    }
+
+    private void checkEnumPair(String op, Type left, Type right, ExprNode node) {
+        List<Type> leftMembers = enumMembers(left);
+        List<Type> rightMembers = enumMembers(right);
+        for (Type lm : leftMembers) {
+            for (Type rm : rightMembers) {
+                if (!sameTypeNoBind(lm, rm)) {
+                    throw error(node, op + ": enum types differ: " + format(lm) + " and " + format(rm));
+                }
+            }
+        }
+    }
+
+    private List<Type> enumMembers(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.UnionType union) {
+            return union.members;
+        }
+        return List.of(type);
+    }
+
+    private void inferEquality(String op, Type left, Type right, BinaryNode node) {
+        left = simplify(left);
+        right = simplify(right);
+        if (left == Type.NEVER || right == Type.NEVER
+                || left == Type.DYNAMIC || right == Type.DYNAMIC) {
+            return;
+        }
+        if (left instanceof Type.Var lv) {
+            if (right instanceof Type.Var rv && lv == rv) {
+                return;
+            }
+            unify(lv, right, node.line(), node.column(), op);
+            return;
+        }
+        if (right instanceof Type.Var rv) {
+            unify(rv, left, node.line(), node.column(), op);
+            return;
+        }
+        if (left instanceof Type.Named ln && right instanceof Type.Named rn) {
+            if (ln.kind == Type.Kind.ENUM || rn.kind == Type.Kind.ENUM) {
+                if (ln.kind != rn.kind) {
+                    throw error(node, op + ": cannot compare enum " + format(left)
+                            + " with " + format(right));
+                }
+                if (!ln.name.equals(rn.name)) {
+                    throw error(node, op + ": enum types differ: " + format(left)
+                            + " and " + format(right));
+                }
+                return;
+            }
+        }
+        if (eqCompatible(left, right)) {
+            return;
+        }
+        throw error(node, op + ": cannot compare " + format(left) + " with " + format(right));
+    }
+
+    // ------------------------------------------------------------------
+    // Conditions and narrowing
+    // ------------------------------------------------------------------
+
+    private Cond checkCondition(ExprNode expr, Env env, FunctionContext ctx) {
+        if (expr instanceof IsNode is) {
+            inferExpr(is, env, ctx);
+            if (is.expr() instanceof VarNode var) {
+                Binding binding = env.lookup(var.name());
+                if (binding != null) {
+                    Type current = simplify(instantiate(binding.scheme));
+                    Type widened = binding.widenedType != null
+                            ? simplify(binding.widenedType) : current;
+                    Type target = resolveType(is.type(), true);
+                    Type thenType = narrowThen(current, is.type(), target);
+                    Type elseType = narrowElse(current, is.type(), target);
+                    Type widen = binding.mutable ? widened : null;
+                    Env thenEnv = overrideType(env, var.name(), binding, thenType, widen);
+                    Env elseEnv = overrideType(env, var.name(), binding, elseType, widen);
+                    return new Cond(thenEnv, elseEnv);
+                }
+            }
+            return new Cond(env, env);
+        }
+        if (expr instanceof UnaryNode unary && "!".equals(unary.op())
+                && unary.operand() instanceof IsNode is) {
+            Cond inner = checkCondition(is, env, ctx);
+            return new Cond(inner.elseEnv, inner.thenEnv);
+        }
+        if (expr instanceof BinaryNode binary && "&&".equals(binary.op())) {
+            Cond left = checkCondition(binary.left(), env, ctx);
+            Cond right = checkCondition(binary.right(), left.thenEnv, ctx);
+            return new Cond(right.thenEnv, env);
+        }
+        if (expr instanceof BinaryNode binary && "||".equals(binary.op())) {
+            Cond left = checkCondition(binary.left(), env, ctx);
+            Cond right = checkCondition(binary.right(), left.elseEnv, ctx);
+            return new Cond(env, right.elseEnv);
+        }
+        Type type = inferExpr(expr, env, ctx);
+        checkSubtype(type, Type.BOOL, expr.line(), expr.column(), "condition");
+        return new Cond(env, env);
+    }
+
+    private Env overrideType(Env env, String name, Binding original, Type narrowed,
+            Type widenedType) {
+        Env branch = new Env(env);
+        Binding overridden = new Binding(name, Scheme.mono(narrowed), original.mutable,
+                true, widenedType);
+        branch.define(name, overridden);
+        return branch;
+    }
+
+    private boolean isErrSyntax(TypeSyntax syntax) {
+        if (syntax instanceof TypeSyntax.Named named) {
+            return named.name().equals("Err") && named.args().isEmpty();
+        }
+        return false;
+    }
+
+    private boolean matchesNarrow(Type member, TypeSyntax syntax, Type target) {
+        member = simplify(member);
+        if (isErrSyntax(syntax)) {
+            return member instanceof Type.ErrType;
+        }
+        return isSubtype(member, target);
+    }
+
+    private Type narrowThen(Type current, TypeSyntax syntax, Type target) {
+        current = simplify(current);
+        if (current == Type.NEVER) {
+            return Type.NEVER;
+        }
+        if (current instanceof Type.Var) {
+            return isErrSyntax(syntax) ? Type.ERR_ANY : target;
+        }
+        if (current == Type.DYNAMIC) {
+            return isErrSyntax(syntax) ? Type.ERR_ANY : target;
+        }
+        if (current instanceof Type.UnionType union) {
+            List<Type> matching = new ArrayList<>();
+            for (Type member : union.members) {
+                if (matchesNarrow(member, syntax, target)) {
+                    addUniqueType(matching, simplify(member));
+                }
+            }
+            if (matching.isEmpty()) {
+                return Type.NEVER;
+            }
+            return makeUnion(matching);
+        }
+        if (matchesNarrow(current, syntax, target)) {
+            return current;
+        }
+        return Type.NEVER;
+    }
+
+    private Type narrowElse(Type current, TypeSyntax syntax, Type target) {
+        current = simplify(current);
+        if (current == Type.NEVER) {
+            return Type.NEVER;
+        }
+        if (current instanceof Type.Var) {
+            return current;
+        }
+        if (current == Type.DYNAMIC) {
+            return Type.DYNAMIC;
+        }
+        if (current instanceof Type.UnionType union) {
+            List<Type> remaining = new ArrayList<>();
+            for (Type member : union.members) {
+                if (!matchesNarrow(member, syntax, target)) {
+                    addUniqueType(remaining, simplify(member));
+                }
+            }
+            if (remaining.isEmpty()) {
+                return Type.NEVER;
+            }
+            return makeUnion(remaining);
+        }
+        if (matchesNarrow(current, syntax, target)) {
+            return Type.NEVER;
+        }
+        return current;
+    }
+
+    // ------------------------------------------------------------------
+    // Calls, builtins, fields, struct literals
+    // ------------------------------------------------------------------
+
+    private String calleeLabel(ExprNode callee) {
+        if (callee instanceof VarNode var) {
+            return var.name();
+        }
+        if (callee instanceof FieldNode field) {
+            if (field.base() instanceof VarNode base) {
+                return base.name() + "." + field.field();
+            }
+            return field.field();
+        }
+        return "fn";
+    }
+
+    private Type inferCall(CallNode call, Env env, FunctionContext ctx) {
+        Type calleeType = simplify(inferExpr(call.callee(), env, ctx));
+        ExprNode[] argNodes = call.args();
+        List<Type> argTypes = new ArrayList<>();
+        for (ExprNode arg : argNodes) {
+            argTypes.add(inferExpr(arg, env, ctx));
+        }
+        String label = calleeLabel(call.callee());
+        return applyCallable(calleeType, argTypes, argNodes, call, label);
+    }
+
+    private Type applyCallable(Type calleeType, List<Type> argTypes, ExprNode[] argNodes,
+            CallNode call, String label) {
+        calleeType = simplify(calleeType);
+        if (calleeType instanceof Type.BuiltinType builtin) {
+            return checkBuiltin(builtin.name, null, argTypes, argNodes, call);
+        }
+        if (calleeType instanceof Type.BoundBuiltinType bound) {
+            return checkBuiltin(bound.name, simplify(bound.receiver), argTypes, argNodes, call);
+        }
+        if (calleeType == Type.DYNAMIC) {
+            return Type.DYNAMIC;
+        }
+        if (calleeType == Type.NEVER) {
+            return Type.NEVER;
+        }
+        if (calleeType instanceof Type.Var v && v.instance == null) {
+            Type result = freshVar();
+            Type.FnType fn = new Type.FnType(new ArrayList<>(argTypes), result);
+            unify(v, fn, call.line(), call.column(), "call to " + label);
+            return result;
+        }
+        if (calleeType instanceof Type.UnionType union) {
+            List<Type> results = new ArrayList<>();
+            for (Type member : union.members) {
+                Type memberType = simplify(member);
+                if (!(memberType instanceof Type.FnType) && !(memberType instanceof Type.Var)
+                        && memberType != Type.DYNAMIC) {
+                    throw error(call, label + " is not a fn: has type " + format(calleeType));
+                }
+                results.add(applyCallable(memberType, argTypes, argNodes, call, label));
+            }
+            return makeUnion(results);
+        }
+        if (calleeType instanceof Type.Named named && named.kind == Type.Kind.FUNCTION) {
+            return Type.DYNAMIC;
+        }
+        if (calleeType instanceof Type.FnType fn) {
+            if (fn.params.size() != argTypes.size()) {
+                throw error(call, label + " wants " + fn.params.size() + " args, got "
+                        + argTypes.size());
+            }
+            prebindNumericParams(fn, argTypes);
+            for (int i = 0; i < fn.params.size(); i++) {
+                ExprNode argNode = i < argNodes.length ? argNodes[i] : call;
+                checkSubtype(argTypes.get(i), fn.params.get(i), argNode.line(), argNode.column(),
+                        "argument " + (i + 1) + " of " + label);
+            }
+            return fn.result;
+        }
+        throw error(call, label + " is not a fn: has type " + format(calleeType));
+    }
+
+    private void prebindNumericParams(Type.FnType fn, List<Type> argTypes) {
+        for (int i = 0; i < fn.params.size(); i++) {
+            Type expected = simplify(fn.params.get(i));
+            if (!(expected instanceof Type.Var v) || v.instance != null
+                    || !v.hasConstraint(Type.NUMERIC)) {
+                continue;
+            }
+            boolean anyFloat = false;
+            boolean allNumeric = true;
+            boolean sawDynamic = false;
+            for (int j = i; j < fn.params.size(); j++) {
+                if (simplify(fn.params.get(j)) != v) {
+                    continue;
+                }
+                Type actual = simplify(argTypes.get(j));
+                if (actual == Type.DYNAMIC || actual == Type.NEVER) {
+                    sawDynamic = true;
+                    continue;
+                }
+                if (actual instanceof Type.Var) {
+                    allNumeric = false;
+                    break;
+                }
+                if (!isNumericType(actual)) {
+                    allNumeric = false;
+                    break;
+                }
+                if (hasFloatMember(actual)) {
+                    anyFloat = true;
+                }
+            }
+            if (allNumeric && !sawDynamic) {
+                bindVar(v, anyFloat ? Type.FLOAT : Type.INT, 1, 1, "numeric argument");
+            }
+        }
+    }
+
+    private Type checkBuiltin(String name, Type receiver, List<Type> argTypes, ExprNode[] argNodes,
+            CallNode call) {
+        boolean bound = receiver != null;
+        List<Type> fullArgs = new ArrayList<>();
+        if (bound) {
+            fullArgs.add(receiver);
+        }
+        fullArgs.addAll(argTypes);
+        int got = argTypes.size();
+        switch (name) {
+            case "print": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                return Type.UNIT;
+            }
+            case "panic": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "panic");
+                return Type.NEVER;
+            }
+            case "Err": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                return new Type.ErrType(simplify(fullArgs.get(0)));
+            }
+            case "len": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                Type value = simplify(fullArgs.get(0));
+                if (value == Type.DYNAMIC || value == Type.NEVER || value instanceof Type.Var) {
+                    return Type.INT;
+                }
+                if (isText(value) || value instanceof Type.TupleType) {
+                    return Type.INT;
+                }
+                if (value instanceof Type.UnionType union) {
+                    for (Type member : union.members) {
+                        Type simplified = simplify(member);
+                        if (!isText(simplified) && !(simplified instanceof Type.TupleType)
+                                && simplified != Type.DYNAMIC) {
+                            throw error(call, "len: want Text or Tuple, got " + format(value));
+                        }
+                    }
+                    return Type.INT;
+                }
+                throw error(call, "len: want Text or Tuple, got " + format(value));
+            }
+            case "ord": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                requireEnumValue("ord", simplify(fullArgs.get(0)), call);
+                return Type.INT;
+            }
+            case "succ":
+            case "pred": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                Type value = simplify(fullArgs.get(0));
+                requireEnumValue(name, value, call);
+                return value;
+            }
+            case "discriminant": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                Type value = simplify(fullArgs.get(0));
+                if (value == Type.DYNAMIC || value == Type.NEVER) {
+                    return Type.DYNAMIC;
+                }
+                if (value instanceof Type.Var v && v.instance == null) {
+                    v.constraints.add(Type.UNION);
+                    if (unionList.size() == 1) {
+                        UnionInfo only = unionList.get(0);
+                        unify(v, only.type, call.line(), call.column(), "discriminant");
+                        return only.tagType;
+                    }
+                    return Type.DYNAMIC;
+                }
+                if (value instanceof Type.Named named && named.kind == Type.Kind.UNION) {
+                    UnionInfo info = unions.get(named.name);
+                    if (info != null) {
+                        return info.tagType;
+                    }
+                }
+                throw error(call, "discriminant: want union, got " + format(value));
+            }
+            case "reflect": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                return Type.REFLECTION;
+            }
+            case "javaClass": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "javaClass");
+                return Type.JAVA_CLASS;
+            }
+            case "channel": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return Type.CHANNEL;
+            }
+            case "atomic": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.INT, pos[0], pos[1], "atomic");
+                return Type.ATOMIC;
+            }
+            case "put":
+            case "send": {
+                requireArity(name, 1, got, call);
+                requireChannel(name, receiver, call);
+                return Type.UNIT;
+            }
+            case "take":
+            case "recv": {
+                requireArity(name, 0, got, call);
+                requireChannel(name, receiver, call);
+                return Type.DYNAMIC;
+            }
+            case "get": {
+                requireArity(name, 0, got, call);
+                requireAtomic(name, receiver, call);
+                return Type.INT;
+            }
+            case "incrementAndGet": {
+                requireArity(name, 0, got, call);
+                requireAtomic(name, receiver, call);
+                return Type.INT;
+            }
+            case "addAndGet": {
+                requireArity(name, 1, got, call);
+                requireAtomic(name, receiver, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(1), Type.INT, pos[0], pos[1], name);
+                return Type.INT;
+            }
+            default:
+                throw error(call, "unknown builtin: " + name);
+        }
+    }
+
+    private int[] argPos(ExprNode[] argNodes, int index, CallNode fallback, boolean bound) {
+        if (argNodes != null && index < argNodes.length) {
+            ExprNode node = argNodes[index];
+            return new int[] {node.line(), node.column()};
+        }
+        return new int[] {fallback.line(), fallback.column()};
+    }
+
+    private void requireArity(String name, int want, int got, CallNode call) {
+        if (want != got) {
+            throw error(call, name + " wants " + want + " args, got " + got);
+        }
+    }
+
+    private void requireChannel(String name, Type receiver, CallNode call) {
+        receiver = simplify(receiver);
+        if (receiver == Type.DYNAMIC || receiver == Type.NEVER) {
+            return;
+        }
+        if (receiver instanceof Type.Var v && v.instance == null) {
+            unify(v, Type.CHANNEL, call.line(), call.column(), name);
+            return;
+        }
+        if (receiver instanceof Type.Named named && named.kind == Type.Kind.CHANNEL) {
+            return;
+        }
+        throw error(call, name + ": want Channel, got " + format(receiver));
+    }
+
+    private void requireAtomic(String name, Type receiver, CallNode call) {
+        receiver = simplify(receiver);
+        if (receiver == Type.DYNAMIC || receiver == Type.NEVER) {
+            return;
+        }
+        if (receiver instanceof Type.Var v && v.instance == null) {
+            unify(v, Type.ATOMIC, call.line(), call.column(), name);
+            return;
+        }
+        if (receiver instanceof Type.Named named && named.kind == Type.Kind.ATOMIC) {
+            return;
+        }
+        throw error(call, name + ": want Atomic, got " + format(receiver));
+    }
+
+    private void requireEnumValue(String name, Type value, CallNode call) {
+        if (value == Type.DYNAMIC || value == Type.NEVER) {
+            return;
+        }
+        if (value instanceof Type.Var v && v.instance == null) {
+            v.constraints.add(Type.ENUM);
+            return;
+        }
+        if (isEnum(value)) {
+            return;
+        }
+        throw error(call, name + ": want enum, got " + format(value));
+    }
+
+    private Type inferField(FieldNode field, Env env, FunctionContext ctx) {
+        Type base = simplify(inferExpr(field.base(), env, ctx));
+        String name = field.field();
+        if (base == Type.NEVER) {
+            return Type.NEVER;
+        }
+        if (base == Type.DYNAMIC) {
+            if ("reflect".equals(name)) {
+                return new Type.BoundBuiltinType("reflect", Type.DYNAMIC);
+            }
+            return Type.DYNAMIC;
+        }
+        if (base instanceof Type.Var v && v.instance == null) {
+            Type method = tryBoundMethod(field, env, base);
+            if (method != null) {
+                return method;
+            }
+            Type nativeMethod = tryNativeMethod(name, base, field);
+            if (nativeMethod != null) {
+                return nativeMethod;
+            }
+            if (isTupleIndex(name)) {
+                int index = Integer.parseInt(name);
+                List<Type> items = new ArrayList<>();
+                for (int i = 0; i <= index; i++) {
+                    items.add(freshVar());
+                }
+                Type.TupleType tuple = new Type.TupleType(items);
+                unify(v, tuple, field.line(), field.column(), "tuple index ." + name);
+                return items.get(index);
+            }
+            StructInfo unique = uniqueStructWithField(name);
+            if (unique != null) {
+                unify(v, unique.type, field.line(), field.column(), "field ." + name);
+                return unique.fieldMap.get(name);
+            }
+            StructInfo anyStruct = structDeclaringField(name);
+            if (anyStruct != null) {
+                throw error(field, "cannot infer struct type for field ." + name
+                        + "; annotate the value as a struct type");
+            }
+            // Unannotated values can come from dynamic FFI or reflection (for
+            // example a clock handle passed into a helper). Keep method access
+            // open on an otherwise unconstrained type variable.
+            return Type.DYNAMIC;
+        }
+        if (base instanceof Type.Named named) {
+            if (named.kind == Type.Kind.STRUCT) {
+                StructInfo info = structs.get(named.name);
+                if (info != null && info.fieldMap.containsKey(name)) {
+                    return info.fieldMap.get(name);
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "struct " + named.name + " has no field ." + name);
+            }
+            if (named.kind == Type.Kind.TEXT) {
+                if ("length".equals(name)) {
+                    return Type.INT;
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "Text has no field ." + name);
+            }
+            if (named.kind == Type.Kind.ATOMIC) {
+                Type nativeMethod = tryNativeMethod(name, base, field);
+                if (nativeMethod != null) {
+                    return nativeMethod;
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "Atomic has no field ." + name);
+            }
+            if (named.kind == Type.Kind.CHANNEL) {
+                Type nativeMethod = tryNativeMethod(name, base, field);
+                if (nativeMethod != null) {
+                    return nativeMethod;
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "Channel has no field ." + name);
+            }
+            if (named.kind == Type.Kind.REFLECTION) {
+                Type reflectionField = reflectionFieldType(name);
+                if (reflectionField != null) {
+                    return reflectionField;
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "Reflection has no field ." + name);
+            }
+            if (named.kind == Type.Kind.JAVA_CLASS || named.kind == Type.Kind.JAVA_OBJECT
+                    || named.kind == Type.Kind.FOREIGN_FN) {
+                if ("reflect".equals(name)) {
+                    return new Type.BoundBuiltinType("reflect", base);
+                }
+                return Type.DYNAMIC;
+            }
+            Type method = tryBoundMethod(field, env, base);
+            if (method != null) {
+                return method;
+            }
+            throw error(field, "no field ." + name + " on " + format(base));
+        }
+        if (base instanceof Type.TupleType tuple) {
+            if (isTupleIndex(name)) {
+                int index = Integer.parseInt(name);
+                if (index >= 0 && index < tuple.items.size()) {
+                    return tuple.items.get(index);
+                }
+                throw error(field, "tuple has no index ." + name
+                        + " (size " + tuple.items.size() + ")");
+            }
+            Type method = tryBoundMethod(field, env, base);
+            if (method != null) {
+                return method;
+            }
+            throw error(field, "tuple has no field ." + name
+                    + " (size " + tuple.items.size() + ")");
+        }
+        if (base instanceof Type.ErrType err) {
+            if ("value".equals(name)) {
+                return err.payload == null ? Type.DYNAMIC : err.payload;
+            }
+            Type method = tryBoundMethod(field, env, base);
+            if (method != null) {
+                return method;
+            }
+            throw error(field, "Err has no field ." + name);
+        }
+        if (base instanceof Type.Meta meta) {
+            if (meta.kind == Type.Kind.UNION) {
+                UnionInfo info = unions.get(meta.target.name);
+                if (info != null) {
+                    if ("Tag".equals(name)) {
+                        return new Type.Meta(info.tagType, Type.Kind.ENUM);
+                    }
+                    if (info.payloadTypes.containsKey(name)) {
+                        List<Type> payload = info.payloadTypes.get(name);
+                        if (payload.isEmpty()) {
+                            return info.type;
+                        }
+                        return new Type.FnType(payload, info.type);
+                    }
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "union " + meta.target.name + " has no variant " + name);
+            }
+            if (meta.kind == Type.Kind.ENUM) {
+                EnumInfo info = enums.get(meta.target.name);
+                if (info != null && info.variants.contains(name)) {
+                    return meta.target;
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "enum " + meta.target.name + " has no variant " + name);
+            }
+            if (meta.kind == Type.Kind.STRUCT) {
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, "struct type " + meta.target.name + " has no field ." + name);
+            }
+            Type method = tryBoundMethod(field, env, base);
+            if (method != null) {
+                return method;
+            }
+            throw error(field, "no field ." + name + " on type " + meta.target.name);
+        }
+        Type method = tryBoundMethod(field, env, base);
+        if (method != null) {
+            return method;
+        }
+        throw error(field, "no field ." + name + " on " + format(base));
+    }
+
+    private boolean isTupleIndex(String name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if (!Character.isDigit(name.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Type tryNativeMethod(String name, Type receiver, FieldNode field) {
+        Type simplified = simplify(receiver);
+        if (simplified instanceof Type.Var v && v.instance == null) {
+            switch (name) {
+                case "put", "send", "take", "recv" -> {
+                    unify(v, Type.CHANNEL, field.line(), field.column(), "method ." + name);
+                    return new Type.BoundBuiltinType(name, Type.CHANNEL);
+                }
+                case "get", "incrementAndGet", "addAndGet" -> {
+                    unify(v, Type.ATOMIC, field.line(), field.column(), "method ." + name);
+                    return new Type.BoundBuiltinType(name, Type.ATOMIC);
+                }
+                default -> {
+                    return null;
+                }
+            }
+        }
+        if (simplified instanceof Type.Named named) {
+            if (named.kind == Type.Kind.CHANNEL
+                    && (name.equals("put") || name.equals("send") || name.equals("take")
+                            || name.equals("recv"))) {
+                return new Type.BoundBuiltinType(name, simplified);
+            }
+            if (named.kind == Type.Kind.ATOMIC
+                    && (name.equals("get") || name.equals("incrementAndGet")
+                            || name.equals("addAndGet"))) {
+                return new Type.BoundBuiltinType(name, simplified);
+            }
+        }
+        return null;
+    }
+
+    private Type tryBoundMethod(FieldNode field, Env env, Type receiver) {
+        Binding binding = env.lookup(field.field());
+        if (binding == null) {
+            return null;
+        }
+        Type methodType = simplify(instantiate(binding.scheme));
+        if (methodType instanceof Type.BuiltinType builtin) {
+            return new Type.BoundBuiltinType(builtin.name, receiver);
+        }
+        if (methodType instanceof Type.FnType fn) {
+            if (fn.params.isEmpty()) {
+                return null;
+            }
+            checkSubtype(receiver, fn.params.get(0), field.line(), field.column(),
+                    "receiver of ." + field.field());
+            List<Type> rest = new ArrayList<>(fn.params.subList(1, fn.params.size()));
+            return new Type.FnType(rest, fn.result);
+        }
+        return null;
+    }
+
+    private StructInfo uniqueStructWithField(String name) {
+        StructInfo found = null;
+        for (StructInfo info : structList) {
+            if (info.fieldMap.containsKey(name)) {
+                if (found != null) {
+                    return null;
+                }
+                found = info;
+            }
+        }
+        return found;
+    }
+
+    private StructInfo structDeclaringField(String name) {
+        for (StructInfo info : structList) {
+            if (info.fieldMap.containsKey(name)) {
+                return info;
+            }
+        }
+        return null;
+    }
+
+    private Type reflectionFieldType(String name) {
+        return switch (name) {
+            case "kind", "name" -> Type.TEXT;
+            case "arity", "field_count", "variant_count" -> Type.INT;
+            case "field_names", "field_types", "variant_names", "variant_arities", "variant_types" ->
+                    Type.DYNAMIC;
+            default -> null;
+        };
+    }
+
+    private Type inferStructLiteral(StructLitNode literal, Env env, FunctionContext ctx) {
+        Binding binding = env.lookup(literal.typeName());
+        Type type = binding == null ? null : simplify(instantiate(binding.scheme));
+        if (!(type instanceof Type.Meta meta) || meta.kind != Type.Kind.STRUCT) {
+            String got = type == null ? "unbound name" : format(type);
+            throw error(literal, literal.typeName() + " is not a struct: expected a struct type, got "
+                    + got);
+        }
+        StructInfo info = structs.get(meta.target.name);
+        if (info == null) {
+            throw error(literal, literal.typeName() + " is not a struct");
+        }
+        Set<String> provided = new HashSet<>();
+        String[] names = literal.fieldNames();
+        ExprNode[] values = literal.values();
+        for (int i = 0; i < names.length; i++) {
+            String fieldName = names[i];
+            if (!info.fieldMap.containsKey(fieldName)) {
+                throw error(values[i], "struct " + info.type.name + " has no field " + fieldName);
+            }
+            provided.add(fieldName);
+            Type expected = info.fieldMap.get(fieldName);
+            Type actual = inferExpr(values[i], env, ctx);
+            checkSubtype(actual, expected, values[i].line(), values[i].column(),
+                    "field " + fieldName + " of " + info.type.name);
+        }
+        List<String> missing = new ArrayList<>();
+        for (String fieldName : info.fieldNames) {
+            if (!provided.contains(fieldName)) {
+                missing.add(fieldName);
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw error(literal, "struct " + info.type.name + " misses fields: "
+                    + String.join(", ", missing));
+        }
+        return info.type;
+    }
+
+    // ------------------------------------------------------------------
+    // Pattern matching
+    // ------------------------------------------------------------------
+
+    private Type inferMatch(MatchNode match, Env env, FunctionContext ctx) {
+        Type subject = simplify(inferExpr(match.subject(), env, ctx));
+        Type remaining = subject;
+        Type result = null;
+        for (MatchArm arm : match.arms()) {
+            Type armSubject = remaining;
+            Env armEnv = new Env(env);
+            Set<String> names = new HashSet<>();
+            checkPattern(arm.pattern(), armSubject, env, armEnv, names);
+            Env bodyEnv = armEnv;
+            if (arm.guard() != null) {
+                Cond guard = checkCondition(arm.guard(), armEnv, ctx);
+                bodyEnv = guard.thenEnv;
+            }
+            Type bodyType = inferExpr(arm.body(), bodyEnv, ctx);
+            result = result == null ? bodyType : joinTypes(result, bodyType);
+            if (arm.guard() == null) {
+                remaining = subtractPattern(remaining, arm.pattern());
+            }
+        }
+        return result == null ? Type.NEVER : result;
+    }
+
+    private Type subtractPattern(Type current, RastaPattern pattern) {
+        current = simplify(current);
+        if (current == Type.NEVER) {
+            return Type.NEVER;
+        }
+        if (pattern instanceof RastaPattern.Wildcard || pattern instanceof RastaPattern.Bind) {
+            return Type.NEVER;
+        }
+        if (pattern instanceof RastaPattern.Path path) {
+            if (path.parts().size() == 1 && "Err".equals(path.parts().get(0))) {
+                if (path.args() != null && (path.args().size() > 1
+                        || (path.args().size() == 1 && !patternIrrefutable(path.args().get(0))))) {
+                    return current;
+                }
+                if (current instanceof Type.ErrType) {
+                    return Type.NEVER;
+                }
+                if (current instanceof Type.UnionType union) {
+                    List<Type> rest = new ArrayList<>();
+                    for (Type member : union.members) {
+                        if (!(simplify(member) instanceof Type.ErrType)) {
+                            addUniqueType(rest, simplify(member));
+                        }
+                    }
+                    if (rest.isEmpty()) {
+                        return Type.NEVER;
+                    }
+                    return makeUnion(rest);
+                }
+                return current;
+            }
+            return current;
+        }
+        if (pattern instanceof RastaPattern.Struct struct) {
+            boolean allIrrefutable = true;
+            for (RastaPattern.Field field : struct.fields()) {
+                if (!patternIrrefutable(field.pattern())) {
+                    allIrrefutable = false;
+                    break;
+                }
+            }
+            if (!allIrrefutable) {
+                return current;
+            }
+            if (current instanceof Type.Named named && named.kind == Type.Kind.STRUCT
+                    && named.name.equals(struct.typeName())) {
+                return Type.NEVER;
+            }
+            if (current instanceof Type.UnionType union) {
+                List<Type> rest = new ArrayList<>();
+                for (Type member : union.members) {
+                    Type simplified = simplify(member);
+                    if (!(simplified instanceof Type.Named named
+                            && named.kind == Type.Kind.STRUCT
+                            && named.name.equals(struct.typeName()))) {
+                        addUniqueType(rest, simplified);
+                    }
+                }
+                if (rest.isEmpty()) {
+                    return Type.NEVER;
+                }
+                return makeUnion(rest);
+            }
+            return current;
+        }
+        if (pattern instanceof RastaPattern.Tuple tuple) {
+            for (RastaPattern item : tuple.items()) {
+                if (!patternIrrefutable(item)) {
+                    return current;
+                }
+            }
+            if (current instanceof Type.TupleType) {
+                return Type.NEVER;
+            }
+            if (current instanceof Type.UnionType union) {
+                List<Type> rest = new ArrayList<>();
+                for (Type member : union.members) {
+                    Type simplified = simplify(member);
+                    if (!(simplified instanceof Type.TupleType tupleType
+                            && tupleType.items.size() == tuple.items().size())) {
+                        addUniqueType(rest, simplified);
+                    }
+                }
+                if (rest.isEmpty()) {
+                    return Type.NEVER;
+                }
+                return makeUnion(rest);
+            }
+            return current;
+        }
+        return current;
+    }
+
+    private boolean patternIrrefutable(RastaPattern pattern) {
+        if (pattern instanceof RastaPattern.Wildcard || pattern instanceof RastaPattern.Bind) {
+            return true;
+        }
+        if (pattern instanceof RastaPattern.Tuple tuple) {
+            for (RastaPattern item : tuple.items()) {
+                if (!patternIrrefutable(item)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (pattern instanceof RastaPattern.Struct struct) {
+            for (RastaPattern.Field field : struct.fields()) {
+                if (!patternIrrefutable(field.pattern())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (pattern instanceof RastaPattern.Path path && path.parts().size() == 1
+                && "Err".equals(path.parts().get(0))) {
+            if (path.args() == null) {
+                return true;
+            }
+            return path.args().size() == 1 && patternIrrefutable(path.args().get(0));
+        }
+        return false;
+    }
+
+    private void checkPattern(RastaPattern pattern, Type subject, Env outer, Env armEnv,
+            Set<String> boundNames) {
+        subject = simplify(subject);
+        if (pattern instanceof RastaPattern.Wildcard) {
+            return;
+        }
+        if (pattern instanceof RastaPattern.Bind bind) {
+            bindPatternName(bind.name(), subject, pattern, armEnv, boundNames);
+            return;
+        }
+        if (pattern instanceof RastaPattern.Literal) {
+            return;
+        }
+        if (pattern instanceof RastaPattern.Tuple tuple) {
+            List<Type> itemTypes = tuplePatternItemTypes(subject, tuple.items().size());
+            for (int i = 0; i < tuple.items().size(); i++) {
+                checkPattern(tuple.items().get(i), itemTypes.get(i), outer, armEnv, boundNames);
+            }
+            return;
+        }
+        if (pattern instanceof RastaPattern.Struct struct) {
+            StructInfo info = structs.get(struct.typeName());
+            if (info == null) {
+                throw error(struct, "unknown struct type in pattern: " + struct.typeName());
+            }
+            for (RastaPattern.Field field : struct.fields()) {
+                Type fieldType = info.fieldMap.get(field.name());
+                if (fieldType == null) {
+                    throw error(pattern, "struct " + info.type.name + " has no field "
+                            + field.name());
+                }
+                checkPattern(field.pattern(), fieldType, outer, armEnv, boundNames);
+            }
+            return;
+        }
+        if (pattern instanceof RastaPattern.Path path) {
+            List<String> parts = path.parts();
+            List<RastaPattern> args = path.args();
+            if (parts.size() == 1) {
+                String name = parts.get(0);
+                if ("Err".equals(name)) {
+                    if (args != null && args.size() > 1) {
+                        throw error(pattern, "Err pattern wants 1 pattern, got " + args.size());
+                    }
+                    Type payload = errPayloadType(subject);
+                    if (args != null && args.size() == 1) {
+                        checkPattern(args.get(0), payload, outer, armEnv, boundNames);
+                    }
+                    return;
+                }
+                if (args != null) {
+                    throw error(pattern, "unknown pattern constructor: " + name);
+                }
+                if (outer.lookup(name) == null) {
+                    throw error(pattern, "unbound pattern name: " + name);
+                }
+                return;
+            }
+            if (parts.size() == 2) {
+                String typeName = parts.get(0);
+                String variantName = parts.get(1);
+                EnumInfo enumInfo = enums.get(typeName);
+                if (enumInfo != null) {
+                    if (!enumInfo.variants.contains(variantName)) {
+                        throw error(pattern, "enum " + typeName + " has no variant " + variantName);
+                    }
+                    if (args != null && !args.isEmpty()) {
+                        throw error(pattern, "enum variant " + typeName + "." + variantName
+                                + " takes no payload");
+                    }
+                    return;
+                }
+                UnionInfo unionInfo = unions.get(typeName);
+                if (unionInfo != null) {
+                    List<Type> payload = unionInfo.payloadTypes.get(variantName);
+                    if (payload == null) {
+                        throw error(pattern, "union " + typeName + " has no variant " + variantName);
+                    }
+                    int arity = payload.size();
+                    int got = args == null ? 0 : args.size();
+                    if (got != arity) {
+                        throw error(pattern, "pattern " + typeName + "." + variantName
+                                + " wants " + arity + " payloads, got " + got);
+                    }
+                    if (args != null) {
+                        for (int i = 0; i < args.size(); i++) {
+                            checkPattern(args.get(i), payload.get(i), outer, armEnv, boundNames);
+                        }
+                    }
+                    return;
+                }
+                throw error(pattern, "unknown enum or union type in pattern: " + typeName);
+            }
+            throw error(pattern, "unsupported qualified pattern: "
+                    + String.join(".", parts));
+        }
+    }
+
+    private void bindPatternName(String name, Type type, RastaPattern pattern, Env armEnv,
+            Set<String> boundNames) {
+        if (!boundNames.add(name)) {
+            throw error(pattern, "duplicate binding in pattern: " + name);
+        }
+        armEnv.define(name, new Binding(name, Scheme.mono(type), false));
+    }
+
+    private List<Type> tuplePatternItemTypes(Type subject, int count) {
+        subject = simplify(subject);
+        if (subject instanceof Type.TupleType tuple) {
+            List<Type> items = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                items.add(i < tuple.items.size() ? tuple.items.get(i) : freshVar());
+            }
+            return items;
+        }
+        if (subject instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified instanceof Type.TupleType tuple) {
+                    List<Type> items = new ArrayList<>();
+                    for (int i = 0; i < count; i++) {
+                        items.add(i < tuple.items.size() ? tuple.items.get(i) : freshVar());
+                    }
+                    return items;
+                }
+            }
+        }
+        List<Type> items = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            items.add(freshVar());
+        }
+        return items;
+    }
+
+    private Type errPayloadType(Type subject) {
+        subject = simplify(subject);
+        if (subject instanceof Type.ErrType err) {
+            return err.payload == null ? Type.DYNAMIC : err.payload;
+        }
+        if (subject == Type.DYNAMIC) {
+            return Type.DYNAMIC;
+        }
+        if (subject instanceof Type.UnionType union) {
+            List<Type> payloads = new ArrayList<>();
+            boolean found = false;
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified instanceof Type.ErrType err) {
+                    found = true;
+                    if (err.payload == null) {
+                        return Type.DYNAMIC;
+                    }
+                    addUniqueType(payloads, err.payload);
+                }
+            }
+            if (found) {
+                return makeUnion(payloads);
+            }
+        }
+        if (subject instanceof Type.Var) {
+            return freshVar();
+        }
+        return Type.DYNAMIC;
+    }
+}

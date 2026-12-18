@@ -47,11 +47,11 @@ fn main() {
 - **Dreads for concurrency.** `dread { spawn { ... } }` runs child tasks on JVM virtual
   threads and joins every child before the scope returns. Panics and errors travel with
   the group, so scope lifetimes stay clean.
-- **Type inference.** Hindley-Milner inference gives functions principal types, and
-  annotations stay optional. Enums, tuples, and structs are live today. The type design
-  also covers anonymous unions such as `Int | Text` with `is` narrowing, traits as
-  monomorphized contracts, interfaces as explicit dynamic dispatch, and explicit `ref`
-  references.
+- **Type inference.** Hindley-Milner inference gives functions principal types, with
+  optional annotations for parameters, returns, bindings, structs, and unions. Enums,
+  tuples, structs, anonymous unions such as `Int | Text`, `is` narrowing, and located
+  compile-time diagnostics with expected and actual types are live. Trait/interface
+  contracts and explicit `ref` references are planned extensions.
 - **Unit and absence.** The unit value is `()`. Blocks, functions, and missing `else`
   branches produce `()` when they finish quietly. Expected failures use `Err`, keeping
   error paths visible in types.
@@ -78,9 +78,9 @@ fn main() {
   constructors, static methods, fields, and instance methods use postfix calls. Checked
   Java exceptions become `Err` values, RuntimeExceptions panic, `?` catches RuntimeExceptions
   into `Err`, and `!` unwraps a union or panics on its error payload. Java null maps to `()`.
-- **Values and references.** Values are inline by default, and `ref` marks an explicit
-  reference when identity matters. Absence is the unit value `()`, an ordinary value with
-  its own type.
+- **Values and references.** Values are inline by default; explicit `ref` references are
+  planned for identity-focused code. Absence is the unit value `()`, an ordinary value
+  with its own type.
 - **The toolchain.** `jah` is the build tool. A KDL `Jahfile` describes a project, `jah
   run` runs the app, and `jah build` embeds Maven 4 internally. `jah serve` starts the
   `rasta-lsp` language server with diagnostics, syntax coloring, completion, and hover.
@@ -320,6 +320,10 @@ Bootstrap v0 is alive and tested:
   representation, companion `Name.Tag` enums, and `discriminant(value)` bridge.
 - Postfix `!` unwrap and `?` RuntimeException-catching call suffixes.
 - Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`.
+- Hindley-Milner type inference and checking with optional annotations, let-polymorphism,
+  numeric promotion, nominal enums/structs/unions, tuples, `Err`/`!`, anonymous unions,
+  `is` narrowing, pattern typing, and helpful `file:line:col` expected/got diagnostics
+  across `run`, `check`, and editor paths.
 - Uniform postfix method calls for functions, builtins, enums, unions, and foreign values.
 - Runtime reflection via `value.reflect()` for values, type handles, and foreign handles.
 - Java FFI through `javaClass(...)` with constructors, fields, static/instance methods,
@@ -341,7 +345,7 @@ Bootstrap v0 is alive and tested:
   and attaches the platform archives to GitHub Releases.
 - GraalVM/JVMCI benchmark suite with cold vs warm timings, start latency, compute workloads,
   and dread spawn, message passing, and cluster mailbox workloads (`bench/`).
-- `rasta-lsp` with parse diagnostics, semantic tokens, completion, and hover.
+- `rasta-lsp` with syntax and type diagnostics, semantic tokens, completion, and hover.
 - `rasta-vscode` extension launching `jah serve` with diagnostics, semantic tokens,
   completion, hover, and syntax configuration.
 - `rastac check` and `rastac run`.
@@ -352,16 +356,14 @@ Bootstrap v0 is alive and tested:
 
 ## Next steps
 
-1. Hindley-Milner inference and type checking with anonymous unions, enums, tuples,
-   structs, traits, and interfaces ([doc/inference.md](doc/inference.md), [doc/types.md](doc/types.md)).
-2. Further Graal partial-evaluation tuning, closure capture profiles, and polymorphic inline
+1. Further Graal partial-evaluation tuning, closure capture profiles, and polymorphic inline
    cache tuning.
-3. Explicit `ref` reference types and unit-union optionals ([doc/types.md](doc/types.md)).
-4. Trait monomorphization and interface dispatch ([doc/traits.md](doc/traits.md)).
-5. `is` union narrowing ([doc/unions.md](doc/unions.md)) and destructuring.
-6. Exhaustiveness/unreachable pattern diagnostics and anonymous-union `is` narrowing.
-7. A JVM bytecode backend for `rastac` with sealed-interface lowering.
-8. `jah test`, dependency management, publishing, and application packaging.
+2. Explicit `ref` reference types and unit-union optionals ([doc/types.md](doc/types.md)).
+3. Trait monomorphization and interface dispatch ([doc/traits.md](doc/traits.md)).
+4. Pattern exhaustiveness and unreachable-arm diagnostics ([doc/patterns.md](doc/patterns.md)).
+5. Feed static types into lowered nodes for unboxed slots and monomorphized operators.
+6. A JVM bytecode backend for `rastac` with sealed-interface lowering.
+7. `jah test`, dependency management, publishing, and application packaging.
 
 ## Docs
 

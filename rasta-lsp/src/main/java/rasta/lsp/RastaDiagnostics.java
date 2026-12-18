@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
+import rasta.lang.types.TypeChecker;
 
 /** Parse-only diagnostics. Fast, no execution. */
 final class RastaDiagnostics {
@@ -15,7 +16,8 @@ final class RastaDiagnostics {
     static JsonArray compute(String text, String sourceName) {
         JsonArray diagnostics = new JsonArray();
         try {
-            new Parser(new Lexer(text, sourceName).tokenize(), sourceName).parseProgram();
+            var program = new Parser(new Lexer(text, sourceName).tokenize(), sourceName).parseProgram();
+            TypeChecker.check(program, sourceName);
         } catch (RastaSyntaxException e) {
             int line = Math.max(0, e.line() - 1);
             int col = Math.max(0, e.column() - 1);

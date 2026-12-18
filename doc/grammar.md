@@ -17,22 +17,23 @@ stmt       = fnDecl
            | expr
            ;
 
-fnDecl     = "fn" ident "(" params ")" block ;
-varDecl    = ("let" | "mut") ident "=" expr ;
+fnDecl     = "fn" ident "(" params ")" [ "->" type ] block ;
+varDecl    = ("let" | "mut") ident [ ":" type ] "=" expr ;
 spawn      = "spawn" block ;
-params     = [ ident { "," ident } ] ;
+params     = [ param { "," param } ] ;
+param      = ident [ ":" type ] ;
 
 enumDecl   = "enum" ident "{" ident { "," ident } [ "," ] "}" ;
 structDecl = "struct" ident "{" field { "," field } [ "," ] "}" ;
 unionDecl  = "union" ident "{" variant { "," variant } [ "," ] "}" ;
-variant    = ident [ "(" payloadType { "," payloadType } ")" ] ;
-field      = ident ":" typeTokens ;
+variant    = ident [ "(" type { "," type } ")" ] ;
+field      = ident ":" type ;
 
 expr       = or ;
 or         = and { "||" and } ;
 and        = equality { "&&" equality } ;
 equality   = comparison { ("==" | "!=") comparison } ;
-comparison = additive { ("<" | "<=" | ">" | ">=") additive } ;
+comparison = additive { ("<" | "<=" | ">" | ">=") additive | "is" type } ;
 additive   = multiplicative { ("+" | "-") multiplicative } ;
 multiplicative = unary { ("*" | "/" | "%") unary } ;
 unary      = ("!" | "-") unary | postfix ;
@@ -47,7 +48,7 @@ primary    = INT | FLOAT | STRING | "true" | "false" | "()"
            | "(" tupleItem { "," [ tupleItem ] } ")"
            | "if" expr block [ "else" ( block | ifExpr ) ]
            | "while" expr block
-           | "fn" "(" params ")" block
+           | "fn" "(" params ")" [ "->" type ] block
            | "match" expr "{" pattern [ "if" expr ] "=>" expr { "," pattern [ "if" expr ] "=>" expr } [ "," ] "}"
            | "return" [ expr ]
            ;
@@ -64,6 +65,13 @@ structLiteral = "{" ident ":" expr { "," ident ":" expr } [ "," ] "}" ;
 tupleItem     = expr ;
 ```
 
+```ebnf
+type       = unionType [ "->" type ] ;
+unionType  = typeAtom { "|" typeAtom } ;
+typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
+           | ident { "." ident } [ "<" type { "," type } ">" ] ;
+```
+
 ## Notes
 
 - `let` immutable binding, `mut` movable.
@@ -76,8 +84,8 @@ tupleItem     = expr ;
 - Lambda is `fn(params) { }` (no name). Named `fn` is statement-level.
 - Enum: closed ordered variants; at least one; duplicate or enum-name variant rejected.
   Variants are immutable bindings in scope and reachable as `Enum.Variant`.
-- Struct: nominal closed fields; at least one; duplicate rejected. Field types are token
-  runs for now (`Int`, `Text`, `Int | Text`, `(Int, Text)`); checked by the type checker later.
+- Struct: nominal closed fields; at least one; duplicate rejected. Field types use the type
+  syntax (`Int`, `Text`, `Int | Text`, `(Int, Text)`) and are checked statically.
   Struct literal recognized on `IDENT "{" IDENT ":"` lookahead, so `if cond {` still parses.
 - Tuple index chains like `pair.0.1` parse via float-token split (`0.1` after dot → `.0` then `.1`).
 - `union` declares a nominal tagged union. Unit variants are values (`Shape.Point`);
@@ -91,9 +99,15 @@ tupleItem     = expr ;
 - `panic`, `Err`, `discriminant`, `reflect`, `channel`, `atomic`, and `javaClass` are builtin
   functions. Plain
   `receiver.fn(args)` is method-call sugar for `fn(receiver, args)` (fields win).
-- Reserved tokens: `ref`, `trait`, `interface`, `give`, `is` → syntax error with doc hint.
-- Foreign-call `?` suffix (`javaCall(...)?`) is design for the interop bridge; see
-  [errors.md](errors.md).
+- Annotations: `let`/`mut` bindings, function/lambda parameters and return types, struct
+  fields, union payloads, and function value types (`Int -> Text`). The checker validates
+  them against inference and reports located expected/got errors.
+- `expr is Type` is a `Bool` runtime tag test and static narrowing guard. Types include
+  primitives, `()`, `Err<E>`, tuples, named enums/structs/unions, anonymous unions,
+  `Shape.Tag`, `Fn`, and function types.
+- Reserved tokens: `ref` at statement start, `trait`, `interface`, `give` → syntax error
+  with doc hint.
+- Foreign-call `?` suffix and `!` unwrap are live; see [errors.md](errors.md).
 
 ## Lexical
 
@@ -102,8 +116,9 @@ tupleItem     = expr ;
 - Text: `"..."`, escapes `\n \t \r \" \\`; no newline inside.
 - Comments: `//` to EOL, `/* ... */`.
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
-  (single `&`/`|` are type/grammar tokens; expressions do not consume them).
-- Keywords: `fn let mut if else while true false dread spawn return enum struct union match`.
+  `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
+  not consume them).
+- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is`.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

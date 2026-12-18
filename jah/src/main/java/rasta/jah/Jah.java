@@ -17,6 +17,7 @@ import rasta.lang.RastaVersion;
 import rasta.lang.parser.Lexer;
 import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
+import rasta.lang.types.TypeChecker;
 import rasta.lsp.RastaLspServer;
 
 /**
@@ -75,7 +76,7 @@ public final class Jah {
 
                 usage:
                   jah run [file.rasta | dir]   run the app (no args: Jahfile entry)
-                  jah check [file.rasta | dir] parse only. No run.
+                  jah check [file.rasta | dir] parse and type check. No run.
                   jah new <name>               make a Rasta project with KDL Jahfile
                   jah build [maven args...]    embedded Maven 4 on the KDL model
                   jah serve                    LSP server on stdin/stdout
@@ -130,7 +131,9 @@ public final class Jah {
         }
         try {
             String code = Files.readString(file, StandardCharsets.UTF_8);
-            new Parser(new Lexer(code, file.toString()).tokenize(), file.toString()).parseProgram();
+            var program = new Parser(new Lexer(code, file.toString()).tokenize(), file.toString())
+                    .parseProgram();
+            TypeChecker.check(program, file.toString());
             out.println("irie: " + file.getFileName());
             return 0;
         } catch (RastaSyntaxException e) {

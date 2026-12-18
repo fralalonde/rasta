@@ -9,9 +9,13 @@ import rasta.lang.RastaValues;
 import rasta.lang.nodes.*;
 import rasta.lang.patterns.RastaPattern;
 import rasta.lang.parser.Token.Type;
+import rasta.lang.types.TypeSyntax;
 
 /** Recursive descent. Small grammar, clear errors, no parser generator. */
 public final class Parser {
+
+    private record ParamList(String[] names, TypeSyntax[] types) {
+    }
 
     private final List<Token> tokens;
     private final String sourceName;
@@ -24,30 +28,39 @@ public final class Parser {
 
     public BlockNode parseProgram() {
         List<ExprNode> statements = new ArrayList<>();
+        Token start = current();
         skipSemis();
         while (!check(Type.EOF)) {
             statements.add(parseStatement());
             skipSemis();
         }
-        return new BlockNode(statements.toArray(new ExprNode[0]));
+        return at(new BlockNode(statements.toArray(new ExprNode[0])), start);
     }
 
     private ExprNode parseStatement() {
         if (check(Type.KW_FN) && peek(1).is(Type.IDENT) && peek(2).is(Type.LPAREN)) {
-            advance();
-            String name = expect(Type.IDENT, "fn needs a name").lexeme;
-            String[] params = parseParams();
+            Token start = advance();
+            Token nameToken = expect(Type.IDENT, "fn needs a name");
+            String name = nameToken.lexeme;
+            ParamList params = parseParams();
+            TypeSyntax returnType = parseOptionalReturnType();
             BlockNode body = parseBlock();
             consumeOptionalSemi();
-            return new FunctionDeclNode(name, params, body);
+            return at(new FunctionDeclNode(name, params.names(), params.types(), returnType, body),
+                    start);
         }
         if (check(Type.KW_LET) || check(Type.KW_MUT)) {
-            boolean mutable = advance().is(Type.KW_MUT);
+            Token start = advance();
+            boolean mutable = start.is(Type.KW_MUT);
             String name = expect(Type.IDENT, "let/mut needs a name").lexeme;
+            TypeSyntax annotation = null;
+            if (match(Type.COLON)) {
+                annotation = parseType();
+            }
             expect(Type.EQ, "want '=' after " + name);
             ExprNode init = parseExpr();
             consumeOptionalSemi();
-            return new VarDeclNode(name, mutable, init);
+            return at(new VarDeclNode(name, mutable, annotation, init), start);
         }
         if (check(Type.KW_DREAD)) {
             return parseDread();
@@ -65,11 +78,11 @@ public final class Parser {
             throw error(current(), "spawn only lives inside dread { }");
         }
         if (check(Type.IDENT) && peek(1).is(Type.EQ)) {
-            String name = advance().lexeme;
+            Token name = advance();
             advance(); // '='
             ExprNode value = parseExpr();
             consumeOptionalSemi();
-            return new AssignNode(name, value);
+            return at(new AssignNode(name.lexeme, value), name);
         }
         if (isReserved(current().type)) {
             throw reserved(current());
@@ -80,7 +93,7 @@ public final class Parser {
     }
 
     private DreadNode parseDread() {
-        expect(Type.KW_DREAD, "want dread");
+        Token start = expect(Type.KW_DREAD, "want dread");
         expect(Type.LBRACE, "want '{' after dread");
         List<SpawnNode> spawns = new ArrayList<>();
         skipSemis();
@@ -96,12 +109,12 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close dread");
         consumeOptionalSemi();
-        return new DreadNode(spawns.toArray(new SpawnNode[0]));
+        return at(new DreadNode(spawns.toArray(new SpawnNode[0])), start);
     }
 
     /** {@code enum Tide { Low, Slack, High }} — closed, ordered, first-class values. */
     private EnumDeclNode parseEnum() {
-        advance(); // 'enum'
+        Token start = advance(); // 'enum'
         Token name = expect(Type.IDENT, "enum needs a name");
         expect(Type.LBRACE, "want '{' after enum " + name.lexeme);
         List<String> variants = new ArrayList<>();
@@ -124,16 +137,17 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close enum " + name.lexeme);
         consumeOptionalSemi();
-        return new EnumDeclNode(name.lexeme, variants.toArray(new String[0]));
+        return at(new EnumDeclNode(name.lexeme, variants.toArray(new String[0])), start);
     }
 
     /** {@code struct Point { x: Int, y: Int }} — nominal closed struct. No inheritance. */
     private StructDeclNode parseStruct() {
-        advance(); // 'struct'
+        Token start = advance(); // 'struct'
         Token name = expect(Type.IDENT, "struct needs a name");
         expect(Type.LBRACE, "want '{' after struct " + name.lexeme);
         List<String> fields = new ArrayList<>();
         List<String> types = new ArrayList<>();
+        List<TypeSyntax> typeSyntaxes = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         while (!check(Type.RBRACE) && !check(Type.EOF)) {
             Token field = expect(Type.IDENT, "want field name");
@@ -141,12 +155,10 @@ public final class Parser {
                 throw error(field, "duplicate field: " + field.lexeme);
             }
             expect(Type.COLON, "want ':' after field " + field.lexeme);
-            String type = parseFieldType();
-            if (type.isEmpty()) {
-                throw error(current(), "want type for field " + field.lexeme);
-            }
+            TypeSyntax type = parseType();
             fields.add(field.lexeme);
-            types.add(type);
+            types.add(type.format());
+            typeSyntaxes.add(type);
             if (!match(Type.COMMA)) {
                 break;
             }
@@ -156,48 +168,18 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close struct " + name.lexeme);
         consumeOptionalSemi();
-        return new StructDeclNode(name.lexeme,
-                fields.toArray(new String[0]), types.toArray(new String[0]));
-    }
-
-    /** Collect a field type token run: stops at top-level ',' or '}'. Types are checked later. */
-    private String parseFieldType() {
-        StringBuilder sb = new StringBuilder();
-        int depth = 0;
-        while (!check(Type.EOF)) {
-            if (depth == 0 && (check(Type.COMMA) || check(Type.RBRACE))) {
-                break;
-            }
-            Token t = advance();
-            if (t.is(Type.LPAREN)) {
-                depth++;
-            } else if (t.is(Type.RPAREN)) {
-                if (depth == 0) {
-                    throw error(t, "unmatched ')' in field type");
-                }
-                depth--;
-            }
-            if (sb.length() > 0 && needsSpace(sb.charAt(sb.length() - 1), t.lexeme.charAt(0))) {
-                sb.append(' ');
-            }
-            sb.append(t.lexeme);
-        }
-        if (depth != 0) {
-            throw error(current(), "unclosed '(' in field type");
-        }
-        return sb.toString();
-    }
-
-    private static boolean needsSpace(char prev, char next) {
-        return !")".equals(String.valueOf(prev)) && !",".equals(String.valueOf(next));
+        return at(new StructDeclNode(name.lexeme,
+                fields.toArray(new String[0]), types.toArray(new String[0]),
+                typeSyntaxes.toArray(new TypeSyntax[0])), start);
     }
 
     /** {@code union Shape { Point, Circle(Float), Rect(Float, Float) }} — nominal tagged union. */
     private UnionDeclNode parseUnion() {
-        advance(); // 'union'
+        Token start = advance(); // 'union'
         Token name = expect(Type.IDENT, "union needs a name");
         expect(Type.LBRACE, "want '{' after union " + name.lexeme);
         List<RastaUnionVariant> variants = new ArrayList<>();
+        List<List<TypeSyntax>> allPayloads = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         while (!check(Type.RBRACE) && !check(Type.EOF)) {
             Token variant = expect(Type.IDENT, "want union variant name");
@@ -208,20 +190,20 @@ public final class Parser {
                 throw error(variant, "variant cannot have the union name: " + name.lexeme);
             }
             List<String> payloadTypes = new ArrayList<>();
+            List<TypeSyntax> payloadSyntax = new ArrayList<>();
             if (match(Type.LPAREN)) {
                 if (check(Type.RPAREN)) {
                     throw error(current(), "variant " + variant.lexeme + " wants payload types or drop ()");
                 }
                 do {
-                    String type = parsePayloadType();
-                    if (type.isEmpty()) {
-                        throw error(current(), "want payload type for variant " + variant.lexeme);
-                    }
-                    payloadTypes.add(type);
+                    TypeSyntax type = parseType();
+                    payloadSyntax.add(type);
+                    payloadTypes.add(type.format());
                 } while (match(Type.COMMA));
                 expect(Type.RPAREN, "want ')' after payload types for " + variant.lexeme);
             }
             variants.add(new RastaUnionVariant(variant.lexeme, variants.size(), payloadTypes));
+            allPayloads.add(payloadSyntax);
             if (!match(Type.COMMA)) {
                 break;
             }
@@ -231,39 +213,11 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close union " + name.lexeme);
         consumeOptionalSemi();
-        return new UnionDeclNode(name.lexeme, variants);
-    }
-
-    /** Collect a payload type run until top-level ',' or ')'. */
-    private String parsePayloadType() {
-        StringBuilder sb = new StringBuilder();
-        int depth = 0;
-        while (!check(Type.EOF)) {
-            if (depth == 0 && (check(Type.COMMA) || check(Type.RPAREN))) {
-                break;
-            }
-            if (depth == 0 && check(Type.RBRACE)) {
-                throw error(current(), "unclosed '(' in variant payload type");
-            }
-            Token t = advance();
-            if (t.is(Type.LPAREN)) {
-                depth++;
-            } else if (t.is(Type.RPAREN)) {
-                depth--;
-            }
-            if (sb.length() > 0 && needsSpace(sb.charAt(sb.length() - 1), t.lexeme.charAt(0))) {
-                sb.append(' ');
-            }
-            sb.append(t.lexeme);
-        }
-        if (depth != 0) {
-            throw error(current(), "unclosed '(' in variant payload type");
-        }
-        return sb.toString();
+        return at(new UnionDeclNode(name.lexeme, variants, allPayloads), start);
     }
 
     private BlockNode parseBlock() {
-        expect(Type.LBRACE, "want '{'");
+        Token start = expect(Type.LBRACE, "want '{'");
         List<ExprNode> statements = new ArrayList<>();
         skipSemis();
         while (!check(Type.RBRACE) && !check(Type.EOF)) {
@@ -271,12 +225,13 @@ public final class Parser {
             skipSemis();
         }
         expect(Type.RBRACE, "want '}'");
-        return new BlockNode(statements.toArray(new ExprNode[0]));
+        return at(new BlockNode(statements.toArray(new ExprNode[0])), start);
     }
 
-    private String[] parseParams() {
+    private ParamList parseParams() {
         expect(Type.LPAREN, "want '('");
         List<String> params = new ArrayList<>();
+        List<TypeSyntax> types = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         if (!check(Type.RPAREN)) {
             do {
@@ -285,10 +240,88 @@ public final class Parser {
                     throw error(p, "duplicate param: " + p.lexeme);
                 }
                 params.add(p.lexeme);
+                types.add(match(Type.COLON) ? parseType() : null);
             } while (match(Type.COMMA));
         }
         expect(Type.RPAREN, "want ')'");
-        return params.toArray(new String[0]);
+        return new ParamList(params.toArray(new String[0]), types.toArray(new TypeSyntax[0]));
+    }
+
+    private TypeSyntax parseOptionalReturnType() {
+        if (match(Type.ARROW) || match(Type.COLON)) {
+            return parseType();
+        }
+        return null;
+    }
+
+    /** Type annotation grammar: union of atoms, optional right-associative arrow. */
+    private TypeSyntax parseType() {
+        Token start = current();
+        TypeSyntax left = parseTypeUnion();
+        if (match(Type.ARROW)) {
+            TypeSyntax right = parseType();
+            return new TypeSyntax.Function(left, right, start.line, start.col);
+        }
+        return left;
+    }
+
+    private TypeSyntax parseTypeUnion() {
+        Token start = current();
+        TypeSyntax first = parseTypeAtom();
+        if (!check(Type.PIPE)) {
+            return first;
+        }
+        List<TypeSyntax> members = new ArrayList<>();
+        members.add(first);
+        while (match(Type.PIPE)) {
+            members.add(parseTypeAtom());
+        }
+        return TypeSyntax.union(members, start.line, start.col);
+    }
+
+    private TypeSyntax parseTypeAtom() {
+        Token t = current();
+        if (match(Type.LPAREN)) {
+            if (match(Type.RPAREN)) {
+                return new TypeSyntax.Unit(t.line, t.col);
+            }
+            TypeSyntax first = parseType();
+            if (match(Type.COMMA)) {
+                List<TypeSyntax> items = new ArrayList<>();
+                items.add(first);
+                while (!check(Type.RPAREN) && !check(Type.EOF)) {
+                    items.add(parseType());
+                    if (!match(Type.COMMA)) {
+                        break;
+                    }
+                }
+                expect(Type.RPAREN, "want ')' after tuple type");
+                return new TypeSyntax.Tuple(items, t.line, t.col);
+            }
+            expect(Type.RPAREN, "want ')' after type");
+            return first;
+        }
+        if (match(Type.KW_REF)) {
+            TypeSyntax inner = parseTypeAtom();
+            return new TypeSyntax.Ref(inner, t.line, t.col);
+        }
+        if (check(Type.IDENT)) {
+            advance();
+            StringBuilder name = new StringBuilder(t.lexeme);
+            while (match(Type.DOT)) {
+                Token part = expect(Type.IDENT, "want type name after '.'");
+                name.append('.').append(part.lexeme);
+            }
+            List<TypeSyntax> args = new ArrayList<>();
+            if (match(Type.LT)) {
+                do {
+                    args.add(parseType());
+                } while (match(Type.COMMA));
+                expect(Type.GT, "want '>' after type arguments");
+            }
+            return new TypeSyntax.Named(name.toString(), args, t.line, t.col);
+        }
+        throw error(t, "want a type, got " + describe(t));
     }
 
     private ExprNode parseExpr() {
@@ -298,7 +331,8 @@ public final class Parser {
     private ExprNode parseOr() {
         ExprNode left = parseAnd();
         while (match(Type.PIPE_PIPE)) {
-            left = new BinaryNode("||", left, parseAnd());
+            Token op = previous();
+            left = at(new BinaryNode("||", left, parseAnd()), op);
         }
         return left;
     }
@@ -306,7 +340,8 @@ public final class Parser {
     private ExprNode parseAnd() {
         ExprNode left = parseEquality();
         while (match(Type.AMP_AMP)) {
-            left = new BinaryNode("&&", left, parseEquality());
+            Token op = previous();
+            left = at(new BinaryNode("&&", left, parseEquality()), op);
         }
         return left;
     }
@@ -314,17 +349,25 @@ public final class Parser {
     private ExprNode parseEquality() {
         ExprNode left = parseComparison();
         while (check(Type.EQ_EQ) || check(Type.BANG_EQ)) {
-            String op = advance().lexeme;
-            left = new BinaryNode(op, left, parseComparison());
+            Token op = advance();
+            left = at(new BinaryNode(op.lexeme, left, parseComparison()), op);
         }
         return left;
     }
 
     private ExprNode parseComparison() {
         ExprNode left = parseAdditive();
-        while (check(Type.LT) || check(Type.LE) || check(Type.GT) || check(Type.GE)) {
-            String op = advance().lexeme;
-            left = new BinaryNode(op, left, parseAdditive());
+        while (true) {
+            if (check(Type.LT) || check(Type.LE) || check(Type.GT) || check(Type.GE)) {
+                Token op = advance();
+                left = at(new BinaryNode(op.lexeme, left, parseAdditive()), op);
+            } else if (check(Type.KW_IS)) {
+                Token op = advance();
+                TypeSyntax type = parseType();
+                left = at(new IsNode(left, type), op);
+            } else {
+                break;
+            }
         }
         return left;
     }
@@ -332,8 +375,8 @@ public final class Parser {
     private ExprNode parseAdditive() {
         ExprNode left = parseMultiplicative();
         while (check(Type.PLUS) || check(Type.MINUS)) {
-            String op = advance().lexeme;
-            left = new BinaryNode(op, left, parseMultiplicative());
+            Token op = advance();
+            left = at(new BinaryNode(op.lexeme, left, parseMultiplicative()), op);
         }
         return left;
     }
@@ -341,18 +384,20 @@ public final class Parser {
     private ExprNode parseMultiplicative() {
         ExprNode left = parseUnary();
         while (check(Type.STAR) || check(Type.SLASH) || check(Type.PERCENT)) {
-            String op = advance().lexeme;
-            left = new BinaryNode(op, left, parseUnary());
+            Token op = advance();
+            left = at(new BinaryNode(op.lexeme, left, parseUnary()), op);
         }
         return left;
     }
 
     private ExprNode parseUnary() {
-        if (match(Type.MINUS)) {
-            return new UnaryNode("-", parseUnary());
+        if (check(Type.MINUS)) {
+            Token op = advance();
+            return at(new UnaryNode("-", parseUnary()), op);
         }
-        if (match(Type.BANG)) {
-            return new UnaryNode("!", parseUnary());
+        if (check(Type.BANG)) {
+            Token op = advance();
+            return at(new UnaryNode("!", parseUnary()), op);
         }
         return parsePostfix();
     }
@@ -360,7 +405,8 @@ public final class Parser {
     private ExprNode parsePostfix() {
         ExprNode expr = parsePrimary();
         while (true) {
-            if (match(Type.LPAREN)) {
+            if (check(Type.LPAREN)) {
+                Token callTok = advance();
                 List<ExprNode> args = new ArrayList<>();
                 if (!check(Type.RPAREN)) {
                     do {
@@ -368,24 +414,27 @@ public final class Parser {
                     } while (match(Type.COMMA));
                 }
                 expect(Type.RPAREN, "want ')' after args");
-                expr = new CallNode(expr, args.toArray(new ExprNode[0]));
-            } else if (match(Type.DOT)) {
+                expr = at(new CallNode(expr, args.toArray(new ExprNode[0])), callTok);
+            } else if (check(Type.DOT)) {
+                Token dot = advance();
                 if (check(Type.FLOAT)) {
                     // `pair.0.1` lexes 0.1 as FLOAT after the dot. Split it into tuple indexes.
                     Token packed = advance();
                     for (String part : packed.lexeme.split("\\.")) {
-                        expr = new FieldNode(expr, part);
+                        expr = at(new FieldNode(expr, part), dot);
                     }
                 } else if (check(Type.IDENT) || check(Type.INT)) {
                     Token field = advance();
-                    expr = new FieldNode(expr, field.lexeme);
+                    expr = at(new FieldNode(expr, field.lexeme), field);
                 } else {
                     throw error(current(), "want field name or tuple index after '.'");
                 }
-            } else if (match(Type.BANG)) {
-                expr = new UnwrapNode(expr);
-            } else if (match(Type.QUESTION)) {
-                expr = new QuestionNode(expr);
+            } else if (check(Type.BANG)) {
+                Token bang = advance();
+                expr = at(new UnwrapNode(expr), bang);
+            } else if (check(Type.QUESTION)) {
+                Token q = advance();
+                expr = at(new QuestionNode(expr), q);
             } else {
                 return expr;
             }
@@ -397,36 +446,36 @@ public final class Parser {
         switch (t.type) {
             case INT -> {
                 advance();
-                return new LiteralNode(t.literal);
+                return at(new LiteralNode(t.literal), t);
             }
             case FLOAT -> {
                 advance();
-                return new LiteralNode(t.literal);
+                return at(new LiteralNode(t.literal), t);
             }
             case STRING -> {
                 advance();
-                return new LiteralNode(t.literal);
+                return at(new LiteralNode(t.literal), t);
             }
             case KW_TRUE -> {
                 advance();
-                return new LiteralNode(Boolean.TRUE);
+                return at(new LiteralNode(Boolean.TRUE), t);
             }
             case KW_FALSE -> {
                 advance();
-                return new LiteralNode(Boolean.FALSE);
+                return at(new LiteralNode(Boolean.FALSE), t);
             }
             case IDENT -> {
                 advance();
                 if (check(Type.LBRACE) && peek(1).is(Type.IDENT) && peek(2).is(Type.COLON)) {
                     return parseStructLiteral(t);
                 }
-                return new VarNode(t.lexeme);
+                return at(new VarNode(t.lexeme), t);
             }
             case LPAREN -> {
                 advance();
                 if (check(Type.RPAREN)) {
                     advance();
-                    return new LiteralNode(RastaValues.UNIT);
+                    return at(new LiteralNode(RastaValues.UNIT), t);
                 }
                 ExprNode first = parseExpr();
                 if (match(Type.COMMA)) {
@@ -439,7 +488,7 @@ public final class Parser {
                         }
                     }
                     expect(Type.RPAREN, "want ')' after tuple");
-                    return new TupleNode(items.toArray(new ExprNode[0]));
+                    return at(new TupleNode(items.toArray(new ExprNode[0])), t);
                 }
                 expect(Type.RPAREN, "want ')'");
                 return first;
@@ -455,16 +504,17 @@ public final class Parser {
             }
             case KW_FN -> {
                 advance();
-                String[] params = parseParams();
+                ParamList params = parseParams();
+                TypeSyntax returnType = parseOptionalReturnType();
                 BlockNode body = parseBlock();
-                return new LambdaNode(params, body);
+                return at(new LambdaNode(params.names(), params.types(), returnType, body), t);
             }
             case KW_RETURN -> {
                 advance();
                 if (check(Type.SEMI) || check(Type.RBRACE) || check(Type.EOF)) {
-                    return new ReturnNode(new LiteralNode(RastaValues.UNIT));
+                    return at(new ReturnNode(at(new LiteralNode(RastaValues.UNIT), t)), t);
                 }
-                return new ReturnNode(parseExpr());
+                return at(new ReturnNode(parseExpr()), t);
             }
             default -> {
                 if (isReserved(t.type)) {
@@ -477,7 +527,7 @@ public final class Parser {
 
     /** {@code match subject { pattern [if guard] => body, ... }}. */
     private ExprNode parseMatch() {
-        advance(); // 'match'
+        Token start = advance(); // 'match'
         ExprNode subject = parseExpr();
         expect(Type.LBRACE, "want '{' after match subject");
         List<MatchArm> arms = new ArrayList<>();
@@ -499,7 +549,7 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close match");
         consumeOptionalSemi();
-        return new MatchNode(subject, arms.toArray(new MatchArm[0]));
+        return at(new MatchNode(subject, arms.toArray(new MatchArm[0])), start);
     }
 
     private RastaPattern parsePattern() {
@@ -507,41 +557,41 @@ public final class Parser {
         switch (t.type) {
             case INT -> {
                 advance();
-                return new RastaPattern.Literal(t.literal);
+                return patAt(new RastaPattern.Literal(t.literal), t);
             }
             case FLOAT -> {
                 advance();
-                return new RastaPattern.Literal(t.literal);
+                return patAt(new RastaPattern.Literal(t.literal), t);
             }
             case STRING -> {
                 advance();
-                return new RastaPattern.Literal(t.literal);
+                return patAt(new RastaPattern.Literal(t.literal), t);
             }
             case KW_TRUE -> {
                 advance();
-                return new RastaPattern.Literal(Boolean.TRUE);
+                return patAt(new RastaPattern.Literal(Boolean.TRUE), t);
             }
             case KW_FALSE -> {
                 advance();
-                return new RastaPattern.Literal(Boolean.FALSE);
+                return patAt(new RastaPattern.Literal(Boolean.FALSE), t);
             }
             case MINUS -> {
                 advance();
                 Token number = current();
                 if (check(Type.INT)) {
                     advance();
-                    return new RastaPattern.Literal(-(Long) number.literal);
+                    return patAt(new RastaPattern.Literal(-(Long) number.literal), t);
                 }
                 if (check(Type.FLOAT)) {
                     advance();
-                    return new RastaPattern.Literal(-(Double) number.literal);
+                    return patAt(new RastaPattern.Literal(-(Double) number.literal), t);
                 }
                 throw error(number, "want number after '-' in pattern");
             }
             case LPAREN -> {
                 advance();
                 if (match(Type.RPAREN)) {
-                    return new RastaPattern.Literal(RastaValues.UNIT);
+                    return patAt(new RastaPattern.Literal(RastaValues.UNIT), t);
                 }
                 RastaPattern first = parsePattern();
                 if (match(Type.COMMA)) {
@@ -554,7 +604,7 @@ public final class Parser {
                         }
                     }
                     expect(Type.RPAREN, "want ')' after tuple pattern");
-                    return new RastaPattern.Tuple(items);
+                    return patAt(new RastaPattern.Tuple(items), t);
                 }
                 expect(Type.RPAREN, "want ')' after pattern");
                 return first;
@@ -570,7 +620,7 @@ public final class Parser {
         Token id = advance();
         String name = id.lexeme;
         if ("_".equals(name)) {
-            return new RastaPattern.Wildcard();
+            return patAt(new RastaPattern.Wildcard(), id);
         }
         if (match(Type.DOT)) {
             List<String> parts = new ArrayList<>();
@@ -583,19 +633,19 @@ public final class Parser {
             if (match(Type.LPAREN)) {
                 args = parsePatternArgs();
             }
-            return new RastaPattern.Path(parts, args);
+            return patAt(new RastaPattern.Path(parts, args), id);
         }
         if (match(Type.LPAREN)) {
             List<RastaPattern> args = parsePatternArgs();
-            return new RastaPattern.Path(List.of(name), args);
+            return patAt(new RastaPattern.Path(List.of(name), args), id);
         }
         if (check(Type.LBRACE)) {
-            return parseStructPattern(name);
+            return parseStructPattern(name, id);
         }
         if (Character.isUpperCase(name.charAt(0)) || "Err".equals(name)) {
-            return new RastaPattern.Path(List.of(name), null);
+            return patAt(new RastaPattern.Path(List.of(name), null), id);
         }
-        return new RastaPattern.Bind(name);
+        return patAt(new RastaPattern.Bind(name), id);
     }
 
     /** LPAREN already consumed. Parse zero or more comma-separated patterns and ')'. */
@@ -617,7 +667,7 @@ public final class Parser {
         return args;
     }
 
-    private RastaPattern parseStructPattern(String typeName) {
+    private RastaPattern parseStructPattern(String typeName, Token start) {
         expect(Type.LBRACE, "want '{' after struct pattern " + typeName);
         List<RastaPattern.Field> fields = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -630,7 +680,7 @@ public final class Parser {
             if (match(Type.COLON)) {
                 pattern = parsePattern();
             } else {
-                pattern = new RastaPattern.Bind(field.lexeme);
+                pattern = patAt(new RastaPattern.Bind(field.lexeme), field);
             }
             fields.add(new RastaPattern.Field(field.lexeme, pattern));
             if (!match(Type.COMMA)) {
@@ -638,7 +688,7 @@ public final class Parser {
             }
         }
         expect(Type.RBRACE, "want '}' to close struct pattern " + typeName);
-        return new RastaPattern.Struct(typeName, fields);
+        return patAt(new RastaPattern.Struct(typeName, fields), start);
     }
 
     /** {@code Point { x: 1, y: 2 }}. Parser only enters here on IDENT '{' IDENT ':' lookahead. */
@@ -660,20 +710,20 @@ public final class Parser {
             }
         }
         expect(Type.RBRACE, "want '}' to close " + typeName.lexeme + " literal");
-        return new StructLitNode(typeName.lexeme,
-                fields.toArray(new String[0]), values.toArray(new ExprNode[0]));
+        return at(new StructLitNode(typeName.lexeme,
+                fields.toArray(new String[0]), values.toArray(new ExprNode[0])), typeName);
     }
 
     private ExprNode parseWhile() {
-        advance(); // 'while'
+        Token start = advance(); // 'while'
         ExprNode condition = parseExpr();
         BlockNode body = parseBlock();
         consumeOptionalSemi();
-        return new WhileNode(condition, body);
+        return at(new WhileNode(condition, body), start);
     }
 
     private ExprNode parseIf() {
-        expect(Type.KW_IF, "want if");
+        Token start = expect(Type.KW_IF, "want if");
         ExprNode cond = parseExpr();
         BlockNode thenBranch = parseBlock();
         ExprNode elseBranch = null;
@@ -684,7 +734,7 @@ public final class Parser {
                 elseBranch = parseBlock();
             }
         }
-        return new IfNode(cond, thenBranch, elseBranch);
+        return at(new IfNode(cond, thenBranch, elseBranch), start);
     }
 
     private boolean isReserved(Type type) {
@@ -733,6 +783,10 @@ public final class Parser {
         return tokens.get(pos);
     }
 
+    private Token previous() {
+        return tokens.get(Math.max(0, pos - 1));
+    }
+
     private Token advance() {
         Token t = tokens.get(pos);
         if (t.type != Type.EOF) {
@@ -754,5 +808,15 @@ public final class Parser {
 
     private RastaSyntaxException error(Token t, String message) {
         return new RastaSyntaxException(sourceName, t.line, t.col, message);
+    }
+
+    private static <T extends ExprNode> T at(T node, Token token) {
+        node.setPosition(token.line, token.col);
+        return node;
+    }
+
+    private static <T extends RastaPattern> T patAt(T pattern, Token token) {
+        pattern.setPosition(token.line, token.col);
+        return pattern;
     }
 }

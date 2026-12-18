@@ -81,7 +81,9 @@ discriminant : forall U:Union. U -> U.Tag   // active variant as companion tag e
 
 Runtime in bootstrap v0: all values above exist and behave as described, including unit
 `()`, `Err(value)` with `.value`, `!` unwrap, declared `union` values, companion tag enums
-via `discriminant`, and panic handling. Static HM checking, anonymous union annotations,
-trait/interface checking, `is` narrowing, and `ref` are designed here and in linked docs. The parser enforces syntax; runtime panics cover unchecked mistakes until the
-checker lands. Java interop unions, `?` suffix, and foreign `!` unwrapping follow
-[errors.md](errors.md).
+via `discriminant`, and panic handling. The static HM checker runs before execution and
+covers inference, let-polymorphism, optional annotations, unions with joins and `is`
+narrowing, patterns, numeric promotion, and helpful located diagnostics. Java interop
+values stay `Dynamic` across the FFI bridge; `?`/`!` behavior follows
+[errors.md](errors.md). Trait/interface checking and explicit `ref` values remain
+reserved design surface.

@@ -1,7 +1,8 @@
 # Hindley-Milner
 
-Full Hindley-Milner inference. Because why not. Annotations stay optional. Spec first.
-Bootstrap v0 checks types at runtime; the checker is milestone #1.
+Full Hindley-Milner inference. Annotations stay optional. The checker runs before
+evaluation in `jah run`, `rastac run`, `jah check`, `rastac check`, and LSP diagnostics, so
+statically knowable mistakes become located compile errors with expected/got types.
 
 ## Types
 
@@ -108,28 +109,36 @@ Example:
 
 ```rasta
 fn add1(x) { x + 1 }
-add1("no")      // error: Text vs Int at `x + 1`
+add1("no")      // error: file.rasta:2:6: argument 1 of add1: expected Int, got Text
 ```
 
-Rejected before run. No runtime surprise for this class of bug.
-Recoverable diagnostics report the first error and stop.
+Rejected before run. No runtime surprise for this class of bug. Diagnostics include
+source location, expected and actual type, and the operation/argument/field context.
+The checker reports the first error and stops.
+
+FFI and reflection values remain `Dynamic` across the bridge so host methods and dynamic
+reflection stay usable; core math, calls, fields, patterns, annotations, and composites
+are checked statically.
 
 ## Status
 
 - [x] Spec (this doc + types/unions/enums/traits/errors)
-- [ ] Collect constraints / infer
-- [ ] Unify + generalize + occurs check
-- [ ] Builtin schemes + numeric promotion rules
-- [ ] Enum/struct/tuple nominal/structural checking
-- [ ] Anonymous union join/subtyping + `is` narrowing
-- [ ] Trait bounds / interface coercion checking
+- [x] Collect constraints / infer
+- [x] Unify + generalize + occurs check
+- [x] Builtin schemes + numeric promotion rules
+- [x] Enum/struct/tuple nominal/structural checking
+- [x] Anonymous union join/subtyping + `is` narrowing
+- [ ] Trait bounds / interface coercion checking (syntax reserved)
 - [x] Declared `union` declarations, payload constructors, companion tag enums, `discriminant`
-- [x] Postfix `!` unwrap runtime behavior (type removal specified above)
+- [x] Postfix `!` unwrap type removal and runtime behavior
 - [x] Runtime Java FFI bridge, `?`/`!` call behavior, reflection metadata, pattern matching
-- [ ] Static pattern exhaustiveness / unreachable arm checking
-- [ ] Static foreign call error unions + `?`/`!` interop typing
-- [ ] `rastac check` runs HM, not just parser
-- [ ] Optional annotations checked against inferred type
+- [x] Pattern typing, payload destructuring, duplicate/arity checks, per-arm narrowing
+- [ ] Static pattern exhaustiveness / unreachable arm checking (unmatched arms still
+  panic at runtime; open matches stay legal)
+- [ ] Full static foreign call error unions (FFI values are `Dynamic` for now)
+- [x] `rastac check` and `jah check` run the checker, not just the parser
+- [x] Optional `let`/`mut`, parameter, return, struct, union, and function annotations
 - [ ] JVM bytecode emits erased types
 
-Bootstrap runtime catches type errors as panics. That safety net stays until W lands.
+Bootstrap runtime panics remain the safety net for open pattern matches, edge cases
+such as `succ` at the last variant, and arithmetic divide-by-zero.

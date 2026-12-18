@@ -64,5 +64,6 @@ Bytes/JVM layout: small int + type tag, optimized later when bytecode backend la
 ## Status
 
 Live in bootstrap v0: lexer/parser `enum`, eval, qualified access, `ord`/`succ`/`pred`,
-ordering/equality, display, examples. HM checker will give every enum a nominal type and
-reject `ord(1)` / mixed compares at check time instead of run time.
+ordering/equality, display, examples. The HM checker gives every enum a nominal type and
+rejects `ord(1)` / mixed compares at check time instead of run time; edge cases such as
+`succ` past the last variant still panic at runtime.

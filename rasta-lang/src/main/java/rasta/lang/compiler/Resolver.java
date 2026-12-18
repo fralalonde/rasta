@@ -571,6 +571,10 @@ public final class Resolver {
         if (raw instanceof rasta.lang.nodes.UnwrapNode unwrap) {
             return new UnwrapNode(compileExpr(unwrap.inner(), scope, position, plan));
         }
+        if (raw instanceof rasta.lang.nodes.IsNode is) {
+            return new rasta.lang.runtime.IsNode(compileExpr(is.expr(), scope, position, plan),
+                    is.type());
+        }
         if (raw instanceof rasta.lang.nodes.EnumDeclNode decl) {
             Binding typeBinding = plan.primary.get(decl);
             List<Binding> variants = plan.enumVariants.get(decl);

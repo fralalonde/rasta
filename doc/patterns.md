@@ -13,8 +13,9 @@ let label = match n {
 
 Arms are tried top to bottom. The first matching pattern (with a true guard, if present)
 produces the result. A match with no matching arm panics with `match: no arm matched`.
-Commas separate arms; a trailing comma is allowed. Exhaustiveness checking arrives with
-the static checker.
+Commas separate arms; a trailing comma is allowed. The static checker validates pattern
+constructors, payload arities, duplicate bindings, and narrows arm bindings to payload or
+field types; an unmatched subject still panics at runtime so open matches stay legal.
 
 ## Patterns
 
@@ -73,6 +74,7 @@ fn orElse(value, fallback) {
 
 ## Refutability
 
-The bootstrap matcher is runtime. `_`, lowercase bindings, and plain single names are
-irrefutable; constructors, literals, tuples, and structs may fail to match. The static
-checker will enforce unreachable arm and exhaustiveness diagnostics.
+`_`, lowercase bindings, and plain single names are irrefutable; constructors, literals,
+tuples, and structs may fail to match. Pattern typing and per-arm narrowing run before
+evaluation; exhaustiveness and unreachable-arm diagnostics remain future work, while the
+runtime matcher keeps the previous fallback behavior.

@@ -96,4 +96,17 @@ class ParserTest {
     void fixAndIfDoNotCollide() {
         assertNotNull(parse("let x = 1; if x == 1 { x } else { 0 }"));
     }
+
+    @Test
+    void parsesAnnotationsUnionsAndIs() {
+        assertNotNull(parse("""
+                fn show(x: Int | Text) -> Text {
+                    if x is Int { "int " + x } else { "text " + x }
+                }
+                let err: Err<Text> = Err("no");
+                mut value: (Int, Text) = (1, "one");
+                let f: Int -> Int = fn(n: Int) -> Int { n + 1 };
+                show(1)
+                """));
+    }
 }
