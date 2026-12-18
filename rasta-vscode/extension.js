@@ -17,6 +17,9 @@ const TOKEN_TYPES = [
   'boolean'
 ];
 
+const KDL_EXTENSION_ID = 'kdl-org.kdl';
+const KDL_EXTENSION_VERSION = '2.1.3';
+
 let activeClient = null;
 
 function toRange(range) {
@@ -63,6 +66,216 @@ function resolveServerCommand(command, cwd) {
 
 function isRasta(document) {
   return document.languageId === 'rasta';
+}
+
+function requireKdlExtension() {
+  if (!vscode.extensions || typeof vscode.extensions.getExtension !== 'function') {
+    return true;
+  }
+  const kdl = vscode.extensions.getExtension(KDL_EXTENSION_ID);
+  if (!kdl) {
+    vscode.window.showErrorMessage(
+      `Rasta requires the KDL extension (${KDL_EXTENSION_ID} ${KDL_EXTENSION_VERSION}). ` +
+      `Install ${KDL_EXTENSION_ID} and reload VS Code.`
+    );
+    return false;
+  }
+  const version = kdl.packageJSON && kdl.packageJSON.version;
+  if (version !== KDL_EXTENSION_VERSION) {
+    vscode.window.showErrorMessage(
+      `Rasta requires KDL extension ${KDL_EXTENSION_ID} version ${KDL_EXTENSION_VERSION}; ` +
+      `found ${version || 'unknown'}.`
+    );
+    return false;
+  }
+  return true;
+}
+
+function maskNonCode(text) {
+  const chars = text.split('');
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') {
+        chars[i] = ' ';
+        i++;
+      }
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      chars[i] = ' ';
+      chars[i + 1] = ' ';
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
+        if (text[i] !== '\n' && text[i] !== '\r') {
+          chars[i] = ' ';
+        }
+        i++;
+      }
+      if (i < text.length) {
+        chars[i] = ' ';
+        if (i + 1 < text.length) {
+          chars[i + 1] = ' ';
+        }
+        i += 2;
+      }
+      continue;
+    }
+    if (c === '"') {
+      chars[i] = ' ';
+      i++;
+      while (i < text.length) {
+        if (text[i] === '\\' && i + 1 < text.length) {
+          chars[i] = ' ';
+          chars[i + 1] = ' ';
+          i += 2;
+          continue;
+        }
+        const d = text[i];
+        chars[i] = ' ';
+        i++;
+        if (d === '"' || d === '\n') {
+          break;
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return chars.join('');
+}
+
+function findMain(text) {
+  const masked = maskNonCode(text);
+  const match = /(^|[^A-Za-z0-9_])(fn\s+main\s*\()/m.exec(masked);
+  if (!match) {
+    return null;
+  }
+  return {
+    index: match.index + match[1].length,
+    length: match[2].length,
+    text: match[2]
+  };
+}
+
+function hasMainMethod(text) {
+  return findMain(text) !== null;
+}
+
+function shellQuote(value) {
+  const text = String(value);
+  if (process.platform === 'win32') {
+    return '"' + text.replace(/"/g, '\\"') + '"';
+  }
+  return "'" + text.replace(/'/g, "'\\''") + "'";
+}
+
+async function runRastaFile(target) {
+  let document = null;
+  if (target && typeof target === 'object' && target.fsPath) {
+    document = await vscode.workspace.openTextDocument(target);
+  } else if (typeof target === 'string') {
+    document = await vscode.workspace.openTextDocument(vscode.Uri.parse(target));
+  } else if (target && typeof target === 'object' && target.uri) {
+    document = await vscode.workspace.openTextDocument(target.uri);
+  } else if (vscode.window.activeTextEditor) {
+    document = vscode.window.activeTextEditor.document;
+  }
+  if (!document || !isRasta(document)) {
+    vscode.window.showWarningMessage('Rasta: open a Rasta file to run.');
+    return false;
+  }
+  if (!hasMainMethod(document.getText())) {
+    vscode.window.showWarningMessage('Rasta: add fn main() before running this file.');
+    return false;
+  }
+  if (document.isDirty) {
+    await document.save();
+  }
+  if (!document.uri || (document.uri.scheme && document.uri.scheme !== 'file')) {
+    vscode.window.showWarningMessage('Rasta: save the file before running.');
+    return false;
+  }
+  const config = vscode.workspace.getConfiguration('rasta');
+  const configured = config.get('run.command', 'jah');
+  const commandPath = resolveServerCommand(configured, workspaceRoot());
+  const terminal = vscode.window.createTerminal({ name: 'Rasta Run' });
+  terminal.show();
+  terminal.sendText(shellQuote(commandPath) + ' run ' + shellQuote(document.uri.fsPath));
+  return true;
+}
+
+function registerRunSupport(context, log) {
+  const lensChanged = new vscode.EventEmitter();
+  const provider = {
+    onDidChangeCodeLenses: lensChanged.event,
+    provideCodeLenses(document) {
+      if (!isRasta(document)) {
+        return [];
+      }
+      const main = findMain(document.getText());
+      if (!main) {
+        return [];
+      }
+      const range = new vscode.Range(
+        document.positionAt(main.index),
+        document.positionAt(main.index + main.length)
+      );
+      return [new vscode.CodeLens(range, {
+        title: '▶ Run Rasta File',
+        command: 'rasta.run',
+        arguments: [document.uri.toString()]
+      })];
+    }
+  };
+
+  async function updateMainContext() {
+    let hasMain = false;
+    const editor = vscode.window.activeTextEditor;
+    if (editor && isRasta(editor.document)) {
+      hasMain = hasMainMethod(editor.document.getText());
+    }
+    try {
+      await vscode.commands.executeCommand('setContext', 'rasta.hasMain', hasMain);
+    } catch (err) {
+      log.appendLine(`[context] ${err.message}`);
+    }
+  }
+
+  function refresh(document) {
+    lensChanged.fire();
+    const active = vscode.window.activeTextEditor;
+    if (!document || (active && active.document === document)) {
+      updateMainContext();
+    }
+  }
+
+  context.subscriptions.push(
+    lensChanged,
+    vscode.commands.registerCommand('rasta.run', async (target) => {
+      log.appendLine('[run] ' + (target && target.fsPath ? target.fsPath : 'active editor'));
+      return runRastaFile(target);
+    }),
+    vscode.languages.registerCodeLensProvider({ language: 'rasta' }, provider),
+    vscode.window.onDidChangeActiveTextEditor(() => updateMainContext()),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (isRasta(event.document)) {
+        refresh(event.document);
+      }
+    }),
+    vscode.workspace.onDidOpenTextDocument((document) => {
+      if (isRasta(document)) {
+        refresh(document);
+      }
+    }),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (isRasta(document)) {
+        refresh(null);
+      }
+    })
+  );
+  updateMainContext();
 }
 
 class LspClient {
@@ -425,6 +638,9 @@ function registerProviders(context, client, log, diagnostics) {
 }
 
 function activate(context) {
+  if (!requireKdlExtension()) {
+    return;
+  }
   const output = vscode.window.createOutputChannel('Rasta LSP');
   const diagnostics = vscode.languages.createDiagnosticCollection('rasta');
   context.subscriptions.push(output, diagnostics);
@@ -445,6 +661,7 @@ function activate(context) {
   context.subscriptions.push({ dispose: () => client.dispose() });
 
   registerProviders(context, client, output, diagnostics);
+  registerRunSupport(context, output);
 
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument((document) => {
@@ -470,4 +687,12 @@ function deactivate() {
   }
 }
 
-module.exports = { activate, deactivate };
+module.exports = {
+  activate,
+  deactivate,
+  hasMainMethod,
+  findMain,
+  requireKdlExtension,
+  KDL_EXTENSION_ID,
+  KDL_EXTENSION_VERSION
+};

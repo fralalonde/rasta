@@ -208,8 +208,10 @@ their native runners, then publishes one versioned zip per platform with shared
 ### VS Code extension
 
 The `rasta-vscode/` module is a VS Code extension that starts `jah serve` and speaks LSP
-with the editor. It provides diagnostics on open and change, semantic-token syntax
-coloring, completion, hover documentation, and language configuration.
+with the editor. It requires KDL extension `kdl-org.kdl` 2.1.3, registers `Jahfile` as
+KDL, provides syntax and type diagnostics on open and change, semantic-token syntax
+coloring, completion, hover documentation, and language configuration, and suggests a
+Run action on Rasta files with a `fn main()` method.
 
 Every GitHub Release attaches `rasta-vscode-<X.Y.Z>.vsix`, and each platform archive
 contains the same package. First install `jah` on your `PATH` as shown above. Then
@@ -346,8 +348,9 @@ Bootstrap v0 is alive and tested:
 - GraalVM/JVMCI benchmark suite with cold vs warm timings, start latency, compute workloads,
   and dread spawn, message passing, and cluster mailbox workloads (`bench/`).
 - `rasta-lsp` with syntax and type diagnostics, semantic tokens, completion, and hover.
-- `rasta-vscode` extension launching `jah serve` with diagnostics, semantic tokens,
-  completion, hover, and syntax configuration.
+- `rasta-vscode` extension launching `jah serve` with syntax and type diagnostics,
+  semantic tokens, completion, hover, syntax configuration, KDL `Jahfile` association,
+  KDL dependency `kdl-org.kdl` 2.1.3, and a Run action for files with `fn main()`.
 - `rastac check` and `rastac run`.
 - GitHub Actions CI covering the Maven build, tests, example runs, extension syntax check,
   native executable builds on Linux, macOS, and Windows, native smoke tests, and a fresh

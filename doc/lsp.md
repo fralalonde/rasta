@@ -69,10 +69,13 @@ semantic tokens, prefix filtering, unknown method error.
 
 ## VS Code extension
 
-The `rasta-vscode/` module packages a dependency-free VS Code extension with a small
-JSON-RPC LSP client. Release GitHub Releases attach `rasta-vscode-<X.Y.Z>.vsix` built by
-`scripts/package_vsix.py`, and every platform archive carries the same VSIX package. It spawns `jah serve`, forwards document sync, publishes diagnostics,
-and registers completion, hover, and semantic-tokens providers. Package and install:
+The `rasta-vscode/` module packages a VS Code extension with a small JSON-RPC LSP
+client. Release GitHub Releases attach `rasta-vscode-<X.Y.Z>.vsix` built by
+`scripts/package_vsix.py`, and every platform archive carries the same VSIX package. The
+extension declares `kdl-org.kdl` version `2.1.3` as its KDL dependency, registers
+`Jahfile` and `Jahfile.kdl` as KDL, spawns `jah serve`, forwards document sync,
+publishes diagnostics, registers completion, hover, semantic-tokens, and a Run CodeLens
+plus editor title action for Rasta files containing `fn main()`. Package and install:
 
 ```sh
 code --install-extension rasta-vscode-X.Y.Z.vsix

@@ -118,7 +118,7 @@ RastaRootNode
 - `LspTransport`: Content-Length JSON-RPC framing, UTF-8, Gson `serializeNulls`.
 - `RastaLspServer`: message loop, docs map, initialize/shutdown/exit, didOpen/didChange/didClose,
   completion, hover, semanticTokens/full, publishDiagnostics.
-- `RastaDiagnostics`: parse-only diagnostics from `RastaSyntaxException`.
+- `RastaDiagnostics`: syntax and static type diagnostics from `RastaSyntaxException`.
 - `RastaSemanticTokens`: stateless scanner for comments, strings, numbers, keywords, names,
   operators, booleans; LSP delta encoding in server.
 - `RastaLspFeatures`: live keyword/builtin/identifier completion with prefix filter; hover docs.
@@ -126,12 +126,14 @@ RastaRootNode
 
 ## rasta-vscode
 
-- `rasta-vscode/extension.js`: zero-dependency VS Code extension with a small JSON-RPC
-  LSP client. Spawns `jah serve` (setting `rasta.languageServer.command` and `args`),
-  initializes LSP, forwards open/change/close, publishes parse diagnostics, registers
-  completion, hover, and semantic-tokens providers.
-- `package.json`: language `rasta` for `.rasta`, TextMate grammar fallback, semantic token
-  scope mapping, LSP settings, activation on Rasta files and `Jahfile`.
+- `rasta-vscode/extension.js`: VS Code extension with a small JSON-RPC LSP client.
+  Spawns `jah serve` (setting `rasta.languageServer.command` and `args`), initializes LSP,
+  forwards open/change/close, publishes syntax and type diagnostics, registers completion,
+  hover, semantic-tokens, and Run CodeLens/editor-title actions for files with
+  `fn main()`, and requires KDL extension `kdl-org.kdl` version `2.1.3`.
+- `package.json`: language `rasta` for `.rasta`, KDL association for `Jahfile` and
+  `Jahfile.kdl`, TextMate grammar fallback, semantic token scope mapping, Run command and
+  menus, LSP settings, KDL dependency, activation on Rasta files and `Jahfile`.
 - `language-configuration.json`, `syntaxes/rasta.tmLanguage.json`: editor fallback coloring
   and comment/bracket behavior.
 - Packaged as a standard `.vsix` by `scripts/package_vsix.py`; included in release assets and platform archives.

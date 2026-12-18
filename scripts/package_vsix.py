@@ -25,6 +25,12 @@ EXCLUDED_NAMES = {
     "pom.xml",
 }
 
+# VS Code extensionDependencies carries identifiers only. Record the pinned
+# versions in the standard VSIX dependency elements as well.
+DEPENDENCY_VERSIONS = {
+    "kdl-org.kdl": "2.1.3",
+}
+
 
 def package_version(version: str) -> str:
     raw = version[1:] if version.startswith("v") else version
@@ -78,9 +84,22 @@ def manifest_xml(package: dict, version: str) -> str:
     repository = package.get("repository", {})
     repo_url = repository.get("url", "") if isinstance(repository, dict) else str(repository)
     tags = [package_id, display_name, f"__ext_{package_id}"]
+    dependencies = list(package.get("extensionDependencies", []))
+    dependency_entries = []
+    for dependency in dependencies:
+        dep_version = DEPENDENCY_VERSIONS.get(dependency)
+        if dep_version:
+            dependency_entries.append(
+                f'\t\t<Dependency Id={quoteattr(dependency)} Version={quoteattr(dep_version)} />')
+        else:
+            dependency_entries.append(f'\t\t<Dependency Id={quoteattr(dependency)} />')
+    if dependency_entries:
+        dependencies_xml = "<Dependencies>\n" + "\n".join(dependency_entries) + "\n\t</Dependencies>"
+    else:
+        dependencies_xml = "<Dependencies />"
     properties = [
         ("Microsoft.VisualStudio.Code.Engine", engine),
-        ("Microsoft.VisualStudio.Code.ExtensionDependencies", ""),
+        ("Microsoft.VisualStudio.Code.ExtensionDependencies", ",".join(dependencies)),
         ("Microsoft.VisualStudio.Code.ExtensionPack", ""),
         ("Microsoft.VisualStudio.Code.ExtensionKind", "workspace"),
         ("Microsoft.VisualStudio.Code.LocalizedLanguages", ""),
@@ -120,7 +139,7 @@ def manifest_xml(package: dict, version: str) -> str:
 \t<Installation>
 \t\t<InstallationTarget Id="Microsoft.VisualStudio.Code" />
 \t</Installation>
-\t<Dependencies />
+\t{dependencies_xml}
 \t<Assets>
 \t\t<Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
 \t\t<Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/readme.md" Addressable="true" />

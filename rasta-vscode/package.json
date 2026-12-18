@@ -17,7 +17,8 @@
   "activationEvents": [
     "onLanguage:rasta",
     "workspaceContains:Jahfile",
-    "workspaceContains:Jahfile.kdl"
+    "workspaceContains:Jahfile.kdl",
+    "onCommand:rasta.run"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -94,8 +95,45 @@
             "serve"
           ],
           "description": "Arguments passed to the language server command."
+        },
+        "rasta.run.command": {
+          "type": "string",
+          "default": "jah",
+          "description": "Command used to run a Rasta file from the Run action. Use an absolute path if jah is not on PATH."
         }
       }
+    },
+    "configurationDefaults": {
+      "files.associations": {
+        "Jahfile": "kdl",
+        "Jahfile.kdl": "kdl"
+      }
+    },
+    "commands": [
+      {
+        "command": "rasta.run",
+        "title": "Run Rasta File",
+        "category": "Rasta",
+        "icon": "$(play)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "rasta.run",
+          "when": "resourceLangId == rasta && rasta.hasMain",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "rasta.run",
+          "when": "resourceLangId == rasta"
+        }
+      ]
     }
-  }
+  },
+  "extensionDependencies": [
+    "kdl-org.kdl"
+  ]
 }

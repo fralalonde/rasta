@@ -5,7 +5,12 @@ server with `jah serve` and speaks LSP over stdio.
 
 Features:
 
-- Parse diagnostics on open and change, with `file:line:col` messages.
+- KDL integration: requires the `kdl-org.kdl` extension at version `2.1.3` and
+  registers `Jahfile` and `Jahfile.kdl` as KDL.
+- Suggested Run action: a `▶ Run Rasta File` CodeLens on `fn main()` and an
+  editor title Run button for Rasta files with a `fn main()` method. The action
+  saves the file and runs `jah run <file>` in an integrated terminal.
+- Syntax and type diagnostics on open and change, with `file:line:col` messages.
 - Semantic tokens for syntax coloring: keywords, functions, variables, types,
   strings, numbers, comments, operators, and booleans.
 - Completion for live keywords, builtins, and identifiers in the document.
@@ -15,6 +20,8 @@ Features:
 ## Requirements
 
 - VS Code 1.90 or newer.
+- KDL extension `kdl-org.kdl` version `2.1.3` (declared as a VSIX dependency;
+  VS Code installs it with the Rasta extension).
 - `jah` available on `PATH`, or set `rasta.languageServer.command` to the
   absolute path of `bin/jah` from the Rasta checkout.
 - The Rasta repository built once with Maven so `jah/target/jah.jar` exists:
@@ -67,3 +74,4 @@ layout directly.
 |---|---|---|
 | `rasta.languageServer.command` | `jah` | Executable that starts the LSP server. |
 | `rasta.languageServer.args` | `["serve"]` | Arguments passed to the command. |
+| `rasta.run.command` | `jah` | Executable used by the Run action. |
