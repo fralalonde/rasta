@@ -103,13 +103,40 @@ release-plan protocol as the local flow:
   version, downloads all platform zips, writes one shared `SHA256SUMS`, and then:
   1. Runs `jah release ci publish` when `release=true`, publishing prepared tags.
   2. Creates or updates the GitHub Release and attaches `dist/*.zip`,
-     `dist/*.vsix`, and `SHA256SUMS`.
+     `dist/*.vsix`, `SHA256SUMS`, `install.sh`, and `install.ps1`.
   3. On failure or cancellation with a prepared tag, runs
      `bin/jah release ci cleanup || true` to roll back this attempt's unpublished local
      tag.
 - On a local release whose immutable tag is already published, `jah release ci prepare`
   reports the existing tag and the publish job still uploads the platform archives to its
   GitHub Release.
+
+### Release installers
+
+Every release publishes `install.sh` and `install.ps1` next to the platform archives,
+so the README one-liners install the latest release directly:
+
+```sh
+curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh
+```
+
+```powershell
+irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1 | iex
+```
+
+Both installers download the platform archive and `SHA256SUMS`, verify the checksum,
+and install into a per-version directory under `${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/<version>`.
+Reinstalling an existing version replaces that version's files; other versions remain.
+The installer updates the `current`/`default` links and configures the shell profile
+(`bash`, `zsh`, `fish`, `nushell`, or PowerShell) with the stable `current/bin` path.
+The versioned layout matches rsdk tool directories, so rsdk toolchain listings see each
+Rasta release alongside its other tools.
+
+For local development, `scripts/install-dev.sh` (or `scripts/install-dev.ps1` in
+PowerShell) runs from the repository root, builds
+the working tree, packages it, and deploys it as the dedicated `dev` version beside
+regular release installs. The toolchain manager sees `dev` like any other version.
+`--skip-build` reuses existing artifacts and `--no-activate` leaves `current` unchanged.
 
 ### Native executables
 
@@ -163,6 +190,8 @@ one shared `SHA256SUMS` before attaching them to the GitHub Release.
 - `jah/src/main/java/rasta/jah/Release.java` — release engine.
 - `jah/src/main/java/rasta/jah/ReleaseCli.java` — option parsing, help text, exit codes
   (0 success, 1 release error, 2 argument error).
+- `scripts/install.sh` / `scripts/install.ps1` — POSIX and PowerShell release installers.
+- `scripts/install-dev.sh` / `scripts/install-dev.ps1` — build the checkout and deploy the dedicated `dev` version.
 - `scripts/build_native.py` — GraalVM Native Image build for the host platform.
 - `scripts/smoke_native.py` — native executable smoke checks (examples, Java FFI, LSP,
   `jah new`, embedded Maven `validate`).

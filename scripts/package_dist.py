@@ -163,6 +163,11 @@ def main() -> int:
                     arcname = str(path.relative_to(stage))
                     archive.write(path, arcname)
 
+    for installer in ("install.sh", "install.ps1"):
+        source = ROOT / "scripts" / installer
+        if source.is_file():
+            shutil.copy2(source, outdir / installer)
+
     checksums = write_checksums(outdir)
     print(f"Packaged Rasta {version} for {label} into {archive_path}")
     print(archive_path)

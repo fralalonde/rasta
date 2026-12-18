@@ -105,6 +105,66 @@ continues with care. Blunt and serious.
 
 ## Installation
 
+### Latest release
+
+Linux and macOS:
+
+```sh
+curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1 | iex
+```
+
+The installer downloads the latest release for your platform, verifies
+`SHA256SUMS`, installs it into its own version directory under
+`~/.rsdk/tools/rasta/<version>`, updates the `current` link, and adds the stable
+`current/bin` directory to your shell (`bash`, `zsh`, `fish`, `nushell`, or PowerShell
+profile). Re-running an installer for an existing version replaces that version's files;
+other installed versions remain side by side. The versioned layout matches rsdk
+toolchain directories, so `rsdk installed rasta`, `rsdk use rasta <version>`, and
+`rsdk default rasta <version>` see each Rasta version alongside other tools.
+
+Install a specific release or choose how to configure your shell:
+
+```sh
+curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh -s -- --version v0.0.5
+curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh -s -- --no-modify-shell
+```
+
+PowerShell supports the same options:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1))) -Version v0.0.5
+```
+
+Installed versions live below `${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}`.
+`~/.local/share/rasta-<version>-<os>-<arch>` also points at the same versioned
+directory for compatibility with the manual archive layout.
+
+### Local development install
+
+From the repository root, build the working tree and deploy it as the dedicated
+`dev` version beside regular release installs:
+
+```sh
+./scripts/install-dev.sh
+```
+
+On Windows PowerShell:
+
+```powershell
+./scripts/install-dev.ps1
+```
+
+This builds the native executables, packages the working tree, replaces the existing
+`dev` version directory, refreshes `current`, and appears as `rasta dev` through the
+toolchain manager alongside tagged versions. Use `--skip-build` to reuse existing
+Maven/native artifacts, or `--no-activate` to keep `current` on its present version.
+
 ### Release archives
 
 Every GitHub Release attaches one versioned `.zip` archive per platform, built by the
@@ -113,33 +173,18 @@ release pipeline from GraalVM native executables:
 | Archive | Contents |
 |---|---|
 | `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `README.md`, `Jahfile`, and `VERSION` |
+| `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
 | `rasta-vscode-<X.Y.Z>.vsix` | Standard VS Code extension package, installable with `code --install-extension` |
 | `SHA256SUMS` | Checksums for every platform archive and the VS Code extension package |
 
 Platform labels use the operating system and architecture, such as `linux-x86_64`,
-`macos-arm64`, and `windows-x86_64`.
-
-Install the toolchain from the archive for your platform:
-
-```sh
-unzip rasta-vX.Y.Z-linux-x86_64.zip -d ~/.local/share
-export PATH="$HOME/.local/share/rasta-vX.Y.Z-linux-x86_64/bin:$PATH"
-jah version
-rastac version
-```
-
-On Windows, extract the archive, add its `bin` directory to `PATH`, and run
-`jah.exe`, `rastac.exe`, or `rasta-lsp.exe`. On macOS and Linux, add the `PATH` line to
-your shell profile to keep the tools available across sessions. For updates, download
-the newer archive, extract it beside the previous version, and point `PATH` at the new
-`bin` directory. Verify downloads with:
+`macos-arm64`, and `windows-x86_64`. Snapshot archives replace `+` in the version with
+`-` for the filename. The `VERSION` file inside each archive records the full version.
+Verify downloads with:
 
 ```sh
 sha256sum -c SHA256SUMS
 ```
-
-Snapshot archives replace `+` in the version with `-` for the filename. The `VERSION`
-file inside each archive records the full version.
 
 ### From source
 
@@ -224,7 +269,7 @@ code --install-extension rasta-vscode-X.Y.Z.vsix
 After extracting a platform archive, install from the copy inside it:
 
 ```sh
-code --install-extension ~/.local/share/rasta-vX.Y.Z-linux-x86_64/rasta-vscode-X.Y.Z.vsix
+code --install-extension ~/.rsdk/tools/rasta/vX.Y.Z/rasta-vscode-X.Y.Z.vsix
 ```
 
 The VS Code Command Palette also offers Extensions: Install from VSIX... for the same

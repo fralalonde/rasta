@@ -137,6 +137,11 @@ RastaRootNode
 - `language-configuration.json`, `syntaxes/rasta.tmLanguage.json`: editor fallback coloring
   and comment/bracket behavior.
 - Packaged as a standard `.vsix` by `scripts/package_vsix.py`; included in release assets and platform archives.
+- `scripts/install.sh`, `scripts/install.ps1`, `scripts/install-dev.sh`, and
+  `scripts/install-dev.ps1`: versioned release
+  installers and the local `dev` deploy script. Installs live under
+  `~/.rsdk/tools/rasta/<version>` with `current`/`default` links for rsdk toolchain
+  visibility.
 
 ## jah
 

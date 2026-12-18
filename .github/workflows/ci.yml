@@ -70,6 +70,11 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/syntaxes/rasta.tmLanguage.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/language-configuration.json', 'utf8'))"
 
+      - name: Check release installers
+        run: |
+          sh -n scripts/install.sh
+          sh -n scripts/install-dev.sh
+
       - name: Smoke run examples with bootstrap CLI
         run: |
           bin/jah run
@@ -101,6 +106,17 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: python scripts/package_dist.py "$VERSION" dist
+
+      - name: Smoke release installer
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          HOME="$(mktemp -d)"
+          export HOME
+          unset RSDK_HOME RASTA_HOME
+          ARCHIVE="$(ls dist/rasta-*.zip | head -n1)"
+          sh scripts/install.sh --version "$VERSION" --archive "$ARCHIVE" --no-modify-shell
+          "$HOME/.rsdk/tools/rasta/current/bin/jah" version
 
       - name: Upload platform artifact
         uses: actions/upload-artifact@v4
@@ -213,6 +229,27 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: python scripts/package_dist.py "$VERSION" dist
 
+      - name: Smoke PowerShell installers
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          foreach ($file in @('scripts/install.ps1', 'scripts/install-dev.ps1')) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              throw "PowerShell parse failed: $file"
+            }
+          }
+          $env:RASTA_HOME = Join-Path $env:RUNNER_TEMP ("rasta-home-" + [guid]::NewGuid())
+          $archive = (Get-ChildItem dist/rasta-*.zip | Select-Object -First 1).FullName
+          & ./scripts/install.ps1 -Version $env:VERSION -Archive $archive -NoModifyShell
+          if (-not $?) { throw 'install.ps1 failed' }
+          & (Join-Path (Join-Path $env:RASTA_HOME 'current') 'bin\jah.exe') version
+          if ($LASTEXITCODE -ne 0) { throw 'installed jah.exe failed' }
+
       - name: Upload platform artifact
         uses: actions/upload-artifact@v4
         with:
@@ -269,6 +306,9 @@ jobs:
       - name: Write combined checksums
         run: python3 scripts/package_dist.py --checksums dist
 
+      - name: Add release installers
+        run: cp scripts/install.sh scripts/install.ps1 dist/
+
       - name: Upload combined build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -277,6 +317,8 @@ jobs:
             dist/*.zip
             dist/*.vsix
             dist/SHA256SUMS
+            dist/install.sh
+            dist/install.ps1
           if-no-files-found: error
 
       - name: Determine tagged build
@@ -305,9 +347,9 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" dist/*.zip dist/*.vsix dist/SHA256SUMS --clobber
+            gh release upload "$VERSION" dist/*.zip dist/*.vsix dist/SHA256SUMS dist/install.sh dist/install.ps1 --clobber
           else
-            gh release create "$VERSION" dist/*.zip dist/*.vsix dist/SHA256SUMS \
+            gh release create "$VERSION" dist/*.zip dist/*.vsix dist/SHA256SUMS dist/install.sh dist/install.ps1 \
               --title "Rasta $VERSION" \
               --notes "Rasta $VERSION, built from ${GITHUB_SHA}."
           fi
