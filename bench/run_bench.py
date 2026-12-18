@@ -224,7 +224,8 @@ def spread_percent(values: list[int]) -> float:
 def ratio(numerator: int, denominator: int) -> str:
     if denominator <= 0:
         return "n/a"
-    return f"{numerator / denominator:.0f}x"
+    value = numerator / denominator
+    return f"{value:.0f}x" if value >= 1.0 else f"{value:.1f}x"
 
 
 def benchmark_tables(rows: list[dict], kind: str) -> list[str]:

@@ -1,6 +1,6 @@
 # Rasta vs Java benchmarks
 
-- Date (UTC): 2026-12-17 14:30:32
+- Date (UTC): 2026-12-18 14:35:34
 - Platform: Linux x86_64
 - CPU: AMD Ryzen 7 5800HS with Radeon Graphics
 - JVM: java version "25.0.5.1" 2026-11-17 LTS
@@ -11,18 +11,18 @@
 
 | Benchmark | Operation class | Rasta cold | Rasta warm | Java cold | Java warm | Cold Rasta/Java | Warm Rasta/Java |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `fib` | Integer recursion | 272.4 ms | 41.7 ms | 10.1 ms | 5.3 ms | 27x | 8x |
-| `strings` | Text and allocation | 288.7 ms | 23.7 ms | 53.3 ms | 11.4 ms | 5x | 2x |
-| `closures` | Closures and higher-order calls | 545.2 ms | 50.0 ms | 22.5 ms | 7.4 ms | 24x | 7x |
-| `pattern` | Tagged unions and pattern matching | 496.7 ms | 100.5 ms | 48.2 ms | 13.6 ms | 10x | 7x |
+| `fib` | Integer recursion | 289.2 ms | 42.8 ms | 10.3 ms | 5.4 ms | 28x | 8x |
+| `strings` | Text and allocation | 285.1 ms | 25.7 ms | 55.2 ms | 11.6 ms | 5x | 2x |
+| `closures` | Closures and higher-order calls | 552.6 ms | 51.6 ms | 22.9 ms | 7.5 ms | 24x | 7x |
+| `pattern` | Tagged unions and pattern matching | 470.9 ms | 93.6 ms | 50.5 ms | 15.1 ms | 9x | 6x |
 
 ## Dread concurrency benchmarks
 
 | Benchmark | Operation class | Rasta cold | Rasta warm | Java cold | Java warm | Cold Rasta/Java | Warm Rasta/Java |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `dread_spawn` | Dread spawn and join | 56.7 ms | 10.0 ms | 31.4 ms | 0.8 ms | 2x | 13x |
-| `dread_message` | Dread message passing | 45.3 ms | 3.2 ms | 16.0 ms | 3.1 ms | 3x | 1x |
-| `dread_cluster` | Dread cluster mailboxes | 135.9 ms | 19.4 ms | 72.2 ms | 6.6 ms | 2x | 3x |
+| `dread_spawn` | Dread spawn and join | 56.9 ms | 10.2 ms | 32.5 ms | 0.8 ms | 2x | 12x |
+| `dread_message` | Dread message passing | 23.4 ms | 3.1 ms | 17.2 ms | 3.1 ms | 1x | 1x |
+| `dread_cluster` | Dread cluster mailboxes | 28.7 ms | 2.1 ms | 82.5 ms | 6.8 ms | 0.3x | 0.3x |
 
 ## Repeatability
 
@@ -30,13 +30,13 @@ Spread is `(max - min) / best` across the fresh-process tries for each side.
 
 | Benchmark | Rasta cold spread | Rasta warm spread | Java cold spread | Java warm spread |
 |---|---:|---:|---:|---:|
-| `fib` | 2.2% | 1.6% | 7.6% | 2.2% |
-| `strings` | 2.7% | 3.4% | 5.2% | 1.1% |
-| `closures` | 2.5% | 2.6% | 7.3% | 2.3% |
-| `pattern` | 1.3% | 4.6% | 4.2% | 14.3% |
-| `dread_spawn` | 7.8% | 11.5% | 5.8% | 4.2% |
-| `dread_message` | 6.9% | 9.9% | 5.7% | 1.8% |
-| `dread_cluster` | 4.8% | 100.1% | 14.3% | 45.1% |
+| `fib` | 2.8% | 6.5% | 7.1% | 2.0% |
+| `strings` | 3.9% | 5.3% | 2.0% | 1.6% |
+| `closures` | 3.3% | 1.5% | 10.6% | 0.5% |
+| `pattern` | 9.2% | 10.1% | 8.7% | 4.4% |
+| `dread_spawn` | 9.5% | 10.3% | 4.2% | 30.0% |
+| `dread_message` | 30.4% | 19.4% | 6.7% | 1.5% |
+| `dread_cluster` | 15.2% | 6.2% | 3.8% | 42.0% |
 
 ## Start latency
 
@@ -44,13 +44,13 @@ Best of the fresh-process tries. Wall time from process launch until the `BENCH_
 
 | Benchmark | Rasta start | Java start |
 |---|---:|---:|
-| `fib` | 436 ms | 43 ms |
-| `strings` | 425 ms | 45 ms |
-| `closures` | 423 ms | 43 ms |
-| `pattern` | 441 ms | 44 ms |
-| `dread_spawn` | 433 ms | 44 ms |
-| `dread_message` | 435 ms | 45 ms |
-| `dread_cluster` | 439 ms | 44 ms |
+| `fib` | 469 ms | 45 ms |
+| `strings` | 463 ms | 46 ms |
+| `closures` | 468 ms | 45 ms |
+| `pattern` | 462 ms | 45 ms |
+| `dread_spawn` | 469 ms | 46 ms |
+| `dread_message` | 483 ms | 46 ms |
+| `dread_cluster` | 477 ms | 47 ms |
 
 ## Workloads
 

@@ -596,6 +596,10 @@ public final class Resolver {
     }
 
     private RastaNode compileMatch(rasta.lang.nodes.MatchNode match, Scope scope, int position, BlockPlan plan) {
+        if (spawnDepth > 0) {
+            // Pattern bindings and literal match slots write into this frame.
+            scope.frame.hasMutable = true;
+        }
         RastaNode subject = compileExpr(match.subject(), scope, position, plan);
         rasta.lang.nodes.MatchArm[] rawArms = match.arms();
         MatchArm[] arms = new MatchArm[rawArms.length];

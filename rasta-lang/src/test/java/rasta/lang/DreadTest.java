@@ -119,6 +119,22 @@ class DreadTest {
     }
 
     @Test
+    void spawnPatternBindingsStayIsolated() {
+        assertEquals(46L, RastaTestSupport.evalLong("""
+                let first = (1, 2);
+                let second = (3, 4);
+                let out = channel();
+                dread {
+                    spawn { match first { (a, b) => out.put(a * 10 + b) } }
+                    spawn { match second { (a, b) => out.put(a * 10 + b) } }
+                }
+                let x = out.take();
+                let y = out.take();
+                x + y
+                """));
+    }
+
+    @Test
     void dreadsGetASnapshotNotASharedMut() {
         assertEquals(0L, RastaTestSupport.evalLong("""
                 mut x = 0;

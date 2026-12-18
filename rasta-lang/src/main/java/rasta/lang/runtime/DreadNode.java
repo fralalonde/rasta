@@ -11,10 +11,19 @@ public final class DreadNode extends RastaNode {
     @Children
     private final SpawnNode[] spawns;
     private final boolean[] copyFrames;
+    private final boolean shareSnapshot;
 
     public DreadNode(SpawnNode[] spawns, boolean[] copyFrames) {
         this.spawns = spawns;
         this.copyFrames = copyFrames;
+        boolean shared = true;
+        for (boolean copy : copyFrames) {
+            if (copy) {
+                shared = false;
+                break;
+            }
+        }
+        this.shareSnapshot = shared;
     }
 
     @Override
@@ -25,8 +34,11 @@ public final class DreadNode extends RastaNode {
         }
         Throwable[] failures = new Throwable[count];
         Thread[] threads = new Thread[count];
+        VirtualFrame sharedSnapshot = shareSnapshot
+                ? FrameSnapshot.snapshot(frame, copyFrames) : null;
         for (int i = 0; i < count; i++) {
-            VirtualFrame snapshot = FrameSnapshot.snapshot(frame, copyFrames);
+            VirtualFrame snapshot = sharedSnapshot != null
+                    ? sharedSnapshot : FrameSnapshot.snapshot(frame, copyFrames);
             SpawnNode spawn = spawns[i];
             int index = i;
             threads[i] = Thread.ofVirtual().name("dread-" + i).start(() -> {

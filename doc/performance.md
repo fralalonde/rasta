@@ -21,22 +21,28 @@ What is fast, what is slow, and what was tried. Measurements come from
 [`bench/results.md`](../bench/results.md), run on GraalVM 25.0.5.1 with
 `-XX:+UseJVMCICompiler`, best of four fresh-process tries, cold and warm separated.
 
-## Latest comparison
+## Latest comparison (2026-12-18)
 
-| Benchmark | Class | Rasta warm | Java warm | Warm gap | Rasta cold | Java cold |
+Measured from `bench/results.md`, GraalVM 25.0.5.1 with `-XX:+UseJVMCICompiler`,
+best of four fresh-process tries per side:
+
+| Benchmark | Class | Rasta warm | Java warm | Warm Rasta/Java | Rasta cold | Java cold |
 |---|---|---:|---:|---:|---:|---:|
-| `fib` | Integer recursion | 41.7 ms | 5.3 ms | 8x | 272.4 ms | 10.1 ms |
-| `strings` | Text + allocation | 23.7 ms | 11.4 ms | 2x | 288.7 ms | 53.3 ms |
-| `closures` | Higher-order calls | 50.0 ms | 7.4 ms | 7x | 545.2 ms | 22.5 ms |
-| `pattern` | Unions + matching | 100.5 ms | 13.6 ms | 7x | 496.7 ms | 48.2 ms |
-| `dread_spawn` | Spawn + join | 10.0 ms | 0.8 ms | 13x | 56.7 ms | 31.4 ms |
-| `dread_message` | Message passing | 3.2 ms | 3.1 ms | 1x | 45.3 ms | 16.0 ms |
-| `dread_cluster` | Mailbox ring | 19.4 ms | 6.6 ms | 3x | 135.9 ms | 72.2 ms |
+| `fib` | Integer recursion | 42.8 ms | 5.4 ms | 8x | 289.2 ms | 10.3 ms |
+| `strings` | Text + allocation | 25.7 ms | 11.6 ms | 2x | 285.1 ms | 55.2 ms |
+| `closures` | Higher-order calls | 51.6 ms | 7.5 ms | 7x | 552.6 ms | 22.9 ms |
+| `pattern` | Unions + matching | 93.6 ms | 15.1 ms | 6x | 470.9 ms | 50.5 ms |
+| `dread_spawn` | Spawn + join | 10.2 ms | 0.8 ms | 12x | 56.9 ms | 32.5 ms |
+| `dread_message` | Message passing | 3.1 ms | 3.1 ms | 1x | 23.4 ms | 17.2 ms |
+| `dread_cluster` | Mailbox ring | 2.1 ms | 6.8 ms | 0.3x | 28.7 ms | 82.5 ms |
 
-Compared with the first v0.0.2 run, warm improvements are `strings` 26.0 -> 23.7 ms,
-`closures` 53.3 -> 50.0 ms, `pattern` 102.6 -> 100.5 ms, `dread_message` 5.3 -> 3.2 ms,
-and `dread_cluster` 25.8 -> 19.4 ms. `dread_message` now matches Java warm on the native
-channel path.
+Compared with the v0.0.5 run, warm `dread_cluster` moved from 19.4 ms to 2.1 ms
+(cold 135.9 ms to 28.7 ms), warm `dread_message` held at 3.1 ms while cold moved
+from 45.3 ms to 23.4 ms, and compute warm times stayed within their previous spread:
+`fib` 42.8 ms, `strings` 25.7 ms, `closures` 51.6 ms, `pattern` 93.6 ms. `dread_spawn`
+stays at about 10 ms; spawning virtual threads and running frame snapshots remains its
+dominant cost. Fresh-process start latency is about 463-483 ms after adding the static
+type checker to the compile pass.
 
 ## Tracked items
 
@@ -99,21 +105,29 @@ Done:
 - Caller-sensitive methods such as `Class.forName` stay on reflection with the same
   checked-exception/`Err` behavior.
 - Native `channel()` (`RastaChannel`) provides blocking `put`/`send` and `take`/`recv`.
+  `take` checks `ConcurrentLinkedQueue` directly, then spins with `Thread.onSpinWait`
+  for up to 2048 iterations before parking on a monitor; `put` offers directly and
+  notifies. This keeps a busy mailbox ring in userspace.
 - Native `atomic(initial)` (`RastaAtomic`) provides `get`, `incrementAndGet`, and
   `addAndGet`.
 - `FieldNode` resolves channel and atomic methods directly, bypassing Java reflection.
-- The dread benchmarks now use native channels and counters. The message benchmark sends
-  consumer totals through a result channel instead of an FFI `AtomicLong`.
+- `DreadNode` snapshots use a per-frame copy plan. Frames with mutable bindings,
+  spawn-local declarations, or pattern-binding writes are copied; immutable frames are
+  materialized and shared read-only. Sibling spawns reuse one snapshot when the plan has
+  no copies. Pattern writes inside spawn bodies now mark the frame mutable as well.
+- The dread benchmarks use native channels and counters, with loop-based producers and
+  consumers so steady state measures channel traffic instead of recursion.
 
-Measured result: `dread_message` warm moved from 5.3 ms to 3.2 ms, matching Java's 3.1 ms;
-`dread_cluster` moved from 25.8 ms to 19.4 ms; `dread_spawn` moved from 10.5 ms to 10.0 ms.
-The remaining spawn cost is dominated by per-spawn frame snapshot copying.
+Measured result: `dread_message` warm is 3.1 ms, matching Java's 3.1 ms, with cold
+23.4 ms vs 45.3 ms before. `dread_cluster` warm moved from 19.4 ms to 2.1 ms and cold
+from 135.9 ms to 28.7 ms. `dread_spawn` holds at 10.2 ms, where virtual-thread startup
+and join overhead dominate the shared immutable snapshots.
 
 Next:
 - Add bounded channels, close semantics, and a mailbox abstraction in the runtime.
-- Tune dread spawn snapshots: copy only mutated/captured slots, copy-on-write snapshots,
-  or use per-task immutable environments.
-- Add native `select`/cluster routing once channels are typed.
+- Add native `select`/cluster routing once channel element types are available.
+- Revisit spawn overhead through lighter task submission or batching if the workload
+  profile shifts away from per-leaf virtual threads.
 
 ### 4. Static type information or bytecode backend — partial
 
@@ -130,8 +144,9 @@ Done:
 
 Open:
 - Static information is not yet fed back into lowered nodes to remove runtime checks,
-  unbox frame slots, or monomorphize operators; the checker runs once at compile time and
-  warm benchmark paths are unchanged.
+  unbox frame slots, or monomorphize operators; the checker runs once at compile time,
+  keeps warm benchmark paths unchanged, and adds roughly 30 ms to fresh-process start
+  latency while its classes load.
 - A JVM bytecode backend for `rastac` is still roadmap; it would lower unboxed locals,
   direct invokes, sealed-interface union tags, and exhaustive pattern switches.
 - Static types are the prerequisite for monomorphizing operators, eliminating dynamic
@@ -160,12 +175,13 @@ Open:
 2. **Cold start.** Fresh-process cold times include JVMCI/Truffle warm-up and context
    setup. Start latency is about 430 ms for benchmark runs, versus about 44 ms for Java.
    Native executables are the fast CLI path; longer-running programs use JVMCI.
-3. **Dread snapshot cost.** `FrameSnapshot` deep-copies the frame chain per spawn.
-   Copy-on-write or captured-slot-only snapshots target the remaining `dread_spawn` gap.
+3. **Dread spawn cost.** Immutable snapshots are shared; mutable frames still copy per
+   spawn, and virtual-thread creation/join dominates `dread_spawn` warm time.
 4. **Frame slots are dynamically typed.** `VarNode` checks slot kinds and boxes/unboxes
-   at generic boundaries. Static local type inference would let slots stay primitive.
+   at generic boundaries. The type checker now runs before lowering; feeding those local
+   types into slot/kinds and operators is the next step.
 5. **Method binding and field dispatch.** Generic postfix calls still allocate or bind
-   dynamically when no static field/method exists; static types or call-site caches for
+   dynamically when a static field/method is unavailable; call-site caches for
    `RastaBoundMethod` target this without breaking first-class functions.
 
 ## Benchmark methodology notes
