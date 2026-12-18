@@ -97,6 +97,28 @@ class DreadTest {
     }
 
     @Test
+    void spawnLocalDeclarationsAreIsolated() {
+        assertEquals(200L, RastaTestSupport.evalLong("""
+                let out = channel();
+                dread {
+                    spawn {
+                        mut total = 0;
+                        mut i = 0;
+                        while i < 100 { total = total + 1; i = i + 1; }
+                        out.put(total);
+                    }
+                    spawn {
+                        mut total = 0;
+                        mut i = 0;
+                        while i < 100 { total = total + 1; i = i + 1; }
+                        out.put(total);
+                    }
+                }
+                out.take() + out.take()
+                """));
+    }
+
+    @Test
     void dreadsGetASnapshotNotASharedMut() {
         assertEquals(0L, RastaTestSupport.evalLong("""
                 mut x = 0;

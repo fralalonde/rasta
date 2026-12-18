@@ -1,11 +1,12 @@
 package rasta.lang;
 
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /** Native unbounded Rasta channel: blocking send/receive without Java FFI reflection. */
 public final class RastaChannel {
 
-    private final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>();
+    private final ConcurrentLinkedQueue<Object> queue = new ConcurrentLinkedQueue<>();
+    private final Object waitLock = new Object();
 
     private final RastaCallable putMethod = new RastaCallable() {
         @Override
@@ -68,21 +69,38 @@ public final class RastaChannel {
     };
 
     public Object put(Object value) {
-        try {
-            queue.put(value);
-            return RastaValues.UNIT;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RastaPanic("channel put interrupted");
+        queue.offer(value);
+        synchronized (waitLock) {
+            waitLock.notify();
         }
+        return RastaValues.UNIT;
     }
 
     public Object take() {
-        try {
-            return queue.take();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RastaPanic("channel take interrupted");
+        Object value = queue.poll();
+        if (value != null) {
+            return value;
+        }
+        for (int spin = 0; spin < 2048; spin++) {
+            if (Thread.interrupted()) {
+                throw new RastaPanic("channel take interrupted");
+            }
+            Thread.onSpinWait();
+            value = queue.poll();
+            if (value != null) {
+                return value;
+            }
+        }
+        synchronized (waitLock) {
+            while ((value = queue.poll()) == null) {
+                try {
+                    waitLock.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RastaPanic("channel take interrupted");
+                }
+            }
+            return value;
         }
     }
 

@@ -1,25 +1,15 @@
 // Benchmark: four-node dread cluster routes a message 16000 hops around a mailbox ring.
-fn nodeSegment(queue, nextQueue, resultQueue, roundsLeft, finish) {
-    if roundsLeft == 0 {
-        0
-    } else {
+fn nodeLoop(queue, nextQueue, resultQueue, roundsLeft, last) {
+    mut remaining = roundsLeft;
+    while remaining > 0 {
         let value = queue.take();
         let next = value + 1;
-        if finish && roundsLeft == 1 {
+        if last && remaining == 1 {
             resultQueue.put(next);
         } else {
             nextQueue.put(next);
         }
-        nodeSegment(queue, nextQueue, resultQueue, roundsLeft - 1, finish)
-    }
-}
-
-fn nodeLoop(queue, nextQueue, resultQueue, roundsLeft, last) {
-    if roundsLeft <= 400 {
-        nodeSegment(queue, nextQueue, resultQueue, roundsLeft, last)
-    } else {
-        nodeSegment(queue, nextQueue, resultQueue, 400, false);
-        nodeLoop(queue, nextQueue, resultQueue, roundsLeft - 400, last)
+        remaining = remaining - 1;
     }
 }
 

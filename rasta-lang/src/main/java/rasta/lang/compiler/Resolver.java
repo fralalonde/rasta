@@ -90,6 +90,7 @@ public final class Resolver {
         final FrameDescriptor.Builder builder = FrameDescriptor.newBuilder().defaultValue(RastaValues.UNBOUND);
         FrameDescriptor descriptor;
         boolean capturesParent;
+        boolean hasMutable;
 
         FrameLayout(FrameLayout parent) {
             this.parent = parent;
@@ -123,7 +124,7 @@ public final class Resolver {
     static final class Binding {
         final String name;
         final FrameLayout owner;
-        final int slot;
+        int slot;
         final boolean mutable;
         final int paramIndex;
         final boolean builtin;
@@ -158,6 +159,7 @@ public final class Resolver {
             markCaptures(scope.frame, binding.owner);
             if (binding.paramIndex >= 0) {
                 binding.captured = true;
+                ensureSlot(binding);
             }
         }
         return depth;
@@ -171,6 +173,12 @@ public final class Resolver {
         }
     }
 
+    private static void ensureSlot(Binding binding) {
+        if (binding.slot < 0) {
+            binding.slot = binding.owner.allocateSlot("param:" + binding.name);
+        }
+    }
+
     private static SlotRef slotRef(Scope scope, String name, Binding binding) {
         int depth = scope.frame.depthTo(binding.owner);
         if (depth > 0) {
@@ -178,6 +186,7 @@ public final class Resolver {
         }
         if (binding.paramIndex >= 0) {
             binding.captured = true;
+            ensureSlot(binding);
         }
         return new SlotRef(name, depth,
                 binding.slot, binding.mutable, true);
@@ -240,6 +249,7 @@ public final class Resolver {
 
     private final RastaLanguage language;
     private boolean currentFunctionHasReturn;
+    private int spawnDepth;
 
     public Resolver(RastaLanguage language) {
         this.language = language;
@@ -275,16 +285,25 @@ public final class Resolver {
             if (statement instanceof rasta.lang.nodes.VarDeclNode decl) {
                 Binding binding = new Binding(decl.name(), scope.frame,
                         scope.frame.allocateSlot(decl.name()), decl.mutable());
+                if (decl.mutable() || spawnDepth > 0) {
+                    scope.frame.hasMutable = true;
+                }
                 scope.add(binding, i);
                 plan.primary.put(decl, binding);
             } else if (statement instanceof rasta.lang.nodes.FunctionDeclNode decl) {
                 Binding binding = new Binding(decl.name(), scope.frame,
                         scope.frame.allocateSlot(decl.name()), false);
+                if (spawnDepth > 0) {
+                    scope.frame.hasMutable = true;
+                }
                 scope.add(binding, i);
                 plan.primary.put(decl, binding);
             } else if (statement instanceof rasta.lang.nodes.EnumDeclNode decl) {
                 Binding typeBinding = new Binding(decl.name(), scope.frame,
                         scope.frame.allocateSlot(decl.name()), false);
+                if (spawnDepth > 0) {
+                    scope.frame.hasMutable = true;
+                }
                 scope.add(typeBinding, i);
                 plan.primary.put(decl, typeBinding);
                 List<Binding> variantBindings = new ArrayList<>();
@@ -298,11 +317,17 @@ public final class Resolver {
             } else if (statement instanceof rasta.lang.nodes.StructDeclNode decl) {
                 Binding binding = new Binding(decl.name(), scope.frame,
                         scope.frame.allocateSlot(decl.name()), false);
+                if (spawnDepth > 0) {
+                    scope.frame.hasMutable = true;
+                }
                 scope.add(binding, i);
                 plan.primary.put(decl, binding);
             } else if (statement instanceof rasta.lang.nodes.UnionDeclNode decl) {
                 Binding binding = new Binding(decl.name(), scope.frame,
                         scope.frame.allocateSlot(decl.name()), false);
+                if (spawnDepth > 0) {
+                    scope.frame.hasMutable = true;
+                }
                 scope.add(binding, i);
                 plan.primary.put(decl, binding);
             }
@@ -324,6 +349,18 @@ public final class Resolver {
         return compileStatements(block.statements(), child, plan);
     }
 
+    private static boolean[] frameCopyPlan(FrameLayout frame) {
+        List<Boolean> flags = new ArrayList<>();
+        for (FrameLayout current = frame; current != null; current = current.parent) {
+            flags.add(current.hasMutable);
+        }
+        boolean[] plan = new boolean[flags.size()];
+        for (int i = 0; i < plan.length; i++) {
+            plan[i] = flags.get(i);
+        }
+        return plan;
+    }
+
     private FunctionTemplate compileFunction(String name, String[] params, rasta.lang.nodes.BlockNode body,
             Scope enclosing) {
         FrameLayout layout = new FrameLayout(enclosing.frame);
@@ -331,27 +368,39 @@ public final class Resolver {
         List<Binding> paramBindings = new ArrayList<>();
         for (int i = 0; i < params.length; i++) {
             String param = params[i];
-            Binding binding = new Binding(param, layout, layout.allocateSlot("param:" + param),
-                    false, i);
+            Binding binding = new Binding(param, layout, -1, false, i);
             functionScope.add(binding, -1);
             paramBindings.add(binding);
         }
         BlockPlan plan = planBlock(body, functionScope);
         boolean previousHasReturn = currentFunctionHasReturn;
+        int previousSpawnDepth = spawnDepth;
         currentFunctionHasReturn = false;
+        spawnDepth = 0;
         RastaNode bodyNode = compileStatements(body.statements(), functionScope, plan);
         boolean hasReturn = currentFunctionHasReturn;
         currentFunctionHasReturn = previousHasReturn;
-        long paramMask = 0L;
+        spawnDepth = previousSpawnDepth;
+        List<Integer> capturedParams = new ArrayList<>();
+        List<Integer> capturedParamSlots = new ArrayList<>();
         for (int i = 0; i < paramBindings.size(); i++) {
-            if (paramBindings.get(i).captured) {
-                paramMask |= (1L << i);
+            Binding binding = paramBindings.get(i);
+            if (binding.captured) {
+                ensureSlot(binding);
+                capturedParams.add(i);
+                capturedParamSlots.add(binding.slot);
             }
+        }
+        int[] paramIndices = new int[capturedParams.size()];
+        int[] paramSlots = new int[capturedParamSlots.size()];
+        for (int i = 0; i < paramIndices.length; i++) {
+            paramIndices[i] = capturedParams.get(i);
+            paramSlots[i] = capturedParamSlots.get(i);
         }
         FrameDescriptor descriptor = layout.build();
         rasta.lang.RastaFunctionRootNode root =
                 new rasta.lang.RastaFunctionRootNode(language, name, descriptor, params.length,
-                        paramMask, hasReturn, bodyNode);
+                        paramIndices, paramSlots, hasReturn, bodyNode);
         CallTarget target = root.getCallTarget();
         return new FunctionTemplate(name, params.length, target, layout.capturesParent);
     }
@@ -506,10 +555,15 @@ public final class Resolver {
         if (raw instanceof rasta.lang.nodes.DreadNode dread) {
             rasta.lang.nodes.SpawnNode[] rawSpawns = dread.spawns();
             SpawnNode[] spawns = new SpawnNode[rawSpawns.length];
-            for (int i = 0; i < rawSpawns.length; i++) {
-                spawns[i] = new SpawnNode(compileScopedBlock(rawSpawns[i].body(), scope, position));
+            spawnDepth++;
+            try {
+                for (int i = 0; i < rawSpawns.length; i++) {
+                    spawns[i] = new SpawnNode(compileScopedBlock(rawSpawns[i].body(), scope, position));
+                }
+            } finally {
+                spawnDepth--;
             }
-            return new DreadNode(spawns);
+            return new DreadNode(spawns, frameCopyPlan(scope.frame));
         }
         if (raw instanceof rasta.lang.nodes.QuestionNode question) {
             return new QuestionNode(compileExpr(question.inner(), scope, position, plan));

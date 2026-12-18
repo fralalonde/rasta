@@ -7,22 +7,28 @@ import com.oracle.truffle.api.frame.FrameSlotKind;
 import com.oracle.truffle.api.frame.MaterializedFrame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 
-/** Deep-copies a lexical frame chain for dread snapshots. */
+/**
+ * Dread lexical snapshots. Frames with mutable bindings or spawn-local
+ * declarations are deep-copied; immutable frames are materialized and shared
+ * read-only across spawns.
+ */
 public final class FrameSnapshot {
 
     private FrameSnapshot() {
     }
 
-    public static VirtualFrame snapshot(VirtualFrame current) {
-        MaterializedFrame copy = copyFrame(current);
-        return copy;
+    public static VirtualFrame snapshot(VirtualFrame current, boolean[] copyByDepth) {
+        return copyFrame(current, copyByDepth, 0);
     }
 
-    private static MaterializedFrame copyFrame(Frame source) {
+    private static MaterializedFrame copyFrame(Frame source, boolean[] copyByDepth, int depth) {
+        if (depth >= copyByDepth.length || !copyByDepth[depth]) {
+            return source.materialize();
+        }
         Object[] sourceArgs = source.getArguments();
         Object[] args = sourceArgs.clone();
         if (args.length > 0 && args[0] instanceof Frame parent) {
-            args[0] = copyFrame(parent);
+            args[0] = copyFrame(parent, copyByDepth, depth + 1);
         }
         MaterializedFrame copy = Truffle.getRuntime().createMaterializedFrame(args, source.getFrameDescriptor());
         copySlots(source, copy);

@@ -12,7 +12,8 @@ public final class RastaFunctionRootNode extends RootNode {
 
     private final String name;
     private final int arity;
-    private final long paramMask;
+    private final int[] paramIndices;
+    private final int[] paramSlots;
     private final boolean hasReturn;
     private final FrameDescriptor descriptor;
 
@@ -20,11 +21,12 @@ public final class RastaFunctionRootNode extends RootNode {
     private RastaNode body;
 
     public RastaFunctionRootNode(RastaLanguage language, String name, FrameDescriptor descriptor,
-            int arity, long paramMask, boolean hasReturn, RastaNode body) {
+            int arity, int[] paramIndices, int[] paramSlots, boolean hasReturn, RastaNode body) {
         super(language, descriptor);
         this.name = name;
         this.arity = arity;
-        this.paramMask = paramMask;
+        this.paramIndices = paramIndices;
+        this.paramSlots = paramSlots;
         this.hasReturn = hasReturn;
         this.descriptor = descriptor;
         this.body = body;
@@ -37,12 +39,10 @@ public final class RastaFunctionRootNode extends RootNode {
 
     @Override
     public Object execute(VirtualFrame frame) {
-        if (paramMask != 0L) {
+        if (paramSlots.length != 0) {
             Object[] callArgs = frame.getArguments();
-            for (int i = 0; i < arity; i++) {
-                if ((paramMask & (1L << i)) != 0L) {
-                    setParam(frame, i, callArgs[i + 1]);
-                }
+            for (int i = 0; i < paramSlots.length; i++) {
+                setParam(frame, paramSlots[i], callArgs[paramIndices[i] + 1]);
             }
         }
         if (!hasReturn) {
