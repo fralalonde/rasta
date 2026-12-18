@@ -133,8 +133,9 @@ are checked statically.
 - [x] Postfix `!` unwrap type removal and runtime behavior
 - [x] Runtime Java FFI bridge, `?`/`!` call behavior, reflection metadata, pattern matching
 - [x] Pattern typing, payload destructuring, duplicate/arity checks, per-arm narrowing
-- [ ] Static pattern exhaustiveness / unreachable arm checking (unmatched arms still
-  panic at runtime; open matches stay legal)
+- [x] Pattern exhaustiveness / unreachable-arm checking for closed subjects (`Bool`,
+  `()`, enums, declared unions, structs, tuples, `Err`); open matches keep runtime
+  fallback
 - [ ] Full static foreign call error unions (FFI values are `Dynamic` for now)
 - [x] `rastac check` and `jah check` run the checker, not just the parser
 - [x] Optional `let`/`mut`, parameter, return, struct, union, and function annotations

@@ -366,7 +366,8 @@ Bootstrap v0 is alive and tested:
 - Declared `union` tagged unions with unit and payload variants, sealed-interface runtime
   representation, companion `Name.Tag` enums, and `discriminant(value)` bridge.
 - Postfix `!` unwrap and `?` RuntimeException-catching call suffixes.
-- Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`.
+- Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`,
+  with closed-subject exhaustiveness and unreachable-arm diagnostics.
 - Hindley-Milner type inference and checking with optional annotations, let-polymorphism,
   numeric promotion, nominal enums/structs/unions, tuples, `Err`/`!`, anonymous unions,
   `is` narrowing, pattern typing, and helpful `file:line:col` expected/got diagnostics
@@ -404,18 +405,22 @@ Bootstrap v0 is alive and tested:
 
 ## Next steps
 
-1. Further Graal partial-evaluation tuning, closure capture profiles, and polymorphic inline
-   cache tuning.
-2. Explicit `ref` reference types and unit-union optionals ([doc/types.md](doc/types.md)).
-3. Trait monomorphization and interface dispatch ([doc/traits.md](doc/traits.md)).
-4. Pattern exhaustiveness and unreachable-arm diagnostics ([doc/patterns.md](doc/patterns.md)).
-5. Feed static types into lowered nodes for unboxed slots and monomorphized operators.
-6. A JVM bytecode backend for `rastac` with sealed-interface lowering.
-7. `jah test`, dependency management, publishing, and application packaging.
+The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
+
+1. Generic type declarations and trait constraints for the language core
+   ([doc/inference.md](doc/inference.md), [doc/traits.md](doc/traits.md)).
+2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
+   imports.
+3. Standard library v0 (collections, text, IO/time, errors, testing helpers).
+4. Debugger, then Rust native FFI.
+5. Local actors and supervision, distribution, and versioned modules with hot swap.
+6. Alongside core work: PE tuning, feeding static types into lowered nodes, JVM bytecode
+   backend, and `jah test`/dependency management.
 
 ## Docs
 
 - [Language](doc/language.md) · [Grammar](doc/grammar.md) · [Types](doc/types.md) · [Glossary](doc/glossary.md)
+- [Roadmap](doc/roadmap.md) · [Modules design draft](doc/modules.md)
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
 - [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)

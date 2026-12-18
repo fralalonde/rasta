@@ -2826,11 +2826,13 @@ public final class TypeChecker {
         Type subject = simplify(inferExpr(match.subject(), env, ctx));
         Type remaining = subject;
         Type result = null;
+        List<PatternCoverage.Pat> covers = new ArrayList<>();
         for (MatchArm arm : match.arms()) {
             Type armSubject = remaining;
             Env armEnv = new Env(env);
             Set<String> names = new HashSet<>();
             checkPattern(arm.pattern(), armSubject, env, armEnv, names);
+            covers.add(coverPattern(arm.pattern(), env));
             Env bodyEnv = armEnv;
             if (arm.guard() != null) {
                 Cond guard = checkCondition(arm.guard(), armEnv, ctx);
@@ -2842,7 +2844,215 @@ public final class TypeChecker {
                 remaining = subtractPattern(remaining, arm.pattern());
             }
         }
+        checkMatchCoverage(match, simplify(subject), covers);
         return result == null ? Type.NEVER : result;
+    }
+
+    private void checkMatchCoverage(MatchNode match, Type subject, List<PatternCoverage.Pat> covers) {
+        MatchArm[] arms = match.arms();
+        boolean closed = isClosedCoverageType(subject);
+        PatternCoverage coverage = new PatternCoverage(this::coverConstructors, this::format);
+        List<PatternCoverage.Pat> unguarded = new ArrayList<>();
+        boolean priorWildcard = false;
+        for (int i = 0; i < arms.length; i++) {
+            MatchArm arm = arms[i];
+            PatternCoverage.Pat pattern = covers.get(i);
+            if (priorWildcard) {
+                throw error(arm.pattern(),
+                        "unreachable match arm: earlier arm matches every value");
+            }
+            // Existing runtime-fallback API treats a wildcard after a single
+            // Unit/Err arm as a harmless fallback; keep those arms usable.
+            boolean legacyWildcard = pattern.kind == PatternCoverage.Pat.Kind.WILD
+                    && (subject instanceof Type.UnitType || subject instanceof Type.ErrType);
+            if (closed && !legacyWildcard && !coverage.useful(subject, unguarded, pattern)) {
+                throw error(arm.pattern(),
+                        "unreachable match arm: pattern is already covered by earlier arms");
+            }
+            if (arm.guard() == null) {
+                unguarded.add(pattern);
+                if (pattern.kind == PatternCoverage.Pat.Kind.WILD) {
+                    priorWildcard = true;
+                }
+            }
+        }
+        if (closed) {
+            List<String> missing = coverage.missingWitness(subject, unguarded);
+            if (missing != null) {
+                throw error(match, "non-exhaustive match: missing "
+                        + String.join(", ", missing));
+            }
+        }
+    }
+
+    private boolean isClosedCoverageType(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.UnitType || type instanceof Type.ErrType
+                || type instanceof Type.TupleType || type instanceof Type.UnionType) {
+            return true;
+        }
+        if (type instanceof Type.Named named) {
+            return named.kind == Type.Kind.BOOL
+                    || named.kind == Type.Kind.ENUM
+                    || named.kind == Type.Kind.STRUCT
+                    || named.kind == Type.Kind.UNION;
+        }
+        return false;
+    }
+
+    private List<PatternCoverage.Ctor> coverConstructors(Type type) {
+        type = simplify(type);
+        if (type instanceof Type.Named named) {
+            switch (named.kind) {
+                case BOOL:
+                    return List.of(
+                            new PatternCoverage.Ctor(null, Boolean.FALSE, List.of(), null, "false"),
+                            new PatternCoverage.Ctor(null, Boolean.TRUE, List.of(), null, "true"));
+                case ENUM: {
+                    EnumInfo info = enums.get(named.name);
+                    if (info == null) {
+                        return null;
+                    }
+                    List<PatternCoverage.Ctor> result = new ArrayList<>();
+                    for (String variant : info.variants) {
+                        result.add(new PatternCoverage.Ctor(
+                                "enum:" + named.name + ":" + variant, null, List.of(), null,
+                                named.name + "." + variant));
+                    }
+                    return result;
+                }
+                case UNION: {
+                    UnionInfo info = unions.get(named.name);
+                    if (info == null) {
+                        return null;
+                    }
+                    List<PatternCoverage.Ctor> result = new ArrayList<>();
+                    for (String variant : info.variants) {
+                        List<Type> payload = info.payloadTypes.get(variant);
+                        List<Type> payloadTypes = new ArrayList<>();
+                        if (payload != null) {
+                            for (Type item : payload) {
+                                payloadTypes.add(simplify(item));
+                            }
+                        }
+                        result.add(new PatternCoverage.Ctor(
+                                "union:" + named.name + ":" + variant, null, payloadTypes, null,
+                                named.name + "." + variant));
+                    }
+                    return result;
+                }
+                case STRUCT: {
+                    StructInfo info = structs.get(named.name);
+                    if (info == null) {
+                        return null;
+                    }
+                    List<Type> fieldTypes = new ArrayList<>();
+                    for (Type item : info.fieldTypes) {
+                        fieldTypes.add(simplify(item));
+                    }
+                    return List.of(new PatternCoverage.Ctor(
+                            "struct:" + named.name, null, fieldTypes, info.fieldNames,
+                            named.name));
+                }
+                default:
+                    return null;
+            }
+        }
+        if (type instanceof Type.UnitType) {
+            return List.of(new PatternCoverage.Ctor(
+                    null, RastaValues.UNIT, List.of(), null, "()"));
+        }
+        if (type instanceof Type.TupleType tuple) {
+            List<Type> items = new ArrayList<>();
+            for (Type item : tuple.items) {
+                items.add(simplify(item));
+            }
+            return List.of(new PatternCoverage.Ctor(
+                    "tuple:" + items.size(), null, items, null, null));
+        }
+        if (type instanceof Type.ErrType err) {
+            Type payload = err.payload == null ? Type.DYNAMIC : simplify(err.payload);
+            return List.of(new PatternCoverage.Ctor(
+                    "err", null, List.of(payload), null, "Err"));
+        }
+        return null;
+    }
+
+    private PatternCoverage.Pat coverPattern(RastaPattern pattern, Env env) {
+        if (pattern instanceof RastaPattern.Wildcard || pattern instanceof RastaPattern.Bind) {
+            return PatternCoverage.Pat.WILD;
+        }
+        if (pattern instanceof RastaPattern.Literal literal) {
+            return PatternCoverage.Pat.lit(literal.literal());
+        }
+        if (pattern instanceof RastaPattern.Tuple tuple) {
+            List<PatternCoverage.Pat> args = new ArrayList<>();
+            for (RastaPattern item : tuple.items()) {
+                args.add(coverPattern(item, env));
+            }
+            return PatternCoverage.Pat.ctor("tuple:" + args.size(), args);
+        }
+        if (pattern instanceof RastaPattern.Struct struct) {
+            StructInfo info = structs.get(struct.typeName());
+            if (info == null) {
+                return PatternCoverage.Pat.WILD;
+            }
+            Map<String, RastaPattern> provided = new LinkedHashMap<>();
+            for (RastaPattern.Field field : struct.fields()) {
+                provided.put(field.name(), field.pattern());
+            }
+            List<PatternCoverage.Pat> args = new ArrayList<>();
+            for (String fieldName : info.fieldNames) {
+                RastaPattern fieldPattern = provided.get(fieldName);
+                args.add(fieldPattern == null
+                        ? PatternCoverage.Pat.WILD : coverPattern(fieldPattern, env));
+            }
+            return PatternCoverage.Pat.ctor("struct:" + info.type.name, args);
+        }
+        if (pattern instanceof RastaPattern.Path path) {
+            List<String> parts = path.parts();
+            List<RastaPattern> args = path.args();
+            if (parts.size() == 1) {
+                String name = parts.get(0);
+                if ("Err".equals(name)) {
+                    PatternCoverage.Pat payload = args == null || args.isEmpty()
+                            ? PatternCoverage.Pat.WILD : coverPattern(args.get(0), env);
+                    return PatternCoverage.Pat.ctor("err", List.of(payload));
+                }
+                Binding binding = env.lookup(name);
+                if (binding != null) {
+                    Type type = simplify(instantiate(binding.scheme));
+                    if (type instanceof Type.Named named && named.kind == Type.Kind.ENUM) {
+                        EnumInfo info = enums.get(named.name);
+                        if (info != null && info.variants.contains(name)) {
+                            return PatternCoverage.Pat.ctor(
+                                    "enum:" + named.name + ":" + name, List.of());
+                        }
+                    }
+                }
+                return PatternCoverage.Pat.ctor("const:" + name, List.of());
+            }
+            if (parts.size() == 2) {
+                String typeName = parts.get(0);
+                String variantName = parts.get(1);
+                if (enums.containsKey(typeName)) {
+                    return PatternCoverage.Pat.ctor(
+                            "enum:" + typeName + ":" + variantName, List.of());
+                }
+                if (unions.containsKey(typeName)) {
+                    List<PatternCoverage.Pat> payloads = new ArrayList<>();
+                    if (args != null) {
+                        for (RastaPattern arg : args) {
+                            payloads.add(coverPattern(arg, env));
+                        }
+                    }
+                    return PatternCoverage.Pat.ctor(
+                            "union:" + typeName + ":" + variantName, payloads);
+                }
+            }
+            return PatternCoverage.Pat.WILD;
+        }
+        return PatternCoverage.Pat.WILD;
     }
 
     private Type subtractPattern(Type current, RastaPattern pattern) {
@@ -3009,7 +3219,7 @@ public final class TypeChecker {
             if (parts.size() == 1) {
                 String name = parts.get(0);
                 if ("Err".equals(name)) {
-                    if (args != null && args.size() > 1) {
+                    if (args != null && args.size() != 1) {
                         throw error(pattern, "Err pattern wants 1 pattern, got " + args.size());
                     }
                     Type payload = errPayloadType(subject);

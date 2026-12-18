@@ -14,8 +14,11 @@ let label = match n {
 Arms are tried top to bottom. The first matching pattern (with a true guard, if present)
 produces the result. A match with no matching arm panics with `match: no arm matched`.
 Commas separate arms; a trailing comma is allowed. The static checker validates pattern
-constructors, payload arities, duplicate bindings, and narrows arm bindings to payload or
-field types; an unmatched subject still panics at runtime so open matches stay legal.
+constructors, payload arities, duplicate bindings, narrows arm bindings to payload or
+field types, and checks exhaustiveness/reachability for closed subjects (`Bool`, `()`,
+enums, declared unions, structs, tuples, and `Err`). Open subjects such as `Int`, `Text`,
+untyped parameters, and `Dynamic` keep runtime fallback, so an open match can still panic
+with `match: no arm matched` when no arm matches.
 
 ## Patterns
 
@@ -75,6 +78,6 @@ fn orElse(value, fallback) {
 ## Refutability
 
 `_`, lowercase bindings, and plain single names are irrefutable; constructors, literals,
-tuples, and structs may fail to match. Pattern typing and per-arm narrowing run before
-evaluation; exhaustiveness and unreachable-arm diagnostics remain future work, while the
-runtime matcher keeps the previous fallback behavior.
+tuples, and structs may fail to match. Pattern typing, per-arm narrowing, closed-subject
+exhaustiveness, and unreachable-arm diagnostics run before evaluation. Guards do not
+contribute coverage. Open subjects keep the runtime matcher as fallback.

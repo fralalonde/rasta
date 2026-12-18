@@ -1,0 +1,155 @@
+# Roadmap
+
+Last updated: 2026-12-18
+
+**Current focus:** language core. Pattern exhaustiveness and unreachable-arm diagnostics
+landed for closed subjects; next is generic type declarations and trait constraints.
+Modules design is drafted in [modules.md](modules.md) for review.
+
+Language core first. Everything else depends on stable modules, types, errors, and runtime
+semantics. This file is the living tracker: move items when they land and amend the order
+when measurements or user feedback change it.
+
+## Working order
+
+1. **Language core**
+2. **Modules**
+3. **Standard library v0**
+4. **Debugger**
+5. **Rust native FFI**
+6. **Local actors and supervision**
+7. **Distribution**
+8. **Versioned modules and hot swap**
+
+## 1. Language core — in progress
+
+The foundation already landed: Hindley-Milner inference, optional annotations,
+let-polymorphism, recursion placeholders, numeric promotion, anonymous unions with joins
+and `is` narrowing, declared unions/enums/structs/tuples, `Err`/`!`, dynamic FFI values,
+pattern typing, and located expected/got diagnostics.
+
+- [x] HM inference, unification, occurs check, let-generalization
+- [x] Optional annotations on bindings, functions, structs, and union payloads
+- [x] Union joins/subtyping and `is` narrowing, including mutable widening
+- [x] Pattern payload/arity/duplicate checks and per-arm narrowing
+- [x] Exhaustiveness and unreachable-arm diagnostics for closed subjects (`Bool`, `()`,
+  enums, declared unions, structs, tuples, `Err`). Open subjects (`Int`, `Text`,
+  untyped parameters, `Dynamic`) keep runtime fallback.
+- [x] Validated release/development installers and rsdk-compatible version directories
+- [ ] Generic type declarations: `struct`, `union`, and `enum` parameters such as
+  `union Option<T> { Some(T), None }`. HM currently gives polymorphic functions, while
+  reusable generic data types are still missing.
+- [ ] Trait/contract declarations and bounds for generic code (`Eq`, `Ord`, `Show` style),
+  then interfaces as explicit dynamic handles. Syntax is reserved today.
+- [ ] Error-flow completion: propagation syntax/semantics beyond postfix catch/unwrap,
+  static foreign-call error unions, and exhaustive `Err` handling.
+- [ ] References/cells or a documented replacement for `ref T`; finish mutability and
+  capture rules.
+- [ ] Runtime call stacks and richer diagnostic spans; keep panic locations and frames
+  inspectable by tooling.
+- [ ] Loop control and iteration ergonomics (`break`/`continue`, iterator protocol) once
+  generic types and traits are available.
+
+Exit criterion: generic data types, contracts, error propagation, and flow rules are
+specified and covered by tests, with examples that need no private runtime tricks.
+
+## 2. Modules — design draft
+
+- [ ] Review and finalize [doc/modules.md](modules.md), covering module identity,
+  visibility, imports, cycles, package layout, and the standard-library namespace.
+- [ ] Parser/AST support for the chosen module syntax and visibility.
+- [ ] Compiler resolver and package graph from `Jahfile`.
+- [ ] Module-aware diagnostics, duplicate definitions, missing imports, visibility errors.
+- [ ] Keep single-file Rasta programs working as the trivial single-module case.
+- [ ] Design re-exports only after a concrete library need; start with explicit imports.
+
+Exit criterion: a multi-file project imports a user library and a stdlib module with
+clear visibility and cycle errors, and `jah check`/LSP validate the whole package graph.
+
+## 3. Standard library v0
+
+Keep it small, explicit, and documented. Every module uses modules, generics, traits, and
+error unions where those are available.
+
+- [ ] `core`: option/result conventions (`T | ()`, `Err<E>`), numeric/text basics.
+- [ ] `collections`: `List`, `Map`/`Set` or the first two needed; iterators once traits land.
+- [ ] `text`: formatting, parsing, slicing/searching, common conversions.
+- [ ] `io` and `fs`: explicit `Err`-typed operations, paths, stdin/stdout/files.
+- [ ] `os`/`time`: environment, process args, clocks, timestamps.
+- [ ] `sync`: channels, select/timeout helpers, atomics, bounded queues/cancellation.
+- [ ] Testing support: assertions and `jah test` discovery/runner.
+
+Exit criterion: real CLI/file-processing programs can be written with no direct Java FFI
+and no compiler builtin calls other than the documented core.
+
+## 4. Debugger
+
+- [ ] Stable source locations and call stacks through evaluator frames.
+- [ ] DAP server (`jah debug` or LSP/DAP bridge) with breakpoints, step in/over/out.
+- [ ] Stop-on-panic and stop-on-`Err`/failed-unwrap controls.
+- [ ] Locals, captured closure state, expression evaluation, and watch expressions.
+- [ ] VS Code integration.
+
+Exit criterion: breakpoints and stepping work across modules and closures, with locals
+and expression evaluation over real values.
+
+## 5. Rust native FFI
+
+- [ ] ABI specification for stable Rust exports and an explicit boundary type set.
+- [ ] Handle/ownership model and threading rules; no implicit GC object escape.
+- [ ] Rust `Result`/panic mapping into Rasta `Err`/`Panic`.
+- [ ] Library loading, symbol lookup, and build integration through `Jahfile`.
+- [ ] Start with pure functions and opaque handles; callbacks after ownership is settled.
+- [ ] Bindings/generator experiment once the ABI is stable.
+
+Exit criterion: a real Rust cdylib crate with functions, handles, and recoverable errors
+is importable, testable, and packaged predictably.
+
+## 6. Local actors and supervision
+
+Start with local, typed actors on the existing virtual-thread/dread/channel runtime.
+
+- [ ] Bounded/unbounded mailboxes, channel close, select/timeouts, backpressure.
+- [ ] Typed actor references and protocols; isolated state; no shared mutable frames.
+- [ ] Supervision trees: links, monitors, restart strategies, failure propagation.
+- [ ] Named registries and lifecycle hooks.
+- [ ] Choose and document delivery semantics; start at-most-once with optional acks.
+- [ ] Structured `dread` stays for scoped concurrency; actors for long-lived services.
+- [ ] Serialization-ready messages, even before distribution.
+
+Exit criterion: a supervised multi-actor service survives child crashes/restarts and can
+be tested deterministically.
+
+## 7. Distribution
+
+- [ ] Message serialization and protocol versioning.
+- [ ] Node identity, transport (TCP/TLS), authentication, discovery/reconnect.
+- [ ] Location-transparent actor references with explicit partition/failure semantics.
+- [ ] Cluster membership and sharding/singletons only when a product requires them.
+- [ ] Observability and failure diagnostics across nodes.
+
+Exit criterion: two nodes exchange typed actor messages, survive reconnects, and report
+partition failures clearly.
+
+## 8. Versioned modules and hot swap
+
+This depends on modules, a serializable bytecode/IR representation, and stable ABI rules.
+
+- [ ] Stable module identities and versioned bytecode/IR artifacts.
+- [ ] Two-version code loading and draining of old code.
+- [ ] State migration hooks for actors/supervisors (`code_change` equivalent).
+- [ ] Safe rejection of incompatible replacements.
+- [ ] Remote deployment/rollback integrated with the build tool.
+
+Exit criterion: a running supervised actor can upgrade its module version while keeping
+declared state with explicit migration and rollback.
+
+## Architectural guardrails
+
+- Keep values explicit, errors typed as values (`Err<E>`), and panics for defects.
+- Keep module boundaries and versioning in mind before locking serialization/ABI.
+- Keep messages serialization-ready from the actor design onward.
+- Do not put distributed or hot-swap assumptions into the evaluator before the module and
+  bytecode/IR boundaries exist.
+- Keep warm-path performance and deterministic benchmark results tracked in
+  [performance.md](performance.md).
