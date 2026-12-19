@@ -92,6 +92,31 @@ class RastacTest {
     }
 
     @Test
+    void modulesCheckAndRunWithStdImport() throws Exception {
+        Path math = dir.resolve("lib");
+        Files.createDirectories(math);
+        Files.writeString(math.resolve("math.rasta"), """
+                pub fn triple(value: Int) -> Int { value * 3 }
+                """);
+        Files.writeString(dir.resolve("main.rasta"), """
+                use lib.math.triple;
+                use std.math.square;
+
+                fn main() {
+                    print(triple(4));
+                    print(square(3));
+                }
+                """);
+        Result check = run("check", "main.rasta");
+        assertEquals(0, check.code(), check.err());
+        assertEquals("irie: main.rasta", check.out());
+
+        Result run = run("run", "main.rasta");
+        assertEquals(0, run.code(), run.err());
+        assertEquals("12\n9", run.out());
+    }
+
+    @Test
     void helpAndVersionWork() {
         assertEquals(0, run("help").code());
         Result v = run("version");

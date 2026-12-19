@@ -148,8 +148,11 @@ def main() -> int:
         shutil.copy2(vsix, root / vsix.name)
         for doc in sorted((ROOT / "doc").glob("*.md")):
             shutil.copy2(doc, root / "doc" / doc.name)
-        for example in sorted((ROOT / "examples").glob("*.rasta")):
-            shutil.copy2(example, root / "examples" / example.name)
+        for example in sorted((ROOT / "examples").rglob("*.rasta")):
+            relative_example = example.relative_to(ROOT / "examples")
+            destination = root / "examples" / relative_example
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(example, destination)
         for relative in VSCODE_FILES:
             source = ROOT / "rasta-vscode" / relative
             destination = root / "rasta-vscode" / relative

@@ -15,6 +15,10 @@ import java.util.Map;
 import java.util.Set;
 import rasta.lang.Builtins;
 import rasta.lang.RastaValues;
+import rasta.lang.modules.ModuleGraph;
+import rasta.lang.modules.ModuleGraph.Declaration;
+import rasta.lang.modules.ModuleGraph.ItemKind;
+import rasta.lang.modules.ModuleGraph.ModuleUnit;
 import rasta.lang.nodes.*;
 import rasta.lang.patterns.RastaPattern;
 import rasta.lang.types.Type.Scheme;
@@ -28,9 +32,13 @@ public final class TypeChecker {
 
     private static final String TRAIT_PREFIX = "trait:";
 
-    private final String sourceName;
+    private String sourceName;
     private int nextVarId = 1;
     private int loopDepth = 0;
+    private String currentPrefix = "";
+    private Map<String, String> typeAliases = Map.of();
+    private Map<String, String> traitAliases = Map.of();
+    private final Map<String, ModuleExports> moduleExports = new LinkedHashMap<>();
 
     private final Map<String, Type.Named> namedTypes = new LinkedHashMap<>();
     private final Map<String, EnumInfo> enums = new HashMap<>();
@@ -51,6 +59,24 @@ public final class TypeChecker {
 
     public static void check(BlockNode program, String sourceName) {
         new TypeChecker(sourceName).checkProgram(program);
+    }
+
+    public static void checkModules(ModuleGraph graph) {
+        new TypeChecker(graph.root.sourceName).checkModuleGraph(graph);
+    }
+
+    private String internalTypeName(String raw) {
+        String mapped = typeAliases.get(raw);
+        return mapped != null ? mapped : currentPrefix + raw;
+    }
+
+    private String internalTraitName(String raw) {
+        String mapped = traitAliases.get(raw);
+        return mapped != null ? mapped : currentPrefix + raw;
+    }
+
+    private static ExprNode unwrap(ExprNode statement) {
+        return statement instanceof PublicNode pub ? pub.declaration() : statement;
     }
 
     // ------------------------------------------------------------------
@@ -179,6 +205,22 @@ public final class TypeChecker {
         Map<String, MethodDeclNode> methods = new LinkedHashMap<>();
     }
 
+    private static final class ExportedSymbol {
+        final String internalName;
+        final ItemKind kind;
+        final Scheme scheme;
+
+        ExportedSymbol(String internalName, ItemKind kind, Scheme scheme) {
+            this.internalName = internalName;
+            this.kind = kind;
+            this.scheme = scheme;
+        }
+    }
+
+    private static final class ModuleExports {
+        final Map<String, ExportedSymbol> items = new LinkedHashMap<>();
+    }
+
     private record Cond(Env thenEnv, Env elseEnv) {
     }
 
@@ -192,6 +234,74 @@ public final class TypeChecker {
             root.define(name, new Binding(name, Scheme.mono(new Type.BuiltinType(name)), false));
         }
         checkStatements(program.statements(), root, null);
+    }
+
+    private void checkModuleGraph(ModuleGraph graph) {
+        for (ModuleUnit unit : graph.modules) {
+            checkModule(unit);
+        }
+    }
+
+    private void checkModule(ModuleUnit unit) {
+        sourceName = unit.sourceName;
+        currentPrefix = unit.prefix;
+        typeAliases = unit.typeAliases();
+        traitAliases = unit.traitAliases();
+        Env root = new Env(null);
+        for (String name : Builtins.names()) {
+            root.define(name, new Binding(name, Scheme.mono(new Type.BuiltinType(name)), false));
+        }
+        for (ModuleGraph.ImportLink link : unit.imports) {
+            ModuleExports targetExports = moduleExports.get(link.target.name);
+            if (targetExports == null) {
+                throw new IllegalStateException("module not checked: " + link.target.name);
+            }
+            for (String item : link.items) {
+                Declaration targetDecl = link.target.publicDeclarations.get(item);
+                ExportedSymbol symbol = targetExports.items.get(item);
+                if (targetDecl == null || symbol == null) {
+                    throw new IllegalStateException("missing export: " + link.target.name
+                            + "." + item);
+                }
+                switch (targetDecl.kind) {
+                    case FUNCTION, VALUE -> root.define(item,
+                            new Binding(item, symbol.scheme, false));
+                    case STRUCT, UNION, ENUM -> {
+                        Type.Named named = namedTypes.get(symbol.internalName);
+                        if (named == null) {
+                            throw new IllegalStateException("missing type export: "
+                                    + link.target.name + "." + item);
+                        }
+                        Type.Kind metaKind = switch (targetDecl.kind) {
+                            case STRUCT -> Type.Kind.STRUCT;
+                            case UNION -> Type.Kind.UNION;
+                            default -> Type.Kind.ENUM;
+                        };
+                        root.define(item, new Binding(item,
+                                Scheme.mono(new Type.Meta(named, metaKind)), false));
+                    }
+                    case INTERFACE, TRAIT -> {
+                        // Traits and interfaces participate through type/trait alias maps.
+                    }
+                }
+            }
+        }
+        checkStatements(unit.program.statements(), root, null);
+        ModuleExports exports = new ModuleExports();
+        for (Declaration decl : unit.publicDeclarations.values()) {
+            String internal = unit.prefix + decl.name;
+            Scheme scheme = null;
+            if (decl.kind == ItemKind.FUNCTION || decl.kind == ItemKind.VALUE) {
+                Binding binding = root.lookup(decl.name);
+                if (binding == null) {
+                    throw new IllegalStateException("missing public binding: "
+                            + unit.name + "." + decl.name);
+                }
+                scheme = binding.scheme;
+            }
+            exports.items.put(decl.name, new ExportedSymbol(internal, decl.kind, scheme));
+        }
+        moduleExports.put(unit.name, exports);
     }
 
     private Type checkBlock(BlockNode block, Env parent, FunctionContext ctx) {
@@ -213,18 +323,20 @@ public final class TypeChecker {
     }
 
     private void collectTypeDecls(ExprNode[] statements, Env scope) {
-        for (ExprNode statement : statements) {
+        for (ExprNode rawStatement : statements) {
+            ExprNode statement = unwrap(rawStatement);
             if (statement instanceof EnumDeclNode decl) {
-                if (namedTypes.containsKey(decl.name())) {
+                String key = internalTypeName(decl.name());
+                if (namedTypes.containsKey(key)) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
-                Type.Named type = new Type.Named(decl.name(), Type.Kind.ENUM);
-                namedTypes.put(decl.name(), type);
+                Type.Named type = new Type.Named(key, Type.Kind.ENUM);
+                namedTypes.put(key, type);
                 EnumInfo info = new EnumInfo();
                 info.type = type;
                 info.node = decl;
                 info.variants = List.of(decl.variants());
-                enums.put(decl.name(), info);
+                enums.put(key, info);
                 scope.define(decl.name(),
                         new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.ENUM)), false));
                 for (String variant : decl.variants()) {
@@ -232,27 +344,29 @@ public final class TypeChecker {
                             new Binding(variant, Scheme.mono(type), false));
                 }
             } else if (statement instanceof StructDeclNode decl) {
-                if (namedTypes.containsKey(decl.name())) {
+                String key = internalTypeName(decl.name());
+                if (namedTypes.containsKey(key)) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
                 List<Type.Param> params = declaredTypeParams(decl, decl.name(), decl.typeParams());
-                Type.Named type = templateNamed(decl.name(), Type.Kind.STRUCT, params);
-                namedTypes.put(decl.name(), type);
+                Type.Named type = templateNamed(key, Type.Kind.STRUCT, params);
+                namedTypes.put(key, type);
                 StructInfo info = new StructInfo();
                 info.type = type;
                 info.node = decl;
                 info.typeParams = params;
-                structs.put(decl.name(), info);
+                structs.put(key, info);
                 structList.add(info);
                 scope.define(decl.name(),
                         new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.STRUCT)), false));
             } else if (statement instanceof UnionDeclNode decl) {
-                if (namedTypes.containsKey(decl.name())) {
+                String key = internalTypeName(decl.name());
+                if (namedTypes.containsKey(key)) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
                 List<Type.Param> params = declaredTypeParams(decl, decl.name(), decl.typeParams());
-                Type.Named type = templateNamed(decl.name(), Type.Kind.UNION, params);
-                namedTypes.put(decl.name(), type);
+                Type.Named type = templateNamed(key, Type.Kind.UNION, params);
+                namedTypes.put(key, type);
                 UnionInfo info = new UnionInfo();
                 info.type = type;
                 info.node = decl;
@@ -261,30 +375,32 @@ public final class TypeChecker {
                     info.variants.add(variant.name());
                     info.payloadTypes.put(variant.name(), new ArrayList<>());
                 }
-                Type.Named tag = new Type.Named(decl.name() + ".Tag", Type.Kind.ENUM);
+                Type.Named tag = new Type.Named(key + ".Tag", Type.Kind.ENUM);
                 namedTypes.put(tag.name, tag);
                 EnumInfo tagInfo = new EnumInfo();
                 tagInfo.type = tag;
                 tagInfo.variants = List.copyOf(info.variants);
                 enums.put(tag.name, tagInfo);
                 info.tagType = tag;
-                unions.put(decl.name(), info);
+                unions.put(key, info);
                 unionList.add(info);
                 scope.define(decl.name(),
                         new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.UNION)), false));
             } else if (statement instanceof TraitDeclNode decl && decl.interfaceDecl()) {
-                if (namedTypes.containsKey(decl.name())) {
+                String key = internalTypeName(decl.name());
+                if (namedTypes.containsKey(key)) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
-                namedTypes.put(decl.name(), new Type.Named(decl.name(), Type.Kind.INTERFACE));
+                namedTypes.put(key, new Type.Named(key, Type.Kind.INTERFACE));
             }
         }
     }
 
     private void resolveTypeDeclBodies(ExprNode[] statements) {
-        for (ExprNode statement : statements) {
+        for (ExprNode rawStatement : statements) {
+            ExprNode statement = unwrap(rawStatement);
             if (statement instanceof StructDeclNode decl) {
-                StructInfo info = structs.get(decl.name());
+                StructInfo info = structs.get(internalTypeName(decl.name()));
                 Map<String, Type> paramScope = paramScope(info.typeParams);
                 TypeSyntax[] syntaxes = decl.fieldTypeSyntaxes();
                 for (int i = 0; i < decl.fieldNames().length; i++) {
@@ -294,7 +410,7 @@ public final class TypeChecker {
                     info.fieldMap.put(decl.fieldNames()[i], fieldType);
                 }
             } else if (statement instanceof UnionDeclNode decl) {
-                UnionInfo info = unions.get(decl.name());
+                UnionInfo info = unions.get(internalTypeName(decl.name()));
                 Map<String, Type> paramScope = paramScope(info.typeParams);
                 List<List<TypeSyntax>> allPayloads = decl.variantPayloadTypes();
                 if (allPayloads == null) {
@@ -313,15 +429,17 @@ public final class TypeChecker {
     }
 
     private void collectTraits(ExprNode[] statements) {
-        for (ExprNode statement : statements) {
+        for (ExprNode rawStatement : statements) {
+            ExprNode statement = unwrap(rawStatement);
             if (!(statement instanceof TraitDeclNode decl)) {
                 continue;
             }
-            if (traits.containsKey(decl.name())) {
+            String traitKey = internalTraitName(decl.name());
+            if (traits.containsKey(traitKey)) {
                 throw error(decl, (decl.interfaceDecl() ? "duplicate interface declaration: "
                         : "duplicate trait declaration: ") + decl.name());
             }
-            if (!decl.interfaceDecl() && namedTypes.containsKey(decl.name())) {
+            if (!decl.interfaceDecl() && namedTypes.containsKey(traitKey)) {
                 throw error(decl, "trait name conflicts with type: " + decl.name());
             }
             String kind = decl.interfaceDecl() ? "interface" : "trait";
@@ -329,7 +447,7 @@ public final class TypeChecker {
                 throw error(decl, kind + " " + decl.name() + " wants at least one method");
             }
             TraitInfo info = new TraitInfo();
-            info.name = decl.name();
+            info.name = traitKey;
             info.isInterface = decl.interfaceDecl();
             info.node = decl;
             for (MethodDeclNode method : decl.methods()) {
@@ -373,16 +491,17 @@ public final class TypeChecker {
                 methodInfo.hasDefault = method.body() != null;
                 info.methods.put(method.name(), methodInfo);
             }
-            traits.put(decl.name(), info);
+            traits.put(traitKey, info);
         }
     }
 
     private void collectGives(ExprNode[] statements) {
-        for (ExprNode statement : statements) {
+        for (ExprNode rawStatement : statements) {
+            ExprNode statement = unwrap(rawStatement);
             if (!(statement instanceof GiveDeclNode decl)) {
                 continue;
             }
-            TraitInfo trait = traits.get(decl.traitName());
+            TraitInfo trait = traits.get(internalTraitName(decl.traitName()));
             if (trait == null) {
                 throw error(decl, "unknown trait: " + decl.traitName());
             }
@@ -526,7 +645,8 @@ public final class TypeChecker {
     }
 
     private void precollectFunctions(ExprNode[] statements, Env scope) {
-        for (ExprNode statement : statements) {
+        for (ExprNode rawStatement : statements) {
+            ExprNode statement = unwrap(rawStatement);
             if (statement instanceof FunctionDeclNode decl) {
                 FunctionInfo info = functionInfos.get(decl);
                 if (info == null) {
@@ -579,7 +699,8 @@ public final class TypeChecker {
             var.label = typeParam.name();
             Set<String> bounds = new HashSet<>();
             for (String bound : typeParam.bounds()) {
-                TraitInfo trait = traits.get(bound);
+                String boundKey = internalTraitName(bound);
+                TraitInfo trait = traits.get(boundKey);
                 if (trait == null) {
                     throw error(decl, "unknown trait: " + bound);
                 }
@@ -587,10 +708,10 @@ public final class TypeChecker {
                     throw error(decl, "interface " + bound
                             + " is a value type; use it directly or give a trait bound");
                 }
-                if (!bounds.add(bound)) {
+                if (!bounds.add(boundKey)) {
                     throw error(decl, "duplicate trait bound: " + bound);
                 }
-                var.constraints.add(TRAIT_PREFIX + bound);
+                var.constraints.add(TRAIT_PREFIX + boundKey);
             }
             scope.put(typeParam.name(), var);
         }
@@ -1062,7 +1183,11 @@ public final class TypeChecker {
                 default:
                     break;
             }
-            Type.Named registered = namedTypes.get(name);
+            String typeKey = internalTypeName(name);
+            Type.Named registered = namedTypes.get(typeKey);
+            if (registered == null && !typeKey.equals(name)) {
+                registered = namedTypes.get(name);
+            }
             if (registered != null) {
                 int expected = registered.args.size();
                 if (expected == 0) {
@@ -1079,7 +1204,7 @@ public final class TypeChecker {
                 }
                 return new Type.Named(registered.name, registered.kind, resolvedArgs);
             }
-            if (traits.containsKey(name)) {
+            if (traits.containsKey(internalTraitName(name))) {
                 throw error(named, "trait " + name
                         + " is a contract, not a value type; use a bound <T: " + name + ">");
             }
@@ -2069,7 +2194,11 @@ public final class TypeChecker {
     // Statements / expressions
     // ------------------------------------------------------------------
 
-    private Type checkStatement(ExprNode statement, Env scope, FunctionContext ctx) {
+    private Type checkStatement(ExprNode rawStatement, Env scope, FunctionContext ctx) {
+        ExprNode statement = unwrap(rawStatement);
+        if (statement instanceof UseDeclNode) {
+            return Type.UNIT;
+        }
         if (statement instanceof VarDeclNode decl) {
             return checkVarDecl(decl, scope, ctx);
         }
@@ -2153,7 +2282,7 @@ public final class TypeChecker {
     }
 
     private void checkTraitDecl(TraitDeclNode decl, Env scope) {
-        TraitInfo info = traits.get(decl.name());
+        TraitInfo info = traits.get(internalTraitName(decl.name()));
         if (info == null) {
             return;
         }
@@ -4450,7 +4579,7 @@ public final class TypeChecker {
             return PatternCoverage.Pat.ctor("tuple:" + args.size(), args);
         }
         if (pattern instanceof RastaPattern.Struct struct) {
-            StructInfo info = structs.get(struct.typeName());
+            StructInfo info = structs.get(internalTypeName(struct.typeName()));
             if (info == null) {
                 return PatternCoverage.Pat.WILD;
             }
@@ -4490,7 +4619,7 @@ public final class TypeChecker {
                 return PatternCoverage.Pat.ctor("const:" + name, List.of());
             }
             if (parts.size() == 2) {
-                String typeName = parts.get(0);
+                String typeName = internalTypeName(parts.get(0));
                 String variantName = parts.get(1);
                 if (enums.containsKey(typeName)) {
                     return PatternCoverage.Pat.ctor(
@@ -4556,8 +4685,9 @@ public final class TypeChecker {
             if (!allIrrefutable) {
                 return current;
             }
+            String structKey = internalTypeName(struct.typeName());
             if (current instanceof Type.Named named && named.kind == Type.Kind.STRUCT
-                    && named.name.equals(struct.typeName())) {
+                    && named.name.equals(structKey)) {
                 return Type.NEVER;
             }
             if (current instanceof Type.UnionType union) {
@@ -4566,7 +4696,7 @@ public final class TypeChecker {
                     Type simplified = simplify(member);
                     if (!(simplified instanceof Type.Named named
                             && named.kind == Type.Kind.STRUCT
-                            && named.name.equals(struct.typeName()))) {
+                            && named.name.equals(structKey))) {
                         addUniqueType(rest, simplified);
                     }
                 }
@@ -4656,7 +4786,7 @@ public final class TypeChecker {
             return;
         }
         if (pattern instanceof RastaPattern.Struct struct) {
-            StructInfo info = structs.get(struct.typeName());
+            StructInfo info = structs.get(internalTypeName(struct.typeName()));
             if (info == null) {
                 throw error(struct, "unknown struct type in pattern: " + struct.typeName());
             }
@@ -4697,7 +4827,7 @@ public final class TypeChecker {
                 return;
             }
             if (parts.size() == 2) {
-                String typeName = parts.get(0);
+                String typeName = internalTypeName(parts.get(0));
                 String variantName = parts.get(1);
                 EnumInfo enumInfo = enums.get(typeName);
                 if (enumInfo != null) {

@@ -2,12 +2,11 @@ package rasta.lsp;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import rasta.lang.parser.Lexer;
-import rasta.lang.parser.Parser;
+import java.io.IOException;
+import rasta.lang.RastaModules;
 import rasta.lang.parser.RastaSyntaxException;
-import rasta.lang.types.TypeChecker;
 
-/** Parse-only diagnostics. Fast, no execution. */
+/** Whole-graph syntax and type diagnostics. No execution. */
 final class RastaDiagnostics {
 
     private RastaDiagnostics() {
@@ -16,13 +15,14 @@ final class RastaDiagnostics {
     static JsonArray compute(String text, String sourceName) {
         JsonArray diagnostics = new JsonArray();
         try {
-            var program = new Parser(new Lexer(text, sourceName).tokenize(), sourceName).parseProgram();
-            TypeChecker.check(program, sourceName);
+            RastaModules.checkSource(sourceName, text);
         } catch (RastaSyntaxException e) {
             int line = Math.max(0, e.line() - 1);
             int col = Math.max(0, e.column() - 1);
-            diagnostics.add(diagnostic(line, col, e.reason()));
-        } catch (RuntimeException e) {
+            boolean current = sourceName == null || sourceName.equals(e.sourceName());
+            diagnostics.add(diagnostic(current ? line : 0, current ? col : 0,
+                    current ? e.reason() : e.getMessage()));
+        } catch (IOException | RuntimeException e) {
             diagnostics.add(diagnostic(0, 0, String.valueOf(e.getMessage())));
         }
         return diagnostics;

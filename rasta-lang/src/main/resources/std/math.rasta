@@ -1,0 +1,9 @@
+// Standard math helpers. Import explicitly with `use std.math.item;`.
+
+pub fn double(value: Int) -> Int {
+    value * 2
+}
+
+pub fn square(value: Int) -> Int {
+    value * value
+}

@@ -30,6 +30,8 @@ public final class Lexer {
         KEYWORDS.put("try", Type.KW_TRY);
         KEYWORDS.put("break", Type.KW_BREAK);
         KEYWORDS.put("continue", Type.KW_CONTINUE);
+        KEYWORDS.put("use", Type.KW_USE);
+        KEYWORDS.put("pub", Type.KW_PUB);
         // Reserved. Parser says "not yet" with a reason.
         KEYWORDS.put("ref", Type.KW_REF);
         KEYWORDS.put("trait", Type.KW_TRAIT);

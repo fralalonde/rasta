@@ -7,12 +7,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.graalvm.polyglot.PolyglotException;
 import rasta.lang.RastaErrors;
+import rasta.lang.RastaModules;
 import rasta.lang.RastaRunner;
 import rasta.lang.RastaVersion;
-import rasta.lang.parser.Lexer;
-import rasta.lang.parser.Parser;
 import rasta.lang.parser.RastaSyntaxException;
-import rasta.lang.types.TypeChecker;
 
 /**
  * rastac — Rasta compiler front-end.
@@ -79,10 +77,7 @@ public final class Rastac {
             return 2;
         }
         try {
-            String code = Files.readString(file, StandardCharsets.UTF_8);
-            var program = new Parser(new Lexer(code, file.toString()).tokenize(), file.toString())
-                    .parseProgram();
-            TypeChecker.check(program, file.toString());
+            RastaModules.checkFile(file);
             out.println("irie: " + file.getFileName());
             return 0;
         } catch (RastaSyntaxException e) {

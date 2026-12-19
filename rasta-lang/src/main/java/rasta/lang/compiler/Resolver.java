@@ -17,7 +17,12 @@ import rasta.lang.RastaLanguage;
 import rasta.lang.RastaPanic;
 import rasta.lang.RastaSourceLocation;
 import rasta.lang.RastaValues;
+import rasta.lang.modules.ModuleGraph;
+import rasta.lang.modules.ModuleGraph.Declaration;
+import rasta.lang.modules.ModuleGraph.ItemKind;
+import rasta.lang.modules.ModuleGraph.ModuleUnit;
 import rasta.lang.patterns.RastaPattern;
+import rasta.lang.types.TypeSyntax;
 import rasta.lang.RastaUnionVariant;
 import rasta.lang.compiler.Resolver.Binding;
 import rasta.lang.runtime.AddNode;
@@ -251,8 +256,71 @@ public final class Resolver {
         final IdentityHashMap<rasta.lang.nodes.EnumDeclNode, List<Binding>> enumVariants = new IdentityHashMap<>();
     }
 
+    private static final class ModuleState {
+        final ModuleUnit unit;
+        final Scope scope;
+        final BlockPlan plan;
+        final Map<String, Binding> bindings = new LinkedHashMap<>();
+
+        ModuleState(ModuleUnit unit, Scope scope, BlockPlan plan) {
+            this.unit = unit;
+            this.scope = scope;
+            this.plan = plan;
+        }
+    }
+
+    private String runtimeTypeName(String raw) {
+        String mapped = currentTypeAliases.get(raw);
+        return mapped != null ? mapped : modulePrefix + raw;
+    }
+
+    private String runtimeRefTypeName(String raw) {
+        return currentTypeAliases.getOrDefault(raw, raw);
+    }
+
+    private String runtimeTraitName(String raw) {
+        return currentTraitAliases.getOrDefault(raw, modulePrefix + raw);
+    }
+
+    private TypeSyntax runtimeTypeSyntax(TypeSyntax syntax) {
+        if (syntax instanceof TypeSyntax.Named named) {
+            String mapped = runtimeRefTypeName(named.name());
+            List<TypeSyntax> args = new ArrayList<>();
+            for (TypeSyntax arg : named.args()) {
+                args.add(runtimeTypeSyntax(arg));
+            }
+            return new TypeSyntax.Named(mapped, args, syntax.line(), syntax.column());
+        }
+        if (syntax instanceof TypeSyntax.Union union) {
+            List<TypeSyntax> members = new ArrayList<>();
+            for (TypeSyntax member : union.members()) {
+                members.add(runtimeTypeSyntax(member));
+            }
+            return new TypeSyntax.Union(members, syntax.line(), syntax.column());
+        }
+        if (syntax instanceof TypeSyntax.Tuple tuple) {
+            List<TypeSyntax> items = new ArrayList<>();
+            for (TypeSyntax item : tuple.items()) {
+                items.add(runtimeTypeSyntax(item));
+            }
+            return new TypeSyntax.Tuple(items, syntax.line(), syntax.column());
+        }
+        if (syntax instanceof TypeSyntax.Function fn) {
+            return new TypeSyntax.Function(runtimeTypeSyntax(fn.from()),
+                    runtimeTypeSyntax(fn.to()), syntax.line(), syntax.column());
+        }
+        if (syntax instanceof TypeSyntax.Ref ref) {
+            return new TypeSyntax.Ref(runtimeTypeSyntax(ref.inner()),
+                    syntax.line(), syntax.column());
+        }
+        return syntax;
+    }
+
     private final RastaLanguage language;
-    private final String sourceName;
+    private String sourceName;
+    private String modulePrefix = "";
+    private Map<String, String> currentTypeAliases = Map.of();
+    private Map<String, String> currentTraitAliases = Map.of();
     private final RastaTraitRegistry traitRegistry = new RastaTraitRegistry();
     private final Map<String, rasta.lang.nodes.TraitDeclNode> traitDecls = new LinkedHashMap<>();
     private boolean currentFunctionHasReturn;
@@ -287,13 +355,107 @@ public final class Resolver {
         return new CompiledProgram(body, descriptor, builtinSlots, builtinNames, mainRef);
     }
 
+    /** Compile a checked module graph into one root with dependency modules initialized first. */
+    public CompiledProgram compileModules(ModuleGraph graph) {
+        FrameLayout rootLayout = new FrameLayout(null);
+        Scope globalScope = new Scope(null, rootLayout, false, -1);
+        String[] builtinNames = Builtins.names().toArray(new String[0]);
+        int[] builtinSlots = new int[builtinNames.length];
+        for (int i = 0; i < builtinNames.length; i++) {
+            int slot = rootLayout.allocateSlot("builtin:" + builtinNames[i]);
+            globalScope.add(new Binding(builtinNames[i], rootLayout, slot, false, true), -1);
+            builtinSlots[i] = slot;
+        }
+
+        List<ModuleState> states = new ArrayList<>();
+        Map<String, ModuleState> byName = new LinkedHashMap<>();
+        for (ModuleUnit unit : graph.modules) {
+            sourceName = unit.sourceName;
+            modulePrefix = unit.prefix;
+            currentTypeAliases = unit.typeAliases();
+            currentTraitAliases = unit.traitAliases();
+            Scope moduleScope = new Scope(globalScope, rootLayout, false, -1);
+            BlockPlan plan = planBlock(unit.program, moduleScope);
+            ModuleState state = new ModuleState(unit, moduleScope, plan);
+            for (rasta.lang.nodes.ExprNode raw : unit.program.statements()) {
+                rasta.lang.nodes.ExprNode statement = raw instanceof rasta.lang.nodes.PublicNode pub
+                        ? pub.declaration() : raw;
+                String name = null;
+                if (statement instanceof rasta.lang.nodes.VarDeclNode decl) {
+                    name = decl.name();
+                } else if (statement instanceof rasta.lang.nodes.FunctionDeclNode decl) {
+                    name = decl.name();
+                } else if (statement instanceof rasta.lang.nodes.StructDeclNode decl) {
+                    name = decl.name();
+                } else if (statement instanceof rasta.lang.nodes.UnionDeclNode decl) {
+                    name = decl.name();
+                } else if (statement instanceof rasta.lang.nodes.EnumDeclNode decl) {
+                    name = decl.name();
+                }
+                if (name != null && plan.primary.containsKey(statement)) {
+                    state.bindings.put(name, plan.primary.get(statement));
+                }
+            }
+            states.add(state);
+            byName.put(unit.name, state);
+        }
+
+        for (ModuleState state : states) {
+            for (ModuleGraph.ImportLink link : state.unit.imports) {
+                ModuleState target = byName.get(link.target.name);
+                if (target == null) {
+                    continue;
+                }
+                for (String item : link.items) {
+                    Declaration decl = link.target.publicDeclarations.get(item);
+                    if (decl == null) {
+                        continue;
+                    }
+                    if (decl.kind == ItemKind.FUNCTION || decl.kind == ItemKind.VALUE
+                            || decl.kind == ItemKind.STRUCT || decl.kind == ItemKind.UNION
+                            || decl.kind == ItemKind.ENUM) {
+                        Binding targetBinding = target.bindings.get(item);
+                        if (targetBinding != null) {
+                            Binding alias = new Binding(item, targetBinding.owner,
+                                    targetBinding.slot, false, -1, false);
+                            state.scope.add(alias, -1);
+                        }
+                    }
+                }
+            }
+        }
+
+        RastaNode[] moduleNodes = new RastaNode[states.size()];
+        for (int i = 0; i < states.size(); i++) {
+            ModuleState state = states.get(i);
+            sourceName = state.unit.sourceName;
+            modulePrefix = state.unit.prefix;
+            currentTypeAliases = state.unit.typeAliases();
+            currentTraitAliases = state.unit.traitAliases();
+            moduleNodes[i] = compileStatements(state.unit.program.statements(),
+                    state.scope, state.plan);
+        }
+
+        sourceName = graph.root.sourceName;
+        modulePrefix = graph.root.prefix;
+        rootLayout.builder.info(new RastaFunctionMetadata("<top-level>", List.of(), sourceName));
+        FrameDescriptor descriptor = rootLayout.build();
+        ModuleState rootState = byName.get(graph.root.name);
+        Binding main = rootState == null ? null : rootState.scope.lastBinding("main");
+        SlotRef mainRef = main == null
+                ? null
+                : new SlotRef(main.name, rootLayout.depthTo(main.owner), main.slot, main.mutable, true);
+        return new CompiledProgram(new ExecBlockNode(moduleNodes), descriptor, builtinSlots,
+                builtinNames, mainRef);
+    }
+
     private BlockPlan planBlock(rasta.lang.nodes.BlockNode block, Scope scope) {
         BlockPlan plan = new BlockPlan();
         rasta.lang.nodes.ExprNode[] statements = block.statements();
         for (int i = 0; i < statements.length; i++) {
             rasta.lang.nodes.ExprNode statement = statements[i];
             if (statement instanceof rasta.lang.nodes.TraitDeclNode decl) {
-                traitDecls.put(decl.name(), decl);
+                traitDecls.put(runtimeTraitName(decl.name()), decl);
             }
             if (statement instanceof rasta.lang.nodes.VarDeclNode decl) {
                 Binding binding = new Binding(decl.name(), scope.frame,
@@ -439,6 +601,12 @@ public final class Resolver {
 
     private RastaNode compileExprRaw(rasta.lang.nodes.ExprNode raw, Scope scope, int position,
             BlockPlan plan) {
+        if (raw instanceof rasta.lang.nodes.PublicNode pub) {
+            return compileExpr(pub.declaration(), scope, position, plan);
+        }
+        if (raw instanceof rasta.lang.nodes.UseDeclNode) {
+            return new LiteralNode(RastaValues.UNIT);
+        }
         if (raw instanceof rasta.lang.nodes.LiteralNode literal) {
             return new LiteralNode(literal.value());
         }
@@ -624,7 +792,7 @@ public final class Resolver {
         }
         if (raw instanceof rasta.lang.nodes.IsNode is) {
             return new rasta.lang.runtime.IsNode(compileExpr(is.expr(), scope, position, plan),
-                    is.type(), traitRegistry);
+                    runtimeTypeSyntax(is.type()), traitRegistry);
         }
         if (raw instanceof rasta.lang.nodes.TraitDeclNode) {
             return new LiteralNode(RastaValues.UNIT);
@@ -639,15 +807,17 @@ public final class Resolver {
             for (int i = 0; i < variants.size(); i++) {
                 variantSlots[i] = variants.get(i).slot;
             }
-            return new EnumDeclNode(decl.name(), decl.variants(), typeBinding.slot, variantSlots);
+            return new EnumDeclNode(runtimeTypeName(decl.name()), decl.variants(),
+                    typeBinding.slot, variantSlots);
         }
         if (raw instanceof rasta.lang.nodes.StructDeclNode decl) {
             Binding binding = plan.primary.get(decl);
-            return new StructDeclNode(decl.name(), decl.fieldNames(), decl.fieldTypes(), binding.slot);
+            return new StructDeclNode(runtimeTypeName(decl.name()), decl.fieldNames(),
+                    decl.fieldTypes(), binding.slot);
         }
         if (raw instanceof rasta.lang.nodes.UnionDeclNode decl) {
             Binding binding = plan.primary.get(decl);
-            return new UnionDeclNode(decl.name(), decl.variants(), binding.slot);
+            return new UnionDeclNode(runtimeTypeName(decl.name()), decl.variants(), binding.slot);
         }
         throw new RastaPanic("unsupported node: " + raw.getClass().getSimpleName());
     }
@@ -667,7 +837,8 @@ public final class Resolver {
 
     private RastaNode compileGive(rasta.lang.nodes.GiveDeclNode give, Scope scope, int position,
             BlockPlan plan) {
-        rasta.lang.nodes.TraitDeclNode trait = traitDecls.get(give.traitName());
+        String traitKey = runtimeTraitName(give.traitName());
+        rasta.lang.nodes.TraitDeclNode trait = traitDecls.get(traitKey);
         if (trait == null) {
             throw new RastaPanic("unknown trait: " + give.traitName());
         }
@@ -695,7 +866,7 @@ public final class Resolver {
                     implementation.body(), scope));
             names.add(implementation.name());
         }
-        return new GiveDeclNode(give.traitName(), target.name(),
+        return new GiveDeclNode(traitKey, runtimeRefTypeName(target.name()),
                 names.toArray(new String[0]), templates.toArray(new FunctionTemplate[0]),
                 traitRegistry);
     }
@@ -791,7 +962,7 @@ public final class Resolver {
                 fields[i] = compilePattern(field.pattern(), armScope, bindings, outerScope, position,
                         seenBindings);
             }
-            return new StructPattern(struct.typeName(), names, fields);
+            return new StructPattern(runtimeRefTypeName(struct.typeName()), names, fields);
         }
         if (pattern instanceof RastaPattern.Path path) {
             PatternNode[] args = null;
@@ -810,7 +981,11 @@ public final class Resolver {
                         ? SlotRef.unresolved(name)
                         : slotRef(outerScope, name, binding);
             }
-            return new PathPattern(path.parts(), constantRef, args);
+            java.util.List<String> parts = new ArrayList<>(path.parts());
+            if (parts.size() == 2) {
+                parts.set(0, runtimeRefTypeName(parts.get(0)));
+            }
+            return new PathPattern(parts, constantRef, args);
         }
         throw new RastaPanic("unsupported pattern syntax");
     }

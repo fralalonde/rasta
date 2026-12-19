@@ -192,6 +192,46 @@ for value in (3, 5, 7) {
 - Static diagnostics reject non-iterables, `next` methods with extra parameters or invalid
   return shapes, loop-variable reassignment, and loop control outside a loop.
 
+## Modules
+
+Each `.rasta` file is a module. Single-file programs keep top-level execution and `main`.
+Multi-file programs import explicit public items:
+
+```rasta
+// src/math/vector.rasta
+pub struct Vec { x: Int, y: Int }
+
+pub fn add(a: Vec, b: Vec) -> Vec {
+    Vec { x: a.x + b.x, y: a.y + b.y }
+}
+
+// src/main.rasta
+use math.vector.{ Vec, add };
+use std.math.square;
+
+fn main() {
+    let v = add(Vec { x: 1, y: 2 }, Vec { x: 3, y: 4 });
+    print(v.x + v.y);
+    print(square(5));
+}
+```
+
+- Module paths use dots relative to the entry file's directory (`src/math/vector.rasta`
+  is `math.vector`). `std` resolves from the bundled standard-library tree.
+- Declarations are private by default. Prefix `pub` exposes a top-level `fn`, `let`/`mut`,
+  `enum`, `struct`, `union`, `trait`, `interface`, or `give` declaration to importers.
+- `use module.path.item;` imports one item; `use module.path.{a, b};` imports a list.
+  `use` and `pub` are top-level declarations. Wildcard imports, aliases, and re-exports
+  wait for a later pass.
+- Non-root library modules contain declarations only (`fn`, constants, types, traits,
+  interfaces, `give`). Top-level executable statements report
+  `library module ... permits declarations only`.
+- Dependencies initialize before importers. Imported bindings share the dependency's slot
+  and identity. Import cycles report `import cycle: ...`; missing or private items report
+  located visibility errors.
+- Module types and traits carry qualified runtime identities, so private declarations in
+  separate modules stay separate. See [modules.md](modules.md).
+
 ## Errors
 
 Errors are ordinary values. `Err(value)` wraps expected failures; `panic("reason")`
@@ -400,7 +440,7 @@ and `give` are live declarations: see [traits.md](traits.md), [types.md](types.m
 
 ## Missing in v0 (blunt)
 
-No lists/maps yet. No loops yet (use recursion). No destructuring yet. No modules/imports yet.
-The HM type checker is live for annotations, unions/`is`, patterns, generics,
-traits/interfaces, and error-flow basics; Java FFI, `?`, postfix `!`, reflection, and
-pattern matching are live. No bytecode backend yet.
+Lists, maps, and destructuring wait for the standard library. The HM type checker is live
+for annotations, unions/`is`, patterns, generics, traits/interfaces, error flow, loops,
+and modules; Java FFI, `?`, postfix `!`, reflection, and pattern matching are live.
+Bytecode generation is still ahead.

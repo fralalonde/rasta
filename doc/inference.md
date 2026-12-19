@@ -105,6 +105,13 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
   bindings take the narrowed type; union/struct/tuple patterns destructure nominal and
   product members; guards must be `Bool`. Exhaustiveness/reachability checking uses the
   closed enum/union variant sets and literal/tuple/struct shapes.
+- Modules: the module loader validates explicit `use` imports and `pub` visibility before
+  checking, then modules are checked in dependency order with shared type/trait/give
+  tables keyed by module-qualified names. Imported public functions and constants inject
+  their generalized schemes; imported structs/unions/enums inject type bindings meta
+  types; imported traits/interfaces map trait bounds and dynamic dispatch to the same
+  qualified identity. Private declarations in separate modules stay distinct. The root
+  module keeps unqualified names, preserving single-file diagnostics and behavior.
 - References: `ref expr` has type `ref T` where `T` is `expr`'s inferred type.
   `cell.get() : T` and `cell.set(v) : ()` require `v : T`; `ref T` is invariant across
   checkSubtype/unification so a cell's element type cannot widen. `.get`/`.set` are
@@ -196,8 +203,8 @@ are checked statically.
 - [x] Trait/interface declarations, `give` implementations, default trait bodies, generic
   function type parameters and multi-trait bounds, rigid-body checking, interface value
   coercion, and runtime dispatch/`is` checks
-- [ ] Generic `give` targets, module coherence/orphan rules, bytecode monomorphization,
-  and explicit fat interface handles
+- [ ] Generic `give` targets, orphan rules, bytecode monomorphization, and explicit
+  fat interface handles
 - [x] Declared `union` declarations, payload constructors, companion tag enums, `discriminant`
 - [x] Postfix `!` unwrap type removal and runtime behavior
 - [x] Runtime Java FFI bridge, `?`/`!` call behavior, reflection metadata, pattern matching
@@ -217,6 +224,9 @@ are checked statically.
 - [x] Loop control and iteration checking: `while`/`for` result typing, immutable scoped loop
   bindings, `break`/`continue` loop-depth validation and boundary resets, tuple element joins,
   and iterator `next(self) -> T | ()` protocol/bound diagnostics
+- [x] Module-graph checking: explicit imports, `pub` visibility, duplicate/missing/private/
+  cycle diagnostics, cross-module functions/constants/types/traits/interfaces/gives, and
+  single-file compatibility
 - [ ] JVM bytecode emits erased types
 
 Bootstrap runtime panics remain the safety net for open pattern matches, edge cases

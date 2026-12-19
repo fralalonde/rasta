@@ -2,12 +2,13 @@
 
 Last updated: 2026-12-19
 
-**Current focus:** modules. Language core is complete: pattern coverage, generic types
-(`Option<T>`, `Box<T>`, recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow,
-static foreign-call error unions, exhaustive `Err` handling, explicit `ref T` cells,
-structured runtime call stacks/source spans, and loop control/iteration (`break`/`continue`,
-tuple and trait-iterator `for` loops) are live. Next is finalizing [modules.md](modules.md)
-and implementing file-based modules, visibility, imports, and the package graph.
+**Current focus:** standard library v0. Language core and modules are complete: pattern
+coverage, generic types (`Option<T>`, `Box<T>`, recursive `List<T>`), traits/interfaces,
+`try`/`?`/`!` error flow, static foreign-call error unions, exhaustive `Err` handling,
+explicit `ref T` cells, structured runtime call stacks/source spans, loop control/iteration,
+file-based modules with `use`/`pub` visibility, import graph validation, and bundled `std`
+module resources are live. Next is standard library v0, starting from the live `std.math`
+module and expanding `core`, collections, text, IO, and test helpers.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -67,20 +68,26 @@ pattern typing, and located expected/got diagnostics.
 Exit criterion met: generic data types, contracts, error propagation, and flow rules are
 specified and covered by tests, with examples that need no private runtime tricks.
 
-## 2. Modules — next focus
+## 2. Modules — complete
 
-- [ ] Review and finalize [doc/modules.md](modules.md), covering module identity,
+- [x] Review and finalize [doc/modules.md](modules.md), covering module identity,
   visibility, imports, cycles, package layout, and the standard-library namespace.
-- [ ] Parser/AST support for the chosen module syntax and visibility.
-- [ ] Compiler resolver and package graph from `Jahfile`.
-- [ ] Module-aware diagnostics, duplicate definitions, missing imports, visibility errors.
-- [ ] Keep single-file Rasta programs working as the trivial single-module case.
-- [ ] Design re-exports only after a concrete library need; start with explicit imports.
+- [x] Parser/AST support for `use` imports (single/grouped) and `pub` visibility.
+- [x] Compiler resolver and module graph from the entry file/source root and `Jahfile`.
+- [x] Module-aware diagnostics: duplicate definitions, missing modules/items, private items,
+  import cycles, nested syntax, and executable statements in library modules.
+- [x] Keep single-file Rasta programs working as the trivial single-module case.
+- [x] Explicit imports in v1; re-exports and aliases wait for a concrete library need.
+- [x] Bundled `std` namespace plumbing with the initial `std.math` module.
 
-Exit criterion: a multi-file project imports a user library and a stdlib module with
-clear visibility and cycle errors, and `jah check`/LSP validate the whole package graph.
+Exit criterion met: a multi-file project imports a user library and a `std` module with
+clear visibility and cycle errors, and `jah check`, `rastac check`, and LSP diagnostics
+validate the module graph as a unit.
 
-## 3. Standard library v0
+## 3. Standard library v0 — next focus
+
+The initial `std.math` helper module (`double`, `square`) is live as the first bundled
+standard-library module.
 
 Keep it small, explicit, and documented. Every module uses modules, generics, traits, and
 error unions where those are available.

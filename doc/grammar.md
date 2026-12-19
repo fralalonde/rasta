@@ -6,7 +6,9 @@ Bootstrap v0. Recursive descent, hand-rolled. EBNF-flavored, blunt.
 program    = { stmt } EOF ;
 block      = "{" { stmt } "}" ;
 
-stmt       = fnDecl
+stmt       = useDecl
+           | pubDecl
+           | fnDecl
            | varDecl
            | "dread" "{" { spawn } "}"
            | enumDecl
@@ -20,6 +22,13 @@ stmt       = fnDecl
            | "for" ident "in" expr block
            | expr
            ;
+
+useDecl    = "use" useTarget ";" ;
+useTarget  = modulePath "." ident
+           | modulePath "." "{" ident { "," ident } [ "," ] "}" ;
+modulePath = ident { "." ident } ;
+pubDecl    = "pub" ( fnDecl | varDecl | enumDecl | structDecl | unionDecl
+                   | traitDecl | interfaceDecl | giveDecl ) ;
 
 fnDecl     = "fn" ident [ fnTypeParams ] "(" params ")" [ "->" type ] block ;
 fnTypeParams = "<" fnTypeParam { "," fnTypeParam } ">" ;
@@ -86,6 +95,12 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 
 ## Notes
 
+- `use module.path.item;` and `use module.path.{a, b};` import explicit public items from
+  file-based modules; `std` resolves from bundled standard-library sources. `use` and
+  `pub` are top-level declarations. Declarations are private by default; `pub` exposes a
+  top-level declaration. Non-root modules allow declarations only, and import cycles,
+  missing items, private items, and duplicate definitions report located errors. See
+  [modules.md](modules.md).
 - `let` immutable binding, `mut` movable. `ref expr` creates an explicit mutable cell of
   type `ref T`; cells use postfix `.get()` and `.set(value)`. The binding stays immutable
   unless declared `mut`, which controls rebinding to a different cell. Reference types are
@@ -171,7 +186,7 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
   `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
   not consume them).
-- Keywords: `fn let mut if else while break continue true false dread spawn return enum struct union match is try trait interface give ref`. `for` and `in` are contextual identifiers.
+- Keywords: `fn let mut if else while break continue use pub true false dread spawn return enum struct union match is try trait interface give ref`. `for` and `in` are contextual identifiers.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

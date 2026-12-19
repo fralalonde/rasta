@@ -4,10 +4,8 @@ import com.oracle.truffle.api.CallTarget;
 import com.oracle.truffle.api.TruffleLanguage;
 import com.oracle.truffle.api.source.Source;
 import rasta.lang.compiler.Resolver;
+import rasta.lang.modules.ModuleGraph;
 import rasta.lang.nodes.BlockNode;
-import rasta.lang.parser.Lexer;
-import rasta.lang.parser.Parser;
-import rasta.lang.types.TypeChecker;
 
 /**
  * The Rasta language. Boss language for the Truffle engine.
@@ -41,11 +39,18 @@ public final class RastaLanguage extends TruffleLanguage<RastaContext> {
     @Override
     protected CallTarget parse(ParsingRequest request) throws Exception {
         Source source = request.getSource();
-        CharSequence chars = source.getCharacters();
-        Parser parser = new Parser(new Lexer(chars, source.getName()).tokenize(), source.getName());
-        BlockNode program = parser.parseProgram();
-        TypeChecker.check(program, source.getName());
-        Resolver.CompiledProgram compiled = new Resolver(this, source.getName()).compileProgram(program);
-        return new RastaRootNode(this, source.getName(), compiled).getCallTarget();
+        String sourceName = source.getName();
+        String text = source.getCharacters().toString();
+        ModuleGraph graph = ModuleGraph.load(sourceName, text);
+        Resolver.CompiledProgram compiled;
+        if (graph.isPlainSingleFile()) {
+            BlockNode program = graph.root.program;
+            rasta.lang.types.TypeChecker.check(program, sourceName);
+            compiled = new Resolver(this, sourceName).compileProgram(program);
+        } else {
+            rasta.lang.types.TypeChecker.checkModules(graph);
+            compiled = new Resolver(this, sourceName).compileModules(graph);
+        }
+        return new RastaRootNode(this, sourceName, compiled).getCallTarget();
     }
 }

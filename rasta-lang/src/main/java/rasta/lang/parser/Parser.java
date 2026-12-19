@@ -20,6 +20,7 @@ public final class Parser {
     private final List<Token> tokens;
     private final String sourceName;
     private int pos = 0;
+    private int blockDepth = 0;
 
     public Parser(List<Token> tokens, String sourceName) {
         this.tokens = tokens;
@@ -38,6 +39,30 @@ public final class Parser {
     }
 
     private ExprNode parseStatement() {
+        if (check(Type.KW_USE)) {
+            Token start = advance();
+            if (blockDepth > 0) {
+                throw error(start, "use only at module top level");
+            }
+            return parseUse(start);
+        }
+        if (check(Type.KW_PUB)) {
+            Token start = advance();
+            if (blockDepth > 0) {
+                throw error(start, "pub only at module top level");
+            }
+            if (!isDeclarationStart(current())) {
+                throw error(current(), "pub applies to declarations");
+            }
+            ExprNode declaration = parseStatement();
+            if (!(declaration instanceof FunctionDeclNode || declaration instanceof VarDeclNode
+                    || declaration instanceof EnumDeclNode || declaration instanceof StructDeclNode
+                    || declaration instanceof UnionDeclNode || declaration instanceof TraitDeclNode
+                    || declaration instanceof GiveDeclNode)) {
+                throw error(start, "pub applies to declarations");
+            }
+            return at(new PublicNode(declaration), start);
+        }
         if (check(Type.KW_FN) && peek(1).is(Type.IDENT)
                 && (peek(2).is(Type.LPAREN) || peek(2).is(Type.LT))) {
             Token start = advance();
@@ -340,13 +365,67 @@ public final class Parser {
     private BlockNode parseBlock() {
         Token start = expect(Type.LBRACE, "want '{'");
         List<ExprNode> statements = new ArrayList<>();
-        skipSemis();
-        while (!check(Type.RBRACE) && !check(Type.EOF)) {
-            statements.add(parseStatement());
+        blockDepth++;
+        try {
             skipSemis();
+            while (!check(Type.RBRACE) && !check(Type.EOF)) {
+                statements.add(parseStatement());
+                skipSemis();
+            }
+        } finally {
+            blockDepth--;
         }
         expect(Type.RBRACE, "want '}'");
         return at(new BlockNode(statements.toArray(new ExprNode[0])), start);
+    }
+
+    private boolean isDeclarationStart(Token token) {
+        return switch (token.type) {
+            case KW_FN, KW_LET, KW_MUT, KW_ENUM, KW_STRUCT, KW_UNION, KW_TRAIT,
+                    KW_INTERFACE, KW_GIVE -> true;
+            default -> false;
+        };
+    }
+
+    /** {@code use math.vector.add;} or {@code use math.vector.{add, scale};} */
+    private ExprNode parseUse(Token start) {
+        List<String> parts = new ArrayList<>();
+        Token first = expect(Type.IDENT, "use needs a module path");
+        parts.add(first.lexeme);
+        List<String> items = null;
+        while (match(Type.DOT)) {
+            if (check(Type.LBRACE)) {
+                advance();
+                items = new ArrayList<>();
+                skipSemis();
+                while (!check(Type.RBRACE) && !check(Type.EOF)) {
+                    items.add(expect(Type.IDENT, "want imported item name").lexeme);
+                    skipSemis();
+                    if (!match(Type.COMMA)) {
+                        break;
+                    }
+                    skipSemis();
+                }
+                expect(Type.RBRACE, "want '}' after use items");
+                break;
+            }
+            parts.add(expect(Type.IDENT, "want module path segment after '.'").lexeme);
+        }
+        if (items == null) {
+            if (parts.size() < 2) {
+                throw error(start, "use wants module.item");
+            }
+            String item = parts.remove(parts.size() - 1);
+            items = List.of(item);
+        }
+        if (parts.isEmpty()) {
+            throw error(start, "use needs a module path before items");
+        }
+        if (items.isEmpty()) {
+            throw error(start, "use needs at least one item");
+        }
+        consumeOptionalSemi();
+        return at(new UseDeclNode(parts, items), start);
     }
 
     private ParamList parseParams() {

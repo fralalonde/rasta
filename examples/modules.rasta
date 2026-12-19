@@ -1,0 +1,9 @@
+// Modules: import a user helper module and a bundled std module.
+
+use helpers.greeting.greeting;
+use std.math.square;
+
+fn main() {
+    print(greeting("rasta"));
+    print("square(7) = " + square(7));
+}

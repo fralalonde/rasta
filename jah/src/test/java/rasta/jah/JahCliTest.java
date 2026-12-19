@@ -106,6 +106,59 @@ class JahCliTest {
     }
 
     @Test
+    void projectModulesRunAndCheckWholeGraph() throws Exception {
+        Path app = dir.resolve("modapp");
+        Path src = app.resolve("src");
+        Path math = src.resolve("math");
+        Files.createDirectories(math);
+        Files.writeString(app.resolve("Jahfile"), """
+                project {
+                    name "modapp"
+                    entry "src/main.rasta"
+                }
+                """);
+        Files.writeString(math.resolve("vector.rasta"), """
+                pub fn double(value: Int) -> Int { value * 2 }
+                fn hidden() -> Int { 9 }
+                """);
+        Files.writeString(src.resolve("main.rasta"), """
+                use math.vector.double;
+                use std.math.square;
+
+                fn main() {
+                    print(double(3));
+                    print(square(4));
+                }
+                """);
+        Result run = run(dir, "run", "modapp");
+        assertEquals(0, run.code(), run.err());
+        assertEquals("6\n16", run.out());
+
+        Result check = run(dir, "check", "modapp");
+        assertEquals(0, check.code(), check.err());
+        assertEquals("irie: main.rasta", check.out());
+
+        Files.writeString(src.resolve("main.rasta"), """
+                use math.vector.hidden;
+                print(hidden());
+                """);
+        Result privateResult = run(dir, "check", "modapp");
+        assertEquals(1, privateResult.code());
+        assertTrue(privateResult.err().contains("is private"), privateResult.err());
+
+        Files.writeString(src.resolve("main.rasta"), """
+                use math.vector.double;
+                print(double(1));
+                """);
+        Files.writeString(math.resolve("vector.rasta"), """
+                pub fn double(value: Int) -> Text { value }
+                """);
+        Result badDependency = run(dir, "check", "modapp");
+        assertEquals(1, badDependency.code());
+        assertTrue(badDependency.err().contains("vector.rasta"), badDependency.err());
+    }
+
+    @Test
     void helpAndVersionWork() {
         Result help = run(dir, "help");
         assertEquals(0, help.code());

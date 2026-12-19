@@ -1,0 +1,9 @@
+// User module imported by examples/modules.rasta.
+
+pub fn greeting(name: Text) -> Text {
+    "one love, " + name
+}
+
+fn privateNote() -> Text {
+    "kept local"
+}

@@ -9,7 +9,7 @@ Point any LSP client at `jah serve` with `.rasta` files. Zero execution, zero co
 |---|---|
 | `initialize` | sync kind 1 (full), completion, hover, semantic tokens |
 | `textDocument/didOpen` / `didChange` / `didClose` | store text; publish diagnostics |
-| `textDocument/publishDiagnostics` | parse errors with `file:line:col` reason; empty clears |
+| `textDocument/publishDiagnostics` | module-graph syntax/type diagnostics with `file:line:col` reason; empty clears |
 | `textDocument/semanticTokens/full` | syntax coloring tokens |
 | `textDocument/completion` | live keywords, builtins, identifiers in document; filters by prefix |
 | `textDocument/hover` | markdown help for keywords, builtins, types |
@@ -24,7 +24,7 @@ Comments (`//`, `/* */`), strings, numbers, keywords, declared names (`fn`, `str
 
 ## Completion
 
-Keywords: `fn let mut if else while true false dread spawn return enum struct union match`.
+Keywords: `fn let mut if else while break continue use pub true false dread spawn return enum struct union match`.
 Builtins: `print len ord succ pred panic Err discriminant reflect channel atomic javaClass`. Plus identifiers already in the buffer.
 Kind: keyword 14, builtin 3, identifier 6. Prefix under cursor filters; trigger char `.`.
 
@@ -39,8 +39,8 @@ range. Unknown words → null.
 
 - `rasta.lsp.LspTransport` — Content-Length JSON-RPC framing, UTF-8, `serializeNulls`.
 - `RastaLspServer` — message loop, document map, handlers. `stdio` only.
-- `RastaDiagnostics` — runs `Lexer` + `Parser`, converts `RastaSyntaxException`
-  line/column/reason to an LSP diagnostic (severity 1, source `rasta`).
+- `RastaDiagnostics` — validates the module graph via `RastaModules.checkSource`, converts
+  `RastaSyntaxException` line/column/reason to an LSP diagnostic (severity 1, source `rasta`).
 - `RastaSemanticTokens` — stateless scanner for comments/strings/numbers/idents/operators.
 - `RastaLspFeatures` — completion items and hover table.
 - `jah serve` delegates to `RastaLspServer.run(System.in, System.out, err)`; no logs on stdout.

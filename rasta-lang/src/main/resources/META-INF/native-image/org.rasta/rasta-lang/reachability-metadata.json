@@ -120,5 +120,10 @@
         }
       ]
     }
+  ],
+  "resources": [
+    {
+      "glob": "std/**/*.rasta"
+    }
   ]
 }

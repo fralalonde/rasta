@@ -15,9 +15,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class RastaLspServerTest {
 
@@ -180,6 +183,35 @@ class RastaLspServerTest {
         JsonObject start = d.getAsJsonObject("range").getAsJsonObject("start");
         assertEquals(1, start.get("line").getAsInt());
         assertEquals(4, start.get("character").getAsInt());
+    }
+
+    @Test
+    void diagnosticsValidateImportedModuleGraph(@TempDir Path dir) throws Exception {
+        Path lib = dir.resolve("lib");
+        Files.createDirectories(lib);
+        Files.writeString(lib.resolve("math.rasta"), """
+                pub fn add(a: Int, b: Int) -> Int { a + b }
+                fn hidden() -> Int { 1 }
+                """);
+        Path main = dir.resolve("main.rasta");
+        String uri = main.toUri().toString();
+
+        JsonArray good = RastaDiagnostics.compute("""
+                use lib.math.add;
+                print(add(1, 2));
+                """, uri);
+        assertEquals(0, good.size(), good.toString());
+
+        JsonArray privateUse = RastaDiagnostics.compute("""
+                use lib.math.hidden;
+                print(hidden());
+                """, uri);
+        assertEquals(1, privateUse.size(), privateUse.toString());
+        String message = privateUse.get(0).getAsJsonObject().get("message").getAsString();
+        assertTrue(message.contains("is private"), message);
+        JsonObject start = privateUse.get(0).getAsJsonObject()
+                .getAsJsonObject("range").getAsJsonObject("start");
+        assertEquals(0, start.get("line").getAsInt());
     }
 
     @Test

@@ -18,6 +18,8 @@ What runs today. Blunt.
 ```
 RastaLanguage (@TruffleLanguage.Registration)
   parse(ParsingRequest) -> Lexer -> Parser -> syntax AST (rasta.lang.nodes)
+  -> ModuleGraph loader (entry + explicit imports; source-root and bundled std)
+  -> TypeChecker (module-aware)
   -> Resolver/compiler -> runtime tree (rasta.lang.runtime) + FrameDescriptor
   returns RastaRootNode.getCallTarget()
 RastaRootNode
@@ -60,10 +62,18 @@ RastaRootNode
   the resolved variant identity and type; a same-type variant mismatch returns false on one
   identity check after warm-up. Duplicate pattern bindings are detected at compile time and
   bindings write slots without re-checking on the hot path.
-- Syntax: `fn`, `let`, `mut`; unit literal `()`; `while cond { body }` and
-  `for name in iterable { body }` loops with `break`/`continue`; enum/struct/union/tuple
-  support; `match` expressions with guards, bindings, literal/tuple/struct/union/enum/`Err`
-  patterns.
+- Modules: `ModuleGraph` parses the entry source and explicit `use` imports from the source
+  root or bundled `/std` resources, rejects missing/private/duplicate items and import
+  cycles, and returns modules in dependency-first order. `TypeChecker.checkModules` shares
+  global type/trait/give tables keyed by module-qualified names while checking each module
+  with its own source name and import scope. `Resolver.compileModules` plans all module
+  scopes in one root frame, aliases imported public bindings to dependency slots, compiles
+  dependencies before the root, and qualifies runtime type/trait names by module prefix.
+  Single-file programs bypass the multi-module path and preserve existing behavior.
+- Syntax: `fn`, `let`, `mut`; `use` imports and `pub` exports; unit literal `()`; `while
+  cond { body }` and `for name in iterable { body }` loops with `break`/`continue`;
+  enum/struct/union/tuple support; `match` expressions with guards, bindings,
+  literal/tuple/struct/union/enum/`Err` patterns.
 - Loops: `WhileNode` and `ForNode` catch internal `BreakSignal`/`ContinueSignal`
   control-flow exceptions from `BreakNode`/`ContinueNode`. `ForNode` iterates tuples
   directly and otherwise resolves `next(self)` through `FieldNode` and the trait registry,
@@ -144,7 +154,8 @@ RastaRootNode
 - `LspTransport`: Content-Length JSON-RPC framing, UTF-8, Gson `serializeNulls`.
 - `RastaLspServer`: message loop, docs map, initialize/shutdown/exit, didOpen/didChange/didClose,
   completion, hover, semanticTokens/full, publishDiagnostics.
-- `RastaDiagnostics`: syntax and static type diagnostics from `RastaSyntaxException`.
+- `RastaDiagnostics`: syntax and static type diagnostics over the module graph via
+  `RastaModules.checkSource`, converting `RastaSyntaxException` spans to LSP ranges.
 - `RastaSemanticTokens`: stateless scanner for comments, strings, numbers, keywords, names,
   operators, booleans; LSP delta encoding in server.
 - `RastaLspFeatures`: live keyword/builtin/identifier completion with prefix filter; hover docs.
@@ -202,10 +213,10 @@ RastaRootNode
 ## Known bootstrap gaps (ordered)
 
 1. HM inference/checker is live with annotations, let-polymorphism, unions/`is` narrowing,
-   generics, traits/interfaces, and located diagnostics; error-flow completion and
-   foreign-call error unions remain. Design: [types.md](types.md), [inference.md](inference.md).
-2. Traits/interfaces and `give` are live for non-generic target types; bytecode
-   monomorphization and module coherence wait for the backend/modules. [traits.md](traits.md).
+   generics, traits/interfaces, error flow, foreign-call error unions, and located
+   diagnostics. Design: [types.md](types.md), [inference.md](inference.md).
+2. Traits/interfaces and `give` are live for non-generic target types across modules;
+   generic `give` targets and bytecode monomorphization remain ahead. [traits.md](traits.md).
 3. `ref T` cells are live (`ref expr`, `.get()`, `.set()`); see [types.md](types.md).
 4. Static pattern exhaustiveness/unreachable-arm checks and anonymous-union `is` narrowing
    are live; open subjects retain runtime matching. [patterns.md](patterns.md).
@@ -213,9 +224,9 @@ RastaRootNode
    capture and dynamic call-site workloads.
 7. No bytecode generation; `rastac` front-end only. The JVM backend lowers declared unions
    to sealed interfaces with one record per variant; bootstrap uses `RastaUnionValue`.
-8. No lists/maps/imports/destructuring; recursion and while/for loops work.
+8. No lists/maps/destructuring; recursion, loops, and file-based modules work.
 9. Closures shared across dreads can mutate captured `mut`; direct spawn assignments
    are snapshot-isolated. Share values across tasks.
 10. KDL subset: no raw strings, no slashdash, no field type checking yet.
 11. Java FFI is public-API reflection without varargs or private/protected access; static
-    error unions/`?` typing wait for the HM checker.
+    error unions/`?` typing is live for literal `javaClass(...)` handles.
