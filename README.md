@@ -1,8 +1,11 @@
 # RASTA
 
-Rasta is a language for the JVM built on Truffle. It is designed around clear values,
-strong type inference, and structured concurrency. The toolchain carries a Rastafari
-accent. Blunt. One love.
+Rasta is a language for the [JVM](https://en.wikipedia.org/wiki/Java_virtual_machine)
+built on [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/).
+It is designed around clear values, strong type inference, and
+[structured concurrency](https://en.wikipedia.org/wiki/Structured_concurrency). The
+toolchain carries a [Rastafari](https://en.wikipedia.org/wiki/Rastafari) accent. Blunt.
+One love.
 
 ```rasta
 fn main() {
@@ -40,18 +43,21 @@ fn main() {
   naturally.
 - **Errors as values.** `Err<E>` carries an expected failure inside an anonymous union
   such as `T | Err<IOException | ParseError>`. `panic("reason")` unwinds a broken
-  invariant straight to the current thread or dread's default panic handler. Java methods
-  declare their checked exceptions in `Err<...>` unions; RuntimeExceptions panic by
-  default, and appending `?` to a foreign call adds `RuntimeException` to that call's
-  error union. Full rules live in [doc/errors.md](doc/errors.md).
-- **Dreads for concurrency.** `dread { spawn { ... } }` runs child tasks on JVM virtual
-  threads and joins every child before the scope returns. Panics and errors travel with
-  the group, so scope lifetimes stay clean.
-- **Type inference.** Hindley-Milner inference gives functions principal types, with
-  optional annotations for parameters, returns, bindings, structs, and unions. Enums,
-  tuples, structs, anonymous unions such as `Int | Text`, `is` narrowing, and located
-  compile-time diagnostics with expected and actual types are live. Trait/interface
-  contracts are live; explicit `ref` references are planned extensions.
+  invariant straight to the current thread or dread's default panic handler.
+  [Java](https://en.wikipedia.org/wiki/Java_%28programming_language%29) methods declare their
+  [checked exceptions](https://docs.oracle.com/javase/tutorial/essential/exceptions/index.html)
+  in `Err<...>` unions;
+  [RuntimeExceptions](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/RuntimeException.html)
+  panic by default, and appending `?` to a foreign call adds `RuntimeException` to that
+  call's error union. Full rules live in [doc/errors.md](doc/errors.md).
+- **Dreads for concurrency.** `dread { spawn { ... } }` runs child tasks on
+  [JVM virtual threads](https://openjdk.org/jeps/444) and joins every child before the
+  scope returns. Panics and errors travel with the group, so scope lifetimes stay clean.
+- **Type inference.** [Hindley-Milner inference](https://en.wikipedia.org/wiki/Hindley%E2%80%93Milner_type_system)
+  gives functions principal types, with optional annotations for parameters, returns,
+  bindings, structs, and unions. Enums, tuples, structs, anonymous unions such as
+  `Int | Text`, `is` narrowing, and located compile-time diagnostics with expected and
+  actual types are live. Trait/interface contracts and explicit `ref T` cells are live.
 - **Unit and absence.** The unit value is `()`. Blocks, functions, and missing `else`
   branches produce `()` when they finish quietly. Expected failures use `Err`, keeping
   error paths visible in types.
@@ -63,7 +69,8 @@ fn main() {
   a nominal tagged union with unit and payload variants. Variants construct through the
   union name (`Shape.Point`, `Shape.Circle(1.5)`). Every union carries a companion ordered
   tag enum `Name.Tag`, and `discriminant(value)` bridges the value to that enum. The JVM
-  lowering uses sealed interfaces with one record per variant.
+  lowering uses [sealed interfaces](https://openjdk.org/jeps/409) with one
+  [record](https://openjdk.org/jeps/395) per variant.
 - **Pattern matching.** `match value { pattern if guard => result, _ => fallback }` is an
   expression. Patterns cover literals, wildcards, bindings, enum paths, declared union
   variants with payload destructuring, `Err(p)`, tuples, and struct fields.
@@ -75,23 +82,27 @@ fn main() {
   type handles, and foreign wrappers, and uses the same descriptor model planned for
   compile-time reflection in compiler plugins.
 - **Java FFI.** `javaClass("java.lang.StringBuilder").new("one")` opens a Java class handle;
-  constructors, static methods, fields, and instance methods use postfix calls. Checked
-  Java exceptions become `Err` values, RuntimeExceptions panic, `?` catches RuntimeExceptions
-  into `Err`, and `!` unwraps a union or panics on its error payload. Java null maps to `()`.
+  constructors, static methods, fields, and instance methods use postfix calls.
+  [Java reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/package-summary.html)
+  powers the bridge. Checked Java exceptions become `Err` values, RuntimeExceptions panic,
+  `?` catches RuntimeExceptions into `Err`, and `!` unwraps a union or panics on its error
+  payload. Java null maps to `()`.
 - **Values and references.** Values are inline by default; explicit `ref T` cells
   (`ref expr`, `.get()`, `.set(value)`) provide identity sharing across closures, functions,
   and dread snapshots with invariant typing. Absence is the unit value `()`, an ordinary
   value with its own type.
-- **The toolchain.** `jah` is the build tool. A KDL `Jahfile` describes a project, `jah
-  run` runs the app, and `jah build` embeds Maven 4 internally. `jah serve` starts the
-  `rasta-lsp` language server with diagnostics, syntax coloring, completion, and hover.
-  `rastac` offers `check` and `run` for the compiler front end. The VS Code extension in
+- **The toolchain.** `jah` is the build tool. A [KDL](https://kdl.dev/) `Jahfile`
+  describes a project, `jah run` runs the app, and `jah build` embeds
+  [Maven 4](https://maven.apache.org/) internally. `jah serve` starts the `rasta-lsp`
+  [language server](https://microsoft.github.io/language-server-protocol/) with
+  diagnostics, syntax coloring, completion, and hover. `rastac` offers `check` and `run`
+  for the compiler front end. The [VS Code](https://code.visualstudio.com/) extension in
   `rasta-vscode/` connects the editor to `jah serve`.
 
 ## Lore
 
-Rasta is built in respect and honor of Rastafari heritage and the people who keep it
-alive.
+Rasta is built in respect and honor of [Rastafari](https://en.wikipedia.org/wiki/Rastafari)
+heritage and the people who keep it alive.
 
 The lexicon is borrowed with care. The people, sacred figures, and icons behind it are
 honored in their own right, and Rasta creates its own characters and imagery for a
@@ -121,13 +132,15 @@ irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1 | i
 ```
 
 The installer downloads the latest release for your platform, verifies
-`SHA256SUMS`, installs it into its own version directory under
-`~/.rsdk/tools/rasta/<version>`, updates the `current` link, and adds the stable
-`current/bin` directory to your shell (`bash`, `zsh`, `fish`, `nushell`, or PowerShell
-profile). Re-running an installer for an existing version replaces that version's files;
-other installed versions remain side by side. The versioned layout matches rsdk
-toolchain directories, so `rsdk installed rasta`, `rsdk use rasta <version>`, and
-`rsdk default rasta <version>` see each Rasta version alongside other tools.
+[SHA256SUMS](https://en.wikipedia.org/wiki/SHA-2), installs it into its own version
+directory under `~/.rsdk/tools/rasta/<version>`, updates the `current` link, and adds the
+stable `current/bin` directory to your shell (`bash`, `zsh`, `fish`, `nushell`, or
+[PowerShell](https://learn.microsoft.com/en-us/powershell/) profile). Re-running an
+installer for an existing version replaces that version's files; other installed versions
+remain side by side. The versioned layout matches
+[rsdk](https://github.com/fralalonde/rsdk) toolchain directories, so
+`rsdk installed rasta`, `rsdk use rasta <version>`, and `rsdk default rasta <version>` see
+each Rasta version alongside other tools.
 
 Install a specific release or choose how to configure your shell:
 
@@ -168,15 +181,17 @@ Maven/native artifacts, or `--no-activate` to keep `current` on its present vers
 
 ### Release archives
 
-Every GitHub Release attaches one versioned `.zip` archive per platform, built by the
-release pipeline from GraalVM native executables:
+Every [GitHub Release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
+attaches one versioned `.zip` archive per platform, built by the release pipeline from
+[GraalVM Native Image](https://www.graalvm.org/latest/reference-manual/native-image/)
+executables:
 
 | Archive | Contents |
 |---|---|
 | `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `README.md`, `Jahfile`, and `VERSION` |
 | `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
-| `rasta-vscode-<X.Y.Z>.vsix` | Standard VS Code extension package, installable with `code --install-extension` |
-| `SHA256SUMS` | Checksums for every platform archive and the VS Code extension package |
+| `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package, installable with `code --install-extension` |
+| `SHA256SUMS` | [SHA-256](https://en.wikipedia.org/wiki/SHA-2) checksums for every platform archive and the VS Code extension package |
 
 Platform labels use the operating system and architecture, such as `linux-x86_64`,
 `macos-arm64`, and `windows-x86_64`. Snapshot archives replace `+` in the version with
@@ -189,8 +204,11 @@ sha256sum -c SHA256SUMS
 
 ### From source
 
-Requirements: JDK 25 or newer and Maven 3.9 or newer. Native executable builds use
-GraalVM with `native-image`, installed through `rsdk`:
+Requirements: [JDK 25](https://openjdk.org/projects/jdk/25/) or newer and
+[Maven](https://maven.apache.org/) 3.9 or newer. Native executable builds use
+[GraalVM](https://www.graalvm.org/) with
+[`native-image`](https://www.graalvm.org/latest/reference-manual/native-image/), installed
+through [rsdk](https://github.com/fralalonde/rsdk):
 
 ```sh
 rsdk install java 25.0.5.1-graal
@@ -247,21 +265,25 @@ platform archive into `dist/` with:
 python3 scripts/package_dist.py vX.Y.Z dist
 ```
 
-CI builds the Linux archive in a container and splits macOS and Windows builds across
-their native runners, then publishes one versioned zip per platform with shared
-`SHA256SUMS`. See [doc/release.md](doc/release.md) for pipeline details.
+[CI](https://docs.github.com/en/actions) builds the Linux archive in a container and
+splits macOS and Windows builds across their native runners, then publishes one versioned
+zip per platform with shared `SHA256SUMS`. See [doc/release.md](doc/release.md) for
+pipeline details.
 
 ### VS Code extension
 
-The `rasta-vscode/` module is a VS Code extension that starts `jah serve` and speaks LSP
-with the editor. It requires KDL extension `kdl-org.kdl` 2.1.3, registers `Jahfile` as
-KDL, provides syntax and type diagnostics on open and change, semantic-token syntax
-coloring, completion, hover documentation, and language configuration, and suggests a
-Run action on Rasta files with a `fn main()` method.
+The `rasta-vscode/` module is a [VS Code](https://code.visualstudio.com/) extension that
+starts `jah serve` and speaks [LSP](https://microsoft.github.io/language-server-protocol/)
+with the editor. It requires the [KDL extension](https://marketplace.visualstudio.com/items?itemName=kdl-org.kdl)
+`kdl-org.kdl` 2.1.3, registers `Jahfile` as [KDL](https://kdl.dev/), provides syntax and
+type diagnostics on open and change, semantic-token syntax coloring, completion, hover
+documentation, and language configuration, and suggests a Run action on Rasta files with a
+`fn main()` method.
 
-Every GitHub Release attaches `rasta-vscode-<X.Y.Z>.vsix`, and each platform archive
-contains the same package. First install `jah` on your `PATH` as shown above. Then
-install the extension with the standard VS Code command:
+Every [GitHub Release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
+attaches `rasta-vscode-<X.Y.Z>.vsix`, and each platform archive contains the same package.
+First install `jah` on your `PATH` as shown above. Then install the extension with the
+standard VS Code command:
 
 ```sh
 code --install-extension rasta-vscode-X.Y.Z.vsix
@@ -273,16 +295,18 @@ After extracting a platform archive, install from the copy inside it:
 code --install-extension ~/.rsdk/tools/rasta/vX.Y.Z/rasta-vscode-X.Y.Z.vsix
 ```
 
-The VS Code Command Palette also offers Extensions: Install from VSIX... for the same
-package. To build a local extension package from the repository root and install it:
+The [VS Code Command Palette](https://code.visualstudio.com/docs/getstarted/userinterface#_command-palette)
+also offers Extensions: Install from VSIX... for the same package. To build a local
+extension package from the repository root and install it:
 
 ```sh
 python3 scripts/package_vsix.py vX.Y.Z dist
 code --install-extension dist/rasta-vscode-X.Y.Z.vsix
 ```
 
-The extension packages directly from the folder with its own JSON-RPC LSP client. If
-`jah` lives outside your `PATH`, point the extension at it in VS Code settings:
+The extension packages directly from the folder with its own
+[JSON-RPC](https://www.jsonrpc.org/) LSP client. If `jah` lives outside your `PATH`, point
+the extension at it in VS Code settings:
 
 ```json
 {
@@ -292,8 +316,9 @@ The extension packages directly from the folder with its own JSON-RPC LSP client
 ```
 
 For extension development, open `rasta-vscode/` in VS Code and press F5 to launch an
-Extension Development Host, then open a `.rasta` file or a folder containing a `Jahfile`.
-More detail lives in [rasta-vscode/README.md](rasta-vscode/README.md).
+[Extension Development Host](https://code.visualstudio.com/api/get-started/your-first-extension),
+then open a `.rasta` file or a folder containing a `Jahfile`. More detail lives in
+[rasta-vscode/README.md](rasta-vscode/README.md).
 
 ## Quick start
 
@@ -322,14 +347,15 @@ jah release version      # semantic version from local git tags
 jah release patch --push # commit/push branch, version tag, and follow CI
 ```
 
-On its first plugin-using build, `jah build` can fetch Maven plugins from Central.
-`jah build validate` is quick and uses the embedded model directly.
+On its first plugin-using build, `jah build` can fetch Maven plugins from
+[Maven Central](https://central.sonatype.com/). `jah build validate` is quick and uses the
+embedded model directly.
 
 ## Toolchain layout
 
 | Module | Purpose | Artifact |
 |---|---|---|
-| `rasta-lang/` | Truffle language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
+| `rasta-lang/` | [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/) language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
 | `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar`, native `rasta-lsp` executable |
 | `rasta-vscode/` | VS Code extension using the LSP server | packaged `.vsix`, archive support files |
 | `rastac/` | Compiler front-end CLI | `rastac/target/rastac.jar`, native `rastac` executable |
@@ -337,35 +363,40 @@ On its first plugin-using build, `jah build` can fetch Maven plugins from Centra
 | `examples/` | Runnable programs, from small to substantial | — |
 | `doc/` | Reference and design notes | — |
 
-Jars are versionless and keep stable filenames. Native executable builds use GraalVM
-Native Image and write versioned tools to `build/native/<os>-<arch>/bin/`; release
-archives bundle those executables with library jars, support files, docs, examples, and
-VS Code extension sources. Version comes from git tags through
+Jars are versionless and keep stable filenames. Native executable builds use
+[GraalVM Native Image](https://www.graalvm.org/latest/reference-manual/native-image/) and
+write versioned tools to `build/native/<os>-<arch>/bin/`; release archives bundle those
+executables with library jars, support files, docs, examples, and VS Code extension
+sources. Version comes from [git tags](https://git-scm.com/book/en/v2/Git-Basics-Tagging)
+through
 [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension):
 
 - A tag `vX.Y.Z` produces release version `X.Y.Z`.
 - Other commits use the short commit id, with `-SNAPSHOT` on a dirty tree.
 - A repository before its first commit uses `0.0.0-SNAPSHOT`.
 
-Releases happen by tagging, so POM files stay untouched. The bootstrap step uses Maven 3.
-`jah` embeds Maven 4 (`MavenCling`) and reads KDL `Jahfile` through a Maven 4
-`ModelParser` SPI extension. Maven 3 builds jah, and jah builds Rasta applications.
+Releases happen by tagging, so POM files stay untouched. The bootstrap step uses
+[Maven 3](https://maven.apache.org/). `jah` embeds [Maven 4](https://maven.apache.org/)
+([MavenCling](https://github.com/apache/maven)) and reads KDL `Jahfile` through a Maven
+4 `ModelParser` [SPI](https://en.wikipedia.org/wiki/Service_provider_interface) extension.
+Maven 3 builds jah, and jah builds Rasta applications.
 
 ## Current build
 
 Bootstrap v0 is alive and tested:
 
 - Lexer, recursive-descent parser, and clear `file:line:col` diagnostics.
-- Truffle execution engine with lexical frame slots, direct call targets, inline call
-  caches, and DSL specializations for arithmetic, calls, closures, pattern matching, and
-  control flow.
+- [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/)
+  execution engine with lexical frame slots, direct call targets, inline call caches, and
+  DSL specializations for arithmetic, calls, closures, pattern matching, and control flow.
 - `let`, `mut`, assignment, shadowing, `fn`, lambdas, closures, recursion, `return`, and
   `while` loops.
 - `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
 - Unit `()` as the empty block value, missing-`else` result, and quiet return value.
 - First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
-- Declared `union` tagged unions with unit and payload variants, sealed-interface runtime
-  representation, companion `Name.Tag` enums, and `discriminant(value)` bridge.
+- Declared `union` tagged unions with unit and payload variants,
+  [sealed-interface](https://openjdk.org/jeps/409) runtime representation, companion
+  `Name.Tag` enums, and `discriminant(value)` bridge.
 - Generic `struct` and `union` declarations with type parameters (`Option<T>`, `Box<T>`,
   recursive `List<T>`), inferred constructors, fields, and pattern payloads, arity checks,
   and instantiated coverage diagnostics.
@@ -381,39 +412,48 @@ Bootstrap v0 is alive and tested:
   and static checked-exception unions for known Java FFI calls.
 - Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`,
   with closed-subject exhaustiveness and unreachable-arm diagnostics.
-- Hindley-Milner type inference and checking with optional annotations, let-polymorphism,
-  numeric promotion, nominal enums/structs/unions, tuples, `Err`/`!`, anonymous unions,
-  `is` narrowing, pattern typing, and helpful `file:line:col` expected/got diagnostics
-  across `run`, `check`, and editor paths.
+- [Hindley-Milner](https://en.wikipedia.org/wiki/Hindley%E2%80%93Milner_type_system)
+  type inference and checking with optional annotations, let-polymorphism, numeric
+  promotion, nominal enums/structs/unions, tuples, `Err`/`!`, anonymous unions, `is`
+  narrowing, pattern typing, and helpful `file:line:col` expected/got diagnostics across
+  `run`, `check`, and editor paths.
 - Uniform postfix method calls for functions, builtins, enums, unions, and foreign values.
 - Runtime reflection via `value.reflect()` for values, type handles, and foreign handles.
 - Java FFI through `javaClass(...)` with constructors, fields, static/instance methods,
   overload resolution, checked-exception `Err`, RuntimeException panic, and `?`/`!`.
+  The bridge uses the
+  [Java Reflection API](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/package-summary.html).
 - Tuples with indexed access and structs with validated field sets.
 - Builtins: `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, `discriminant`, `reflect`,
   `channel`, `atomic`, and `javaClass`.
 - Panic behavior for runtime defects; `Err(value)` values with payload field `.value`.
-- Dreads with virtual threads, full joining, snapshot isolation, panic propagation, native
-  `channel()` mailboxes, and `atomic()` counters.
-- Java FFI with cached method handles for hot calls and reflection fallback for
-  caller-sensitive Java methods.
+- Dreads with [virtual threads](https://openjdk.org/jeps/444), full joining, snapshot
+  isolation, panic propagation, native `channel()` mailboxes, and `atomic()` counters.
+- Java FFI with cached [method handles](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/MethodHandle.html)
+  for hot calls and reflection fallback for caller-sensitive Java methods.
 - `jah` with KDL `Jahfile`, embedded Maven 4, `ModelParser` SPI, and `run`, `check`, `new`,
   `build`, `serve`, and `release` (`major`/`minor`/`patch`, `version`, `list`, `ci` stages,
   prompts, stable annotated tags, atomic CI publication, and the release plan).
 - CI pipeline for releases: prepares versions, tests, builds native executables for Linux,
   macOS, and Windows in split jobs, packages one versioned `.zip` archive per platform
   with executables, support files, and libraries, publishes combined checksums and tags,
-  and attaches the platform archives to GitHub Releases.
-- GraalVM/JVMCI benchmark suite with cold vs warm timings, start latency, compute workloads,
-  and dread spawn, message passing, and cluster mailbox workloads (`bench/`).
-- `rasta-lsp` with syntax and type diagnostics, semantic tokens, completion, and hover.
+  and attaches the platform archives to
+  [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
+- [GraalVM](https://www.graalvm.org/)/[JVMCI](https://openjdk.org/jeps/243) benchmark suite
+  with cold vs warm timings, start latency, compute workloads, and dread spawn, message
+  passing, and cluster mailbox workloads (`bench/`).
+- `rasta-lsp` with syntax and type diagnostics,
+  [semantic tokens](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_semanticTokens),
+  completion, and hover.
 - `rasta-vscode` extension launching `jah serve` with syntax and type diagnostics,
-  semantic tokens, completion, hover, syntax configuration, KDL `Jahfile` association,
-  KDL dependency `kdl-org.kdl` 2.1.3, and a Run action for files with `fn main()`.
+  semantic tokens, completion, hover, syntax configuration, [KDL](https://kdl.dev/)
+  `Jahfile` association, KDL dependency
+  [`kdl-org.kdl`](https://marketplace.visualstudio.com/items?itemName=kdl-org.kdl) 2.1.3,
+  and a Run action for files with `fn main()`.
 - `rastac check` and `rastac run`.
-- GitHub Actions CI covering the Maven build, tests, example runs, extension syntax check,
-  native executable builds on Linux, macOS, and Windows, native smoke tests, and a fresh
-  `jah new` project through `jah build validate`.
+- [GitHub Actions](https://docs.github.com/en/actions) CI covering the Maven build, tests,
+  example runs, extension syntax check, native executable builds on Linux, macOS, and
+  Windows, native smoke tests, and a fresh `jah new` project through `jah build validate`.
 - `mvn test` runs the full suite.
 
 ## Next steps
@@ -427,10 +467,13 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
    imports.
 3. Standard library v0 (collections, text, IO/time, errors, testing helpers).
-4. Debugger, then Rust native FFI.
+4. Debugger, then [Rust](https://www.rust-lang.org/) native
+   [FFI](https://en.wikipedia.org/wiki/Foreign_function_interface).
 5. Local actors and supervision, distribution, and versioned modules with hot swap.
-6. Alongside core work: PE tuning, feeding static types into lowered nodes, JVM bytecode
-   backend, and `jah test`/dependency management.
+6. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
+   tuning, feeding static types into lowered nodes,
+   [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend, and `jah
+   test`/dependency management.
 
 ## Docs
 
