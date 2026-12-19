@@ -446,6 +446,10 @@ public final class Resolver {
             return new AssignNode(assign.name(), depthAndMark(scope, binding),
                     binding.slot, true, binding.mutable, value);
         }
+        if (raw instanceof rasta.lang.nodes.RefNode refNode) {
+            return new rasta.lang.runtime.RefNode(
+                    compileExpr(refNode.inner(), scope, position, plan));
+        }
         if (raw instanceof rasta.lang.nodes.BinaryNode binary) {
             String op = binary.op();
             if ("&&".equals(op)) {

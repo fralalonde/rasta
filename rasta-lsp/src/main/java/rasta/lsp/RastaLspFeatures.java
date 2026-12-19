@@ -15,7 +15,7 @@ final class RastaLspFeatures {
     static final List<String> KEYWORDS = List.of(
             "fn", "let", "mut", "if", "else", "while", "true", "false",
             "dread", "spawn", "return", "enum", "struct", "union", "match", "is",
-            "try", "trait", "interface", "give");
+            "try", "trait", "interface", "give", "ref");
 
     static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "channel", "atomic", "javaClass");
 
@@ -45,6 +45,7 @@ final class RastaLspFeatures {
         HOVER.put("match", "**match** — pattern matching expression. `match value { pattern => result, _ => fallback }`. Patterns: literals, `_`, lowercase bindings, `Enum.Variant`, `Union.Variant(payloads)`, `Err(p)`, tuples, `Struct { fields }`; optional `if` guard.");
         HOVER.put("is", "**is** — runtime type test and static narrowing guard. `if x is Int { ... } else { ... }`. Works with `()`, `Err`, tuples, enums, structs, declared unions, anonymous unions, and function types.");
         HOVER.put("try", "**try** — propagate an `Err` value by returning it from the enclosing fn, or unwrap the success value. `let v = try fallible();`.");
+        HOVER.put("ref", "**ref** — explicit mutable reference cell. `ref expr` creates `ref T`; read/write with `.get()` and `.set(value)`. Cells are invariant, identity-compared, and shared across closures and dread snapshots.");
         HOVER.put("panic", "**panic(msg)** — unwind to the current thread/dread default panic handler. Not a value.");
         HOVER.put("Err", "**Err(value)** — error value wrapper. Unions carry success or `Err<E>`; payload is `.value`.");
         HOVER.put("reflect", "**reflect(value)** — runtime reflection record. Also callable postfix: `value.reflect()`. Fields: `kind`, `name`, `arity`, `field_count`, `field_names`, `field_types`, `variant_count`, `variant_names`, `variant_arities`, `variant_types`.");

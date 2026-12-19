@@ -46,7 +46,7 @@ equality   = comparison { ("==" | "!=") comparison } ;
 comparison = additive { ("<" | "<=" | ">" | ">=") additive | "is" type } ;
 additive   = multiplicative { ("+" | "-") multiplicative } ;
 multiplicative = unary { ("*" | "/" | "%") unary } ;
-unary      = "try" unary | ("!" | "-") unary | postfix ;
+unary      = "try" unary | "ref" unary | ("!" | "-") unary | postfix ;
 
 postfix    = primary { call | field | "!" | "?" } ;
 call       = "(" [ expr { "," expr } ] ")" ;
@@ -84,7 +84,12 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 
 ## Notes
 
-- `let` immutable binding, `mut` movable.
+- `let` immutable binding, `mut` movable. `ref expr` creates an explicit mutable cell of
+  type `ref T`; cells use postfix `.get()` and `.set(value)`. The binding stays immutable
+  unless declared `mut`, which controls rebinding to a different cell. Reference types are
+  invariant; `ref (A | B)` is a reference to a union, while `ref A | B` is a union type.
+  Cells are shared by handle through calls, closures, and dread snapshots; ordinary `mut`
+  bindings keep snapshot semantics across dreads.
 - Newlines are whitespace. Semicolons optional; expression parser stops where no operator fits.
 - `if` chains: `else if` parses as nested `if` expression.
 - `return` with no expression returns `()`.
@@ -142,8 +147,8 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - `expr is Type` is a `Bool` runtime tag test and static narrowing guard. Types include
   primitives, `()`, `Err<E>`, tuples, named enums/structs/unions, anonymous unions,
   `Shape.Tag`, `Fn`, and function types.
-- Reserved tokens: `ref` at statement start and `is` outside expressions → syntax error
-  with doc hint. `trait`, `interface`, and `give` are live declaration keywords.
+- Reserved tokens: `is` outside expressions → syntax error with doc hint. `ref`, `trait`,
+  `interface`, and `give` are live keywords.
 - Foreign-call `?` suffix and `!` unwrap are live; see [errors.md](errors.md).
 
 ## Lexical
@@ -155,7 +160,7 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
   `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
   not consume them).
-- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is try trait interface give`.
+- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is try trait interface give ref`.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

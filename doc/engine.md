@@ -105,6 +105,9 @@ RastaRootNode
   reflection fallback. Checked Java exceptions return `RastaErr(RastaJavaObject(exception))`;
   RuntimeException throws `RastaJavaRuntime` (panic unless wrapped by `?`); Error panics; Java
   null maps to `()`.
+- References: `ref expr` constructs `RastaRef`, a synchronized mutable cell with `.get()`/
+  `.set()` bound methods; `mut` bindings keep frame snapshot semantics while `RastaRef`
+  handles are copied and shared across closures/dread snapshots.
 - Concurrency runtime: native `RastaChannel` (`channel()`) wraps a blocking unbounded queue
   with `put`/`send` and `take`/`recv`; native `RastaAtomic` (`atomic(initial)`) wraps an
   atomic integer with `get`, `incrementAndGet`, and `addAndGet`. Both are handled directly by
@@ -180,7 +183,7 @@ RastaRootNode
    foreign-call error unions remain. Design: [types.md](types.md), [inference.md](inference.md).
 2. Traits/interfaces and `give` are live for non-generic target types; bytecode
    monomorphization and module coherence wait for the backend/modules. [traits.md](traits.md).
-3. `ref` reserved for explicit reference types; see [types.md](types.md).
+3. `ref T` cells are live (`ref expr`, `.get()`, `.set()`); see [types.md](types.md).
 4. Static pattern exhaustiveness/unreachable-arm checks and anonymous-union `is` narrowing
    are live; open subjects retain runtime matching. [patterns.md](patterns.md).
 6. Graal partial-evaluation and polymorphic cache tuning for deeper frameless closure

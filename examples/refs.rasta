@@ -1,0 +1,31 @@
+struct Holder { cell: ref Int }
+
+fn bump(counter: ref Int) {
+    counter.set(counter.get() + 1);
+}
+
+let counter = ref 0;
+let inc = fn() { counter.set(counter.get() + 1); };
+inc();
+bump(counter);
+print(counter.get());
+
+let holder = Holder { cell: ref 10 };
+holder.cell.set(holder.cell.get() * 2);
+print(holder.cell.get());
+
+mut current = ref 10;
+current.set(current.get() + 1);
+current = ref 99;
+print(current.get());
+
+mut plain = 5;
+let shared = ref 0;
+dread {
+    spawn {
+        plain = 7;
+        shared.set(42);
+    }
+}
+print(plain);
+print(shared.get());

@@ -30,6 +30,41 @@ let x = x + 1;       // shadowing. RHS sees old x.
 - `let`/`mut` always creates in the current scope (shadows).
 - Init runs before the new name exists: `let x = x + 1;` sees old `x`.
 
+## References
+
+Explicit mutable cells use `ref T`:
+
+```rasta
+fn bump(counter: ref Int) {
+    counter.set(counter.get() + 1);
+}
+
+let counter = ref 0;
+let inc = fn() { counter.set(counter.get() + 1); };
+inc();
+bump(counter);
+print(counter.get());    // 2
+
+mut current = ref 10;
+current.set(current.get() + 1);
+current = ref 99;        // requires mut binding to replace the cell
+print(current.get());    // 99
+```
+
+- `ref expr` copies the current value into a fresh cell of type `ref T`.
+- `.get()` reads the cell; `.set(value)` replaces its contents and returns `()`.
+- Cell contents stay mutable even through a `let` binding. Binding reassignment still
+  requires `mut`.
+- Cells are shared by handle across calls and closures. `let alias = cell` aliases the
+  same cell; `ref cell` creates a new cell holding the old reference.
+- `ref T` is invariant: `ref Int` does not fit `ref Int | Text`. Use `ref (Int | Text)`
+  for a reference to a union value, or `ref Int | Text` for a union that may hold a
+  reference or text.
+- Dread snapshots copy `mut` bindings, while explicit reference cells are shared across
+  spawns. `RastaRef` get/set are thread-safe; for compound updates across tasks use
+  `atomic()` or a channel handshake.
+- Reference values compare by identity with `==`/`!=`; `cell is ref T` tests runtime type.
+
 ## Postfix methods
 
 Methods use postfix notation: `receiver.method(args)`. Any function or builtin is callable
@@ -337,7 +372,7 @@ print(p == Point { x: 1, y: 2 });   // true
 
 ## Reserved words
 
-`ref` and `is` outside expressions stay reserved with doc pointers. `trait`, `interface`,
+`is` outside expressions stays reserved with doc pointers. `ref`, `trait`, `interface`,
 and `give` are live declarations: see [traits.md](traits.md), [types.md](types.md), and
 [unions.md](unions.md).
 

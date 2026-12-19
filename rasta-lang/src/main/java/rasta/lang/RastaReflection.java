@@ -53,6 +53,9 @@ public record RastaReflection(
         if (value instanceof RastaErr) {
             return simple("err", "Err");
         }
+        if (value instanceof RastaRef) {
+            return simple("ref", "ref");
+        }
         if (value instanceof RastaTuple) {
             return simple("tuple", "Tuple");
         }

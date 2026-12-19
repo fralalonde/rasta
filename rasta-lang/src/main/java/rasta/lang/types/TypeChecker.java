@@ -1952,6 +1952,7 @@ public final class TypeChecker {
         }
         if (actual instanceof Type.RefType ra && expected instanceof Type.RefType rb) {
             checkSubtype(ra.inner, rb.inner, line, col, context);
+            checkSubtype(rb.inner, ra.inner, line, col, context);
             return;
         }
         if (actual instanceof Type.Meta ma && expected instanceof Type.Meta mb) {
@@ -2050,6 +2051,9 @@ public final class TypeChecker {
                 return true;
             }
             return eqCompatible(ea.payload, eb.payload);
+        }
+        if (a instanceof Type.RefType && b instanceof Type.RefType) {
+            return true;
         }
         if (a instanceof Type.UnitType && b instanceof Type.UnitType) {
             return true;
@@ -2313,6 +2317,10 @@ public final class TypeChecker {
         }
         if (expr instanceof AssignNode assign) {
             return checkAssign(assign, env, ctx);
+        }
+        if (expr instanceof RefNode refNode) {
+            Type inner = simplify(inferExpr(refNode.inner(), env, ctx));
+            return new Type.RefType(inner);
         }
         if (expr instanceof UnaryNode unary) {
             Type operand = inferExpr(unary.operand(), env, ctx);
@@ -3809,6 +3817,19 @@ public final class TypeChecker {
             }
             throw error(field, "tuple has no field ." + name
                     + " (size " + tuple.items.size() + ")");
+        }
+        if (base instanceof Type.RefType refType) {
+            if ("get".equals(name)) {
+                return new Type.FnType(List.of(), refType.inner);
+            }
+            if ("set".equals(name)) {
+                return new Type.FnType(List.of(refType.inner), Type.UNIT);
+            }
+            Type method = tryBoundMethod(field, env, base);
+            if (method != null) {
+                return method;
+            }
+            throw error(field, "ref has no field ." + name);
         }
         if (base instanceof Type.ErrType err) {
             if ("value".equals(name)) {

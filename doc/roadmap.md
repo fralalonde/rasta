@@ -3,10 +3,10 @@
 Last updated: 2026-12-18
 
 **Current focus:** language core. Pattern coverage, generic types (`Option<T>`, `Box<T>`,
-recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error propagation, static
-foreign-call error unions, and exhaustive `Err` handling are live. Next are references/cells
-and loops/call-stack diagnostics. Modules design is drafted in [modules.md](modules.md)
-for review.
+recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow, static foreign-call error
+unions, exhaustive `Err` handling, and explicit `ref T` cells are live. Next are runtime
+call stacks/diagnostic spans and loop/iteration ergonomics. Modules design is drafted in
+[modules.md](modules.md) for review.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -53,8 +53,9 @@ pattern typing, and located expected/got diagnostics.
 - [x] Error-flow completion: `try` early-return propagation with inferred/annotated error
   unions, `?` canonical RuntimeException catch, `!` unwrap, static foreign-call error
   unions for known `javaClass(...)` handles, and exhaustive `Err` coverage/narrowing.
-- [ ] References/cells or a documented replacement for `ref T`; finish mutability and
-  capture rules.
+- [x] Explicit `ref T` cells (`ref expr`, `.get()`, `.set(value)`), invariant reference
+  types, identity equality, closure capture sharing, and documented dread snapshot vs.
+  explicit shared-cell mutability rules.
 - [ ] Runtime call stacks and richer diagnostic spans; keep panic locations and frames
   inspectable by tooling.
 - [ ] Loop control and iteration ergonomics (`break`/`continue`, iterator protocol) once

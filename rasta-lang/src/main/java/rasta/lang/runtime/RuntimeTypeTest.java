@@ -11,6 +11,7 @@ import rasta.lang.RastaFunction;
 import rasta.lang.RastaJavaCallable;
 import rasta.lang.RastaJavaClass;
 import rasta.lang.RastaJavaObject;
+import rasta.lang.RastaRef;
 import rasta.lang.RastaReflection;
 import rasta.lang.RastaStructType;
 import rasta.lang.RastaStructValue;
@@ -58,7 +59,8 @@ public final class RuntimeTypeTest {
             return true;
         }
         if (syntax instanceof TypeSyntax.Ref ref) {
-            return matches(value, ref.inner(), registry);
+            return value instanceof RastaRef cell
+                    && matches(cell.get(), ref.inner(), registry);
         }
         if (syntax instanceof TypeSyntax.Function) {
             return value instanceof RastaFunction || value instanceof RastaCallable

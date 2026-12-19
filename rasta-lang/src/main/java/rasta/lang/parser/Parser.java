@@ -511,6 +511,10 @@ public final class Parser {
             Token start = advance();
             return at(new TryNode(parseUnary()), start);
         }
+        if (check(Type.KW_REF)) {
+            Token start = advance();
+            return at(new RefNode(parseUnary()), start);
+        }
         if (check(Type.MINUS)) {
             Token op = advance();
             return at(new UnaryNode("-", parseUnary()), op);
@@ -858,12 +862,11 @@ public final class Parser {
     }
 
     private boolean isReserved(Type type) {
-        return type == Type.KW_REF || type == Type.KW_IS;
+        return type == Type.KW_IS;
     }
 
     private RastaSyntaxException reserved(Token t) {
         String hint = switch (t.type) {
-            case KW_REF -> "explicit references; see doc/types.md";
             case KW_IS -> "union narrowing; see doc/unions.md";
             default -> "";
         };

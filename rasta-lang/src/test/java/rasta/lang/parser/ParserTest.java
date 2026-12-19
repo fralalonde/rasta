@@ -78,7 +78,7 @@ class ParserTest {
 
     @Test
     void reservedWordsSayWhy() {
-        for (String kw : new String[] {"ref", "is"}) {
+        for (String kw : new String[] {"is"}) {
             RastaSyntaxException e = assertThrows(RastaSyntaxException.class, () -> parse(kw + " X { }"));
             assertTrue(e.getMessage().contains("reserved"), e.getMessage());
             assertTrue(e.getMessage().contains("doc/"), e.getMessage());
@@ -119,6 +119,15 @@ class ParserTest {
     @Test
     void fixAndIfDoNotCollide() {
         assertNotNull(parse("let x = 1; if x == 1 { x } else { 0 }"));
+    }
+
+    @Test
+    void parsesReferenceCells() {
+        assertNotNull(parse("""
+                let cell: ref Int = ref 1;
+                cell.set(cell.get() + 2);
+                print(cell.get());
+                """));
     }
 
     @Test

@@ -93,6 +93,12 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
   bindings take the narrowed type; union/struct/tuple patterns destructure nominal and
   product members; guards must be `Bool`. Exhaustiveness/reachability checking uses the
   closed enum/union variant sets and literal/tuple/struct shapes.
+- References: `ref expr` has type `ref T` where `T` is `expr`'s inferred type.
+  `cell.get() : T` and `cell.set(v) : ()` require `v : T`; `ref T` is invariant across
+  checkSubtype/unification so a cell's element type cannot widen. `.get`/`.set` are
+  native ref methods and unknown members report `ref has no field .x`. Explicit cells
+  share identity through closures/dread snapshots; ordinary `mut` bindings keep snapshot
+  semantics and closure capture stays live/shared within a thread.
 - Reflection: `reflect : forall a. a -> Reflection`; reflection metadata fields are typed
   Text, Int, and tuples of Text/Int. Compile-time reflection for compiler plugins shares
   this metadata schema over checked declarations and types.
@@ -194,6 +200,8 @@ are checked statically.
 - [x] Exhaustive `Err` coverage and payload narrowing diagnostics
 - [x] `rastac check` and `jah check` run the checker, not just the parser
 - [x] Optional `let`/`mut`, parameter, return, struct, union, and function annotations
+- [x] Explicit `ref T` cells (`ref expr`, `.get()`, `.set()`), invariant reference typing,
+  identity equality, and documented closure/dread sharing rules
 - [ ] JVM bytecode emits erased types
 
 Bootstrap runtime panics remain the safety net for open pattern matches, edge cases

@@ -50,8 +50,11 @@ x   // still 0
 Each spawn receives a deep-copied lexical frame chain, so a closure created inside a
 spawn also sees the snapshot. Closures created before a dread that mutate a captured
 `mut` still share that outer binding; share immutable values and keep mutable state per
-task. Native `channel()` mailboxes and `atomic(initial)` counters use dedicated runtime
-types, so message passing and cluster protocols run with direct calls.
+task. Explicit `ref T` cells cross snapshots as shared handles: writes through
+`cell.set(...)` in a spawn are visible to the parent and siblings. `RastaRef` get/set are
+thread-safe, while read-modify-write sequences across tasks should use `atomic()` or a
+channel handshake. Native `channel()` mailboxes and `atomic(initial)` counters use
+dedicated runtime types, so message passing and cluster protocols run with direct calls.
 
 ## Why structured
 

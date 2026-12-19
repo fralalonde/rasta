@@ -13,6 +13,7 @@ import rasta.lang.RastaFunction;
 import rasta.lang.RastaJavaClass;
 import rasta.lang.RastaJavaObject;
 import rasta.lang.RastaPanic;
+import rasta.lang.RastaRef;
 import rasta.lang.RastaReflection;
 import rasta.lang.RastaStructValue;
 import rasta.lang.RastaTuple;
@@ -94,6 +95,19 @@ public final class FieldNode extends RastaNode {
 
     static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef,
             RastaTraitRegistry traitRegistry) {
+        if (value instanceof RastaRef ref) {
+            if ("get".equals(field)) {
+                return new RastaBoundMethod("get", RastaFunction.builtin("get", 1,
+                        (args) -> ((RastaRef) args[1]).get()), value);
+            }
+            if ("set".equals(field)) {
+                return new RastaBoundMethod("set", RastaFunction.builtin("set", 2,
+                        (args) -> {
+                            ((RastaRef) args[1]).set(args[2]);
+                            return RastaValues.UNIT;
+                        }), value);
+            }
+        }
         if (value instanceof RastaReflection reflection) {
             Object result = reflectionField(reflection, field);
             if (result != null) {

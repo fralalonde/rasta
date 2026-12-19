@@ -78,9 +78,10 @@ fn main() {
   constructors, static methods, fields, and instance methods use postfix calls. Checked
   Java exceptions become `Err` values, RuntimeExceptions panic, `?` catches RuntimeExceptions
   into `Err`, and `!` unwraps a union or panics on its error payload. Java null maps to `()`.
-- **Values and references.** Values are inline by default; explicit `ref` references are
-  planned for identity-focused code. Absence is the unit value `()`, an ordinary value
-  with its own type.
+- **Values and references.** Values are inline by default; explicit `ref T` cells
+  (`ref expr`, `.get()`, `.set(value)`) provide identity sharing across closures, functions,
+  and dread snapshots with invariant typing. Absence is the unit value `()`, an ordinary
+  value with its own type.
 - **The toolchain.** `jah` is the build tool. A KDL `Jahfile` describes a project, `jah
   run` runs the app, and `jah build` embeds Maven 4 internally. `jah serve` starts the
   `rasta-lsp` language server with diagnostics, syntax coloring, completion, and hover.
@@ -371,6 +372,8 @@ Bootstrap v0 is alive and tested:
 - Trait contracts and generic bounds (`trait`, `give`, `fn f<T: Show + Measure>`), default
   trait method bodies, and interface value types with expected-boundary coercion,
   dynamic method dispatch, and `is` checks.
+- Explicit `ref T` cells (`ref expr`, `.get()`, `.set(value)`) with invariant reference
+  types, identity equality, closure sharing, and shared-handle dread snapshots.
 - `try` error propagation, postfix `!` unwrap and `?` RuntimeException-catching call suffixes,
   and static checked-exception unions for known Java FFI calls.
 - Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`,
@@ -414,9 +417,9 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Explicit `ref T` references/cells, runtime call stacks and diagnostic spans, and
-   loop/iteration ergonomics ([doc/roadmap.md](doc/roadmap.md)); error flow, traits,
-   interfaces, and generic type declarations are live.
+1. Runtime call stacks and diagnostic spans plus loop/iteration ergonomics
+   ([doc/roadmap.md](doc/roadmap.md)); error flow, traits, interfaces, generic type
+   declarations, and `ref T` cells are live.
 2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
    imports.
 3. Standard library v0 (collections, text, IO/time, errors, testing helpers).

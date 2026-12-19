@@ -35,7 +35,16 @@ Defects call `panic(msg)` and unwind to the thread/dread default handler. See
   surrounding expressions and annotations. Parameters are rigid placeholders in templates
   and erase at runtime; recursive declaration references write their arguments.
 - **Anonymous unions**: inline structural sums `A | B | C` with `is` narrowing. See [unions.md](unions.md).
-- **Values and references**: values are inline by default; `ref T` is reserved for explicit reference types.
+- **Values and references**: values are inline by default. An explicit reference cell
+  has type `ref T`: `ref expr` creates a cell holding a copy of `expr`; `cell.get()`
+  reads the current value and `cell.set(value)` replaces it. Cells are invariant
+  (`ref Int` is distinct from `ref Int | Text`), compare by identity with `==`, and are
+  shared by handle across function calls, closures, struct/union/tuple fields, and dread
+  snapshots. A `let cell = ref 0` binding cannot be rebound, while its cell contents stay
+  mutable through `.set`; `mut cell` also allows rebinding to a different cell. `mut`
+  bindings keep their snapshot semantics across dreads; reference cells are the explicit
+  shared-mutable building block. `ref (T | U)` writes a reference to a union; `ref T | U`
+  is a union of a reference and another member.
 - **Functions**: `T1 -> T2 -> ... -> R`; arity checked at call sites. Generic functions use
   explicit type parameters and trait bounds (`fn render<T: Show + Measure>(x: T)`).
 
@@ -102,5 +111,5 @@ instantiation and arity checks, trait/interface declarations, generic type param
 multi-trait bounds, interface coercions, numeric promotion, and helpful located
 diagnostics. Known literal Java FFI handles reflect to Java class/object types with
 checked-exception error unions; unknown or dynamic FFI values stay `Dynamic`. `try`/`?`/`!`
-and exhaustive `Err` flow follow [errors.md](errors.md). Explicit `ref` values remain
-reserved design surface.
+and exhaustive `Err` flow follow [errors.md](errors.md). Explicit `ref T` cells, identity
+comparison, invariant typing, and closure/dread sharing are live.

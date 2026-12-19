@@ -50,6 +50,9 @@ public final class RastaValues {
         if (value instanceof RastaErr) {
             return "Err";
         }
+        if (value instanceof RastaRef) {
+            return "ref";
+        }
         if (value instanceof RastaEnumValue e) {
             return e.type().name();
         }

@@ -33,7 +33,7 @@ Blunt dictionary.
 | `trait` | Static contract with method signatures/defaults and generic bounds. Live; docs/traits.md. |
 | `give` | Implementation block: `give Trait for Type { ... }`. Live for non-generic named targets. |
 | `interface` | Dynamic dispatch value contract, no inheritance. Live; docs/traits.md. |
-| `ref` | Explicit reference type. Reserved, design. |
+| `ref` | Explicit mutable reference cell: `ref expr`, type `ref T`, methods `.get()`/`.set(v)`. Live; invariant and identity-compared. |
 | `?` | Foreign-call suffix adding `Err<RuntimeException>` to the call's error union. Design; docs/errors.md. |
 | KDL | Manifest syntax for `Jahfile`. Not XML. |
 | `rastac` | Compiler front-end CLI. Check/run now, bytecode later. |
