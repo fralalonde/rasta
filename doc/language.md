@@ -332,16 +332,15 @@ print(p == Point { x: 1, y: 2 });   // true
 | `atomic(initial)` | `Int -> Atomic` | native integer counter with `get`, `incrementAndGet`, `addAndGet` |
 | `javaClass(name)` | `Text -> JavaClass` | Java class handle for FFI |
 
-## Reserved words (design)
+## Reserved words
 
-`ref`, `trait`, `interface`, `give`, `is`.
-
-Parser rejects them with a pointer to docs and no silent wrong guess:
-[types.md](types.md), [traits.md](traits.md), [unions.md](unions.md).
+`ref` and `is` outside expressions stay reserved with doc pointers. `trait`, `interface`,
+and `give` are live declarations: see [traits.md](traits.md), [types.md](types.md), and
+[unions.md](unions.md).
 
 ## Missing in v0 (blunt)
 
 No lists/maps yet. No loops yet (use recursion). No destructuring yet. No modules/imports yet.
-No type checker yet. Java FFI, `?`, postfix `!`, reflection, and pattern matching are live
-at runtime; static checking of union/error types and pattern exhaustiveness lands with the
-checker. No bytecode backend yet.
+The HM type checker is live for annotations, unions/`is`, patterns, generics,
+traits/interfaces, and error-flow basics; Java FFI, `?`, postfix `!`, reflection, and
+pattern matching are live. No bytecode backend yet.

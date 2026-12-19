@@ -9,11 +9,8 @@ First-class closed ordered enums. Not tagged unions: unions are anonymous and se
 enum Tide { Low, Slack, High }
 ```
 
-- `enum Name { Variant, Variant, ... }`, optionally with type parameters:
-  `enum Mark<T> { A, B }`.
-- At least one variant. Capitalized by convention, not required by lexer. Type parameters
-  are placeholders instantiated by `Mark<Int>` annotations and variant expressions; no
-  runtime payload is carried.
+- `enum Name { Variant, Variant, ... }`
+- At least one variant. Capitalized by convention, not required by lexer.
 - Variants live in the current scope as immutable bindings. Also qualified: `Tide.Low`.
 - Declared `union Name { ... }` also creates a companion tag enum `Name.Tag` with the same
   variant names and ordinals; `discriminant(unionValue)` returns its value. See

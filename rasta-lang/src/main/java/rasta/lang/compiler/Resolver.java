@@ -35,6 +35,7 @@ import rasta.lang.runtime.ExecBlockNode;
 import rasta.lang.runtime.FieldNode;
 import rasta.lang.runtime.FunctionDeclNode;
 import rasta.lang.runtime.FunctionTemplate;
+import rasta.lang.runtime.GiveDeclNode;
 import rasta.lang.runtime.IfNode;
 import rasta.lang.runtime.LenCallNode;
 import rasta.lang.runtime.LiteralNode;
@@ -54,6 +55,7 @@ import rasta.lang.runtime.PathPattern;
 import rasta.lang.runtime.PatternNode;
 import rasta.lang.runtime.QuestionNode;
 import rasta.lang.runtime.RastaNode;
+import rasta.lang.runtime.RastaTraitRegistry;
 import rasta.lang.runtime.ReturnNode;
 import rasta.lang.runtime.SlotReadNode;
 import rasta.lang.runtime.SlotRef;
@@ -248,6 +250,8 @@ public final class Resolver {
     }
 
     private final RastaLanguage language;
+    private final RastaTraitRegistry traitRegistry = new RastaTraitRegistry();
+    private final Map<String, rasta.lang.nodes.TraitDeclNode> traitDecls = new LinkedHashMap<>();
     private boolean currentFunctionHasReturn;
     private int spawnDepth;
 
@@ -282,6 +286,9 @@ public final class Resolver {
         rasta.lang.nodes.ExprNode[] statements = block.statements();
         for (int i = 0; i < statements.length; i++) {
             rasta.lang.nodes.ExprNode statement = statements[i];
+            if (statement instanceof rasta.lang.nodes.TraitDeclNode decl) {
+                traitDecls.put(decl.name(), decl);
+            }
             if (statement instanceof rasta.lang.nodes.VarDeclNode decl) {
                 Binding binding = new Binding(decl.name(), scope.frame,
                         scope.frame.allocateSlot(decl.name()), decl.mutable());
@@ -529,7 +536,7 @@ public final class Resolver {
             SlotRef methodRef = methodBinding == null
                     ? null
                     : slotRef(scope, field.field(), methodBinding);
-            return new FieldNode(field.field(), methodRef, base);
+            return new FieldNode(field.field(), methodRef, base, traitRegistry);
         }
         if (raw instanceof rasta.lang.nodes.TupleNode tuple) {
             rasta.lang.nodes.ExprNode[] rawItems = tuple.items();
@@ -573,7 +580,13 @@ public final class Resolver {
         }
         if (raw instanceof rasta.lang.nodes.IsNode is) {
             return new rasta.lang.runtime.IsNode(compileExpr(is.expr(), scope, position, plan),
-                    is.type());
+                    is.type(), traitRegistry);
+        }
+        if (raw instanceof rasta.lang.nodes.TraitDeclNode) {
+            return new LiteralNode(RastaValues.UNIT);
+        }
+        if (raw instanceof rasta.lang.nodes.GiveDeclNode give) {
+            return compileGive(give, scope, position, plan);
         }
         if (raw instanceof rasta.lang.nodes.EnumDeclNode decl) {
             Binding typeBinding = plan.primary.get(decl);
@@ -593,6 +606,41 @@ public final class Resolver {
             return new UnionDeclNode(decl.name(), decl.variants(), binding.slot);
         }
         throw new RastaPanic("unsupported node: " + raw.getClass().getSimpleName());
+    }
+
+    private RastaNode compileGive(rasta.lang.nodes.GiveDeclNode give, Scope scope, int position,
+            BlockPlan plan) {
+        rasta.lang.nodes.TraitDeclNode trait = traitDecls.get(give.traitName());
+        if (trait == null) {
+            throw new RastaPanic("unknown trait: " + give.traitName());
+        }
+        if (!(give.targetType() instanceof rasta.lang.types.TypeSyntax.Named target)
+                || !target.args().isEmpty()) {
+            throw new RastaPanic("give target must be a named type: "
+                    + give.targetType().format());
+        }
+        Map<String, rasta.lang.nodes.MethodDeclNode> overrides = new LinkedHashMap<>();
+        for (rasta.lang.nodes.MethodDeclNode method : give.methods()) {
+            overrides.put(method.name(), method);
+        }
+        List<String> names = new ArrayList<>();
+        List<FunctionTemplate> templates = new ArrayList<>();
+        for (rasta.lang.nodes.MethodDeclNode traitMethod : trait.methods()) {
+            rasta.lang.nodes.MethodDeclNode implementation = overrides.get(traitMethod.name());
+            if (implementation == null) {
+                implementation = traitMethod;
+            }
+            if (implementation.body() == null) {
+                throw new RastaPanic("give " + give.traitName() + " for " + target.name()
+                        + " misses method: " + traitMethod.name());
+            }
+            templates.add(compileFunction(implementation.name(), implementation.params(),
+                    implementation.body(), scope));
+            names.add(implementation.name());
+        }
+        return new GiveDeclNode(give.traitName(), target.name(),
+                names.toArray(new String[0]), templates.toArray(new FunctionTemplate[0]),
+                traitRegistry);
     }
 
     private RastaNode compileMatch(rasta.lang.nodes.MatchNode match, Scope scope, int position, BlockPlan plan) {

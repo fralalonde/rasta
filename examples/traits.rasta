@@ -1,0 +1,44 @@
+trait Show {
+    fn show(self) -> Text;
+    fn label(self) -> Text {
+        "value"
+    }
+}
+
+interface Display {
+    fn display(self) -> Text;
+}
+
+struct Point { x: Int, y: Int }
+
+give Show for Point {
+    fn show(self) -> Text {
+        "(" + self.x + ", " + self.y + ")"
+    }
+}
+
+give Display for Point {
+    fn display(self) -> Text {
+        "Point" + self.show()
+    }
+}
+
+give Show for Int {
+    fn show(self) -> Text {
+        "int " + self
+    }
+}
+
+fn render<T: Show>(value: T) -> Text {
+    value.label() + ": " + value.show()
+}
+
+fn shout(value: Display) -> Text {
+    value.display() + "!"
+}
+
+let p = Point { x: 1, y: 2 };
+print(render(p));
+print(render(7));
+print(shout(p));
+print(p is Display);

@@ -124,34 +124,6 @@ class GenericTypesTest {
     }
 
     @Test
-    void genericEnumsCarryPhantomParameters() {
-        String code = """
-                enum Mark<T> { A, B }
-                let x: Mark<Text> = Mark.A;
-                let z: Mark<Bool> = A;
-                fn kind(m: Mark<Int>) -> Text {
-                    match m {
-                        Mark.A => "a",
-                        Mark.B => "b",
-                    }
-                }
-                print(kind(Mark.A));
-                print(x == Mark.A);
-                print(z == Mark.A);
-                match Mark.B {
-                    Mark.A => print("bad"),
-                    Mark.B => print("b"),
-                }
-                """;
-        assertDoesNotThrow(() -> check(code));
-        assertEquals("""
-                a
-                true
-                true
-                b""", RastaTestSupport.output(code));
-    }
-
-    @Test
     void genericArityAndParameterErrorsAreLocated() {
         RastaSyntaxException zero = error("""
                 struct Box<T> { value: T }
@@ -204,6 +176,12 @@ class GenericTypesTest {
                 """);
         assertTrue(recursiveArity.getMessage().contains("type Bad wants 1 type arguments, got 0"),
                 recursiveArity.getMessage());
+
+        RastaSyntaxException enumGeneric = error("""
+                enum Mark<T> { A, B }
+                """);
+        assertTrue(enumGeneric.getMessage().contains("want '{' after enum Mark"),
+                enumGeneric.getMessage());
     }
 
     @Test

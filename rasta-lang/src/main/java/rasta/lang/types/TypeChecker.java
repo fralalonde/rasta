@@ -22,6 +22,8 @@ import rasta.lang.types.Type.Scheme;
  */
 public final class TypeChecker {
 
+    private static final String TRAIT_PREFIX = "trait:";
+
     private final String sourceName;
     private int nextVarId = 1;
 
@@ -31,6 +33,9 @@ public final class TypeChecker {
     private final Map<String, UnionInfo> unions = new HashMap<>();
     private final List<UnionInfo> unionList = new ArrayList<>();
     private final List<StructInfo> structList = new ArrayList<>();
+    private final Map<String, TraitInfo> traits = new LinkedHashMap<>();
+    private final Map<String, Map<String, GiveInfo>> givesByType = new LinkedHashMap<>();
+    private final IdentityHashMap<GiveDeclNode, GiveInfo> giveInfos = new IdentityHashMap<>();
     private final IdentityHashMap<FunctionDeclNode, FunctionInfo> functionInfos =
             new IdentityHashMap<>();
 
@@ -113,7 +118,6 @@ public final class TypeChecker {
         Type.Named type;
         EnumDeclNode node;
         List<String> variants;
-        List<Type.Param> typeParams = new ArrayList<>();
     }
 
     private static final class StructInfo {
@@ -146,6 +150,29 @@ public final class TypeChecker {
         boolean checked;
     }
 
+    private static final class TraitMethodInfo {
+        MethodDeclNode node;
+        String name;
+        List<Type> tailParamTypes;
+        Type returnType;
+        boolean hasDefault;
+    }
+
+    private static final class TraitInfo {
+        String name;
+        boolean isInterface;
+        TraitDeclNode node;
+        Map<String, TraitMethodInfo> methods = new LinkedHashMap<>();
+    }
+
+    private static final class GiveInfo {
+        GiveDeclNode node;
+        TraitInfo trait;
+        String targetName;
+        Type targetType;
+        Map<String, MethodDeclNode> methods = new LinkedHashMap<>();
+    }
+
     private record Cond(Env thenEnv, Env elseEnv) {
     }
 
@@ -169,6 +196,8 @@ public final class TypeChecker {
     private Type checkStatements(ExprNode[] statements, Env scope, FunctionContext ctx) {
         collectTypeDecls(statements, scope);
         resolveTypeDeclBodies(statements);
+        collectTraits(statements);
+        collectGives(statements);
         precollectFunctions(statements, scope);
         Type last = Type.UNIT;
         for (ExprNode statement : statements) {
@@ -183,21 +212,18 @@ public final class TypeChecker {
                 if (namedTypes.containsKey(decl.name())) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
-                List<Type.Param> params = declaredTypeParams(decl, decl.name(), decl.typeParams());
-                Type.Named type = templateNamed(decl.name(), Type.Kind.ENUM, params);
+                Type.Named type = new Type.Named(decl.name(), Type.Kind.ENUM);
                 namedTypes.put(decl.name(), type);
                 EnumInfo info = new EnumInfo();
                 info.type = type;
                 info.node = decl;
                 info.variants = List.of(decl.variants());
-                info.typeParams = params;
                 enums.put(decl.name(), info);
                 scope.define(decl.name(),
                         new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.ENUM)), false));
-                Scheme variantScheme = genericValueScheme(type, params);
                 for (String variant : decl.variants()) {
                     scope.define(variant,
-                            new Binding(variant, variantScheme, false));
+                            new Binding(variant, Scheme.mono(type), false));
                 }
             } else if (statement instanceof StructDeclNode decl) {
                 if (namedTypes.containsKey(decl.name())) {
@@ -240,6 +266,11 @@ public final class TypeChecker {
                 unionList.add(info);
                 scope.define(decl.name(),
                         new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.UNION)), false));
+            } else if (statement instanceof TraitDeclNode decl && decl.interfaceDecl()) {
+                if (namedTypes.containsKey(decl.name())) {
+                    throw error(decl, "duplicate type declaration: " + decl.name());
+                }
+                namedTypes.put(decl.name(), new Type.Named(decl.name(), Type.Kind.INTERFACE));
             }
         }
     }
@@ -248,7 +279,7 @@ public final class TypeChecker {
         for (ExprNode statement : statements) {
             if (statement instanceof StructDeclNode decl) {
                 StructInfo info = structs.get(decl.name());
-                Map<String, Type.Param> paramScope = paramScope(info.typeParams);
+                Map<String, Type> paramScope = paramScope(info.typeParams);
                 TypeSyntax[] syntaxes = decl.fieldTypeSyntaxes();
                 for (int i = 0; i < decl.fieldNames().length; i++) {
                     Type fieldType = resolveType(syntaxes[i], false, paramScope);
@@ -258,7 +289,7 @@ public final class TypeChecker {
                 }
             } else if (statement instanceof UnionDeclNode decl) {
                 UnionInfo info = unions.get(decl.name());
-                Map<String, Type.Param> paramScope = paramScope(info.typeParams);
+                Map<String, Type> paramScope = paramScope(info.typeParams);
                 List<List<TypeSyntax>> allPayloads = decl.variantPayloadTypes();
                 if (allPayloads == null) {
                     continue;
@@ -271,6 +302,176 @@ public final class TypeChecker {
                     }
                     info.payloadTypes.put(name, resolved);
                 }
+            }
+        }
+    }
+
+    private void collectTraits(ExprNode[] statements) {
+        for (ExprNode statement : statements) {
+            if (!(statement instanceof TraitDeclNode decl)) {
+                continue;
+            }
+            if (traits.containsKey(decl.name())) {
+                throw error(decl, (decl.interfaceDecl() ? "duplicate interface declaration: "
+                        : "duplicate trait declaration: ") + decl.name());
+            }
+            if (!decl.interfaceDecl() && namedTypes.containsKey(decl.name())) {
+                throw error(decl, "trait name conflicts with type: " + decl.name());
+            }
+            String kind = decl.interfaceDecl() ? "interface" : "trait";
+            if (decl.methods().isEmpty()) {
+                throw error(decl, kind + " " + decl.name() + " wants at least one method");
+            }
+            TraitInfo info = new TraitInfo();
+            info.name = decl.name();
+            info.isInterface = decl.interfaceDecl();
+            info.node = decl;
+            for (MethodDeclNode method : decl.methods()) {
+                if (decl.interfaceDecl() && method.body() != null) {
+                    throw error(method, "interface method " + decl.name() + "." + method.name()
+                            + " is bodyless; implement it in give " + decl.name() + " for Type");
+                }
+                if (info.methods.containsKey(method.name())) {
+                    throw error(method, "duplicate " + kind + " method: " + method.name());
+                }
+                String[] params = method.params();
+                TypeSyntax[] annotations = method.paramTypes();
+                if (params.length == 0 || !"self".equals(params[0])) {
+                    throw error(method, kind + " method " + decl.name() + "." + method.name()
+                            + " needs self as first parameter");
+                }
+                if (annotations != null && annotations.length > 0
+                        && annotations[0] != null) {
+                    throw error(method, kind + " method " + decl.name() + "." + method.name()
+                            + " self parameter is untyped");
+                }
+                List<Type> tailParamTypes = new ArrayList<>();
+                for (int i = 1; i < params.length; i++) {
+                    TypeSyntax annotation = annotations == null || i >= annotations.length
+                            ? null : annotations[i];
+                    if (annotation == null) {
+                        throw error(method, kind + " method " + decl.name() + "." + method.name()
+                                + " parameter " + params[i] + " needs a type");
+                    }
+                    tailParamTypes.add(resolveType(annotation, false));
+                }
+                if (method.returnType() == null) {
+                    throw error(method, kind + " method " + decl.name() + "." + method.name()
+                            + " needs a return type");
+                }
+                TraitMethodInfo methodInfo = new TraitMethodInfo();
+                methodInfo.node = method;
+                methodInfo.name = method.name();
+                methodInfo.tailParamTypes = tailParamTypes;
+                methodInfo.returnType = resolveType(method.returnType(), false);
+                methodInfo.hasDefault = method.body() != null;
+                info.methods.put(method.name(), methodInfo);
+            }
+            traits.put(decl.name(), info);
+        }
+    }
+
+    private void collectGives(ExprNode[] statements) {
+        for (ExprNode statement : statements) {
+            if (!(statement instanceof GiveDeclNode decl)) {
+                continue;
+            }
+            TraitInfo trait = traits.get(decl.traitName());
+            if (trait == null) {
+                throw error(decl, "unknown trait: " + decl.traitName());
+            }
+            Type resolvedTarget = resolveType(decl.targetType(), false);
+            if (!(resolvedTarget instanceof Type.Named target) || !target.args.isEmpty()) {
+                throw error(decl, "give target must be a non-generic named type: "
+                        + decl.targetType().format());
+            }
+            Map<String, GiveInfo> byTrait = givesByType.computeIfAbsent(target.name,
+                    ignored -> new LinkedHashMap<>());
+            if (byTrait.containsKey(trait.name)) {
+                throw error(decl, "duplicate give: " + trait.name + " for " + target.name);
+            }
+            GiveInfo give = new GiveInfo();
+            give.node = decl;
+            give.trait = trait;
+            give.targetName = target.name;
+            give.targetType = target;
+            for (MethodDeclNode method : decl.methods()) {
+                if (give.methods.containsKey(method.name())) {
+                    throw error(method, "duplicate give method: " + method.name());
+                }
+                if (method.body() == null) {
+                    throw error(method, "give method " + method.name() + " needs a body");
+                }
+                TraitMethodInfo signature = trait.methods.get(method.name());
+                if (signature == null) {
+                    throw error(method, "trait " + trait.name + " has no method "
+                            + method.name());
+                }
+                validateGiveSignature(decl, trait, target, signature, method);
+                give.methods.put(method.name(), method);
+            }
+            List<String> missing = new ArrayList<>();
+            for (TraitMethodInfo signature : trait.methods.values()) {
+                if (!give.methods.containsKey(signature.name) && !signature.hasDefault) {
+                    missing.add(signature.name);
+                }
+            }
+            if (!missing.isEmpty()) {
+                throw error(decl, "give " + trait.name + " for " + target.name
+                        + " misses methods: " + String.join(", ", missing));
+            }
+            for (String methodName : trait.methods.keySet()) {
+                for (GiveInfo existing : byTrait.values()) {
+                    if (existing.trait.methods.containsKey(methodName)) {
+                        throw error(decl, "ambiguous trait method ." + methodName + " for "
+                                + target.name + " from " + existing.trait.name + " and "
+                                + trait.name);
+                    }
+                }
+            }
+            byTrait.put(trait.name, give);
+            giveInfos.put(decl, give);
+        }
+    }
+
+    private void validateGiveSignature(GiveDeclNode decl, TraitInfo trait, Type.Named target,
+            TraitMethodInfo signature, MethodDeclNode method) {
+        String label = "give " + trait.name + " for " + target.name + ": method " + signature.name;
+        String[] params = method.params();
+        int wantedParams = signature.tailParamTypes.size() + 1;
+        if (params.length != wantedParams) {
+            throw error(method, label + " wants " + wantedParams + " params, got "
+                    + params.length);
+        }
+        if (!"self".equals(params[0])) {
+            throw error(method, label + " needs self as first parameter");
+        }
+        TypeSyntax[] annotations = method.paramTypes();
+        if (annotations != null && annotations.length > 0 && annotations[0] != null) {
+            Type selfType = resolveType(annotations[0], false);
+            if (!sameTypeNoBind(selfType, target)) {
+                throw error(method, label + " self wants " + format(target) + ", got "
+                        + format(selfType));
+            }
+        }
+        for (int i = 1; i < params.length; i++) {
+            TypeSyntax annotation = annotations == null || i >= annotations.length
+                    ? null : annotations[i];
+            if (annotation == null) {
+                continue;
+            }
+            Type actual = resolveType(annotation, false);
+            Type expected = signature.tailParamTypes.get(i - 1);
+            if (!sameTypeNoBind(actual, expected)) {
+                throw error(method, label + " parameter " + (i + 1) + " wants "
+                        + format(expected) + ", got " + format(actual));
+            }
+        }
+        if (method.returnType() != null) {
+            Type actual = resolveType(method.returnType(), false);
+            if (!sameTypeNoBind(actual, signature.returnType)) {
+                throw error(method, label + " wants return " + format(signature.returnType)
+                        + ", got " + format(actual));
             }
         }
     }
@@ -310,26 +511,12 @@ public final class TypeChecker {
         return new Type.Named(name, kind, args);
     }
 
-    private Map<String, Type.Param> paramScope(List<Type.Param> params) {
-        Map<String, Type.Param> scope = new LinkedHashMap<>();
+    private Map<String, Type> paramScope(List<Type.Param> params) {
+        Map<String, Type> scope = new LinkedHashMap<>();
         for (Type.Param param : params) {
             scope.put(param.name, param);
         }
         return scope;
-    }
-
-    private Scheme genericValueScheme(Type.Named template, List<Type.Param> params) {
-        if (params.isEmpty()) {
-            return Scheme.mono(template);
-        }
-        List<Type.Var> vars = new ArrayList<>();
-        IdentityHashMap<Type.Param, Type> mapping = new IdentityHashMap<>();
-        for (Type.Param param : params) {
-            Type.Var var = freshVar();
-            vars.add(var);
-            mapping.put(param, var);
-        }
-        return new Scheme(vars, substituteParams(template, mapping));
     }
 
     private void precollectFunctions(ExprNode[] statements, Env scope) {
@@ -347,6 +534,7 @@ public final class TypeChecker {
     }
 
     private FunctionInfo buildFunctionInfo(FunctionDeclNode decl) {
+        Map<String, Type> typeScope = functionTypeParams(decl);
         FunctionInfo info = new FunctionInfo();
         info.node = decl;
         info.name = decl.name();
@@ -355,10 +543,11 @@ public final class TypeChecker {
         TypeSyntax[] annotations = decl.paramTypes();
         for (int i = 0; i < decl.params().length; i++) {
             TypeSyntax annotation = annotations == null ? null : annotations[i];
-            info.paramTypes.add(annotation == null ? freshVar() : resolveType(annotation, false));
+            info.paramTypes.add(annotation == null
+                    ? freshVar() : resolveType(annotation, false, typeScope));
         }
         if (decl.returnType() != null) {
-            info.returnType = resolveType(decl.returnType(), false);
+            info.returnType = resolveType(decl.returnType(), false, typeScope);
             info.annotatedReturn = true;
         } else {
             info.returnType = freshVar();
@@ -366,6 +555,40 @@ public final class TypeChecker {
         }
         info.fnType = new Type.FnType(info.paramTypes, info.returnType);
         return info;
+    }
+
+    private Map<String, Type> functionTypeParams(FunctionDeclNode decl) {
+        Map<String, Type> scope = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        for (TypeParamDecl typeParam : decl.typeParams()) {
+            if (!seen.add(typeParam.name())) {
+                throw error(decl, "duplicate type parameter: " + typeParam.name());
+            }
+            if (isPredefinedTypeName(typeParam.name())) {
+                throw error(decl, "type parameter cannot use builtin type name: "
+                        + typeParam.name());
+            }
+            Type.Var var = freshVar();
+            var.rigid = true;
+            var.label = typeParam.name();
+            Set<String> bounds = new HashSet<>();
+            for (String bound : typeParam.bounds()) {
+                TraitInfo trait = traits.get(bound);
+                if (trait == null) {
+                    throw error(decl, "unknown trait: " + bound);
+                }
+                if (trait.isInterface) {
+                    throw error(decl, "interface " + bound
+                            + " is a value type; use it directly or give a trait bound");
+                }
+                if (!bounds.add(bound)) {
+                    throw error(decl, "duplicate trait bound: " + bound);
+                }
+                var.constraints.add(TRAIT_PREFIX + bound);
+            }
+            scope.put(typeParam.name(), var);
+        }
+        return scope;
     }
 
     // ------------------------------------------------------------------
@@ -643,6 +866,9 @@ public final class TypeChecker {
             return "Dynamic";
         }
         if (type instanceof Type.Var v) {
+            if (v.label != null) {
+                return v.label;
+            }
             if (v.hasConstraint(Type.NUMERIC)) {
                 return "a number";
             }
@@ -738,12 +964,18 @@ public final class TypeChecker {
 
     private RastaTypeException constraintError(String constraint, Type actual, int line, int col,
             String context) {
-        String msg = switch (constraint) {
-            case Type.NUMERIC -> "want numbers, got " + format(actual);
-            case Type.ENUM -> "want enum, got " + format(actual);
-            case Type.UNION -> "want union, got " + format(actual);
-            default -> "unsupported type, got " + format(actual);
-        };
+        String msg;
+        if (constraint.startsWith(TRAIT_PREFIX)) {
+            String traitName = constraint.substring(TRAIT_PREFIX.length());
+            msg = "type " + format(actual) + " does not implement trait " + traitName;
+        } else {
+            msg = switch (constraint) {
+                case Type.NUMERIC -> "want numbers, got " + format(actual);
+                case Type.ENUM -> "want enum, got " + format(actual);
+                case Type.UNION -> "want union, got " + format(actual);
+                default -> "unsupported type, got " + format(actual);
+            };
+        }
         return new RastaTypeException(sourceName, Math.max(1, line), Math.max(1, col),
                 withContext(context, msg));
     }
@@ -757,11 +989,11 @@ public final class TypeChecker {
     }
 
     private Type resolveType(TypeSyntax syntax, boolean allowErrWildcard,
-            Map<String, Type.Param> typeParams) {
+            Map<String, Type> typeParams) {
         if (syntax instanceof TypeSyntax.Named named) {
             String name = named.name();
             List<TypeSyntax> args = named.args();
-            Type.Param param = typeParams.get(name);
+            Type param = typeParams.get(name);
             if (param != null) {
                 if (!args.isEmpty()) {
                     throw error(named, "type parameter " + name + " does not take type arguments");
@@ -834,6 +1066,10 @@ public final class TypeChecker {
                     resolvedArgs.add(resolveType(arg, allowErrWildcard, typeParams));
                 }
                 return new Type.Named(registered.name, registered.kind, resolvedArgs);
+            }
+            if (traits.containsKey(name)) {
+                throw error(named, "trait " + name
+                        + " is a contract, not a value type; use a bound <T: " + name + ">");
             }
             if (looksExceptionType(name)) {
                 requireNoArgs(named, args);
@@ -1149,6 +1385,21 @@ public final class TypeChecker {
         return null;
     }
 
+    private boolean implementsInterface(Type.Named actual, String interfaceName) {
+        if (actual.kind == Type.Kind.INTERFACE) {
+            return actual.name.equals(interfaceName);
+        }
+        if (!actual.args.isEmpty()) {
+            return false;
+        }
+        Map<String, GiveInfo> byTrait = givesByType.get(actual.name);
+        if (byTrait == null) {
+            return false;
+        }
+        GiveInfo give = byTrait.get(interfaceName);
+        return give != null && give.trait.isInterface;
+    }
+
     private boolean satisfiesConstraint(String constraint, Type type) {
         type = simplify(type);
         if (type == Type.DYNAMIC || type == Type.NEVER) {
@@ -1164,6 +1415,14 @@ public final class TypeChecker {
                 }
             }
             return true;
+        }
+        if (constraint.startsWith(TRAIT_PREFIX)) {
+            String traitName = constraint.substring(TRAIT_PREFIX.length());
+            if (type instanceof Type.Named named && named.args.isEmpty()) {
+                Map<String, GiveInfo> byTrait = givesByType.get(named.name);
+                return byTrait != null && byTrait.containsKey(traitName);
+            }
+            return false;
         }
         if (constraint.equals(Type.NUMERIC)) {
             return type instanceof Type.Named named
@@ -1238,6 +1497,9 @@ public final class TypeChecker {
         if (target == var) {
             return;
         }
+        if (var.rigid) {
+            throw mismatchError(var, target, line, col, context);
+        }
         if (target instanceof Type.Var other && other.instance == null) {
             if (!var.constraints.isEmpty()) {
                 other.constraints.addAll(var.constraints);
@@ -1272,6 +1534,21 @@ public final class TypeChecker {
             return;
         }
         if (a == Type.DYNAMIC || b == Type.DYNAMIC) {
+            return;
+        }
+        if (a instanceof Type.Var av && b instanceof Type.Var bv) {
+            if (av.rigid && bv.rigid) {
+                throw mismatchError(a, b, line, col, context);
+            }
+            if (av.rigid) {
+                bindVar(bv, av, line, col, context);
+                return;
+            }
+            if (bv.rigid) {
+                bindVar(av, bv, line, col, context);
+                return;
+            }
+            bindVar(av, b, line, col, context);
             return;
         }
         if (a instanceof Type.Var av) {
@@ -1394,6 +1671,9 @@ public final class TypeChecker {
             return true;
         }
         if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
+            if (ne.kind == Type.Kind.INTERFACE && implementsInterface(na, ne.name)) {
+                return true;
+            }
             if (na.kind == ne.kind && na.name.equals(ne.name)
                     && na.args.size() == ne.args.size()) {
                 for (int i = 0; i < na.args.size(); i++) {
@@ -1546,10 +1826,16 @@ public final class TypeChecker {
             return;
         }
         if (actual instanceof Type.Var av) {
+            if (av.rigid && !(expected instanceof Type.Var)) {
+                throw mismatchError(actual, expected, line, col, context);
+            }
             unify(av, expected, line, col, context);
             return;
         }
         if (expected instanceof Type.Var ev) {
+            if (ev.rigid && !(actual instanceof Type.Var)) {
+                throw mismatchError(actual, expected, line, col, context);
+            }
             unify(ev, actual, line, col, context);
             return;
         }
@@ -1582,6 +1868,9 @@ public final class TypeChecker {
             return;
         }
         if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
+            if (ne.kind == Type.Kind.INTERFACE && implementsInterface(na, ne.name)) {
+                return;
+            }
             if (na.kind == ne.kind && na.name.equals(ne.name)
                     && na.args.size() == ne.args.size()) {
                 for (int i = 0; i < na.args.size(); i++) {
@@ -1758,6 +2047,14 @@ public final class TypeChecker {
         if (statement instanceof FunctionDeclNode decl) {
             return checkFunctionStatement(decl, scope);
         }
+        if (statement instanceof TraitDeclNode decl) {
+            checkTraitDecl(decl, scope);
+            return Type.UNIT;
+        }
+        if (statement instanceof GiveDeclNode decl) {
+            checkGiveDecl(decl, scope);
+            return Type.UNIT;
+        }
         if (statement instanceof EnumDeclNode || statement instanceof StructDeclNode
                 || statement instanceof UnionDeclNode) {
             return Type.UNIT;
@@ -1820,6 +2117,58 @@ public final class TypeChecker {
             }
             binding.scheme = Scheme.mono(widenedType);
             current = current.parent;
+        }
+    }
+
+    private void checkTraitDecl(TraitDeclNode decl, Env scope) {
+        TraitInfo info = traits.get(decl.name());
+        if (info == null) {
+            return;
+        }
+        for (TraitMethodInfo signature : info.methods.values()) {
+            MethodDeclNode method = signature.node;
+            if (method.body() == null) {
+                continue;
+            }
+            Type.Var selfType = freshVar();
+            selfType.rigid = true;
+            selfType.label = "Self";
+            selfType.constraints.add(TRAIT_PREFIX + info.name);
+            Env methodEnv = new Env(scope);
+            methodEnv.define(method.params()[0],
+                    new Binding(method.params()[0], Scheme.mono(selfType), false));
+            for (int i = 1; i < method.params().length; i++) {
+                methodEnv.define(method.params()[i], new Binding(method.params()[i],
+                        Scheme.mono(signature.tailParamTypes.get(i - 1)), false));
+            }
+            FunctionContext fctx = new FunctionContext(info.name + "." + signature.name,
+                    signature.returnType, true);
+            Type bodyType = checkBlock(method.body(), methodEnv, fctx);
+            checkSubtype(bodyType, signature.returnType, method.body().line(),
+                    method.body().column(), "method " + info.name + "." + signature.name);
+        }
+    }
+
+    private void checkGiveDecl(GiveDeclNode decl, Env scope) {
+        GiveInfo give = giveInfos.get(decl);
+        if (give == null) {
+            return;
+        }
+        for (MethodDeclNode method : decl.methods()) {
+            TraitMethodInfo signature = give.trait.methods.get(method.name());
+            Env methodEnv = new Env(scope);
+            methodEnv.define(method.params()[0], new Binding(method.params()[0],
+                    Scheme.mono(give.targetType), false));
+            for (int i = 1; i < method.params().length; i++) {
+                methodEnv.define(method.params()[i], new Binding(method.params()[i],
+                        Scheme.mono(signature.tailParamTypes.get(i - 1)), false));
+            }
+            FunctionContext fctx = new FunctionContext(give.trait.name + "." + signature.name,
+                    signature.returnType, true);
+            Type bodyType = checkBlock(method.body(), methodEnv, fctx);
+            checkSubtype(bodyType, signature.returnType, method.body().line(),
+                    method.body().column(), "method " + give.trait.name + "." + signature.name
+                            + " for " + give.targetName);
         }
     }
 
@@ -2053,7 +2402,8 @@ public final class TypeChecker {
             return Type.BOOL;
         }
         if (expr instanceof EnumDeclNode || expr instanceof StructDeclNode
-                || expr instanceof UnionDeclNode) {
+                || expr instanceof UnionDeclNode || expr instanceof TraitDeclNode
+                || expr instanceof GiveDeclNode) {
             return Type.UNIT;
         }
         throw error(expr, "unsupported expression in type checker: "
@@ -2849,6 +3199,13 @@ public final class TypeChecker {
             return Type.DYNAMIC;
         }
         if (base instanceof Type.Var v && v.instance == null) {
+            if (hasTraitBounds(v)) {
+                TraitMethodInfo traitMethod = constrainedTraitMethod(v, name, field);
+                if (traitMethod != null) {
+                    return traitMethodType(traitMethod);
+                }
+                throw error(field, "no trait method ." + name + " for " + format(v));
+            }
             Type method = tryBoundMethod(field, env, base);
             if (method != null) {
                 return method;
@@ -2890,6 +3247,10 @@ public final class TypeChecker {
                             paramMappingFor(named, info.typeParams));
                     return simplify(fieldType);
                 }
+                TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+                if (traitMethod != null) {
+                    return traitMethodType(traitMethod);
+                }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
                     return method;
@@ -2899,6 +3260,10 @@ public final class TypeChecker {
             if (named.kind == Type.Kind.TEXT) {
                 if ("length".equals(name)) {
                     return Type.INT;
+                }
+                TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+                if (traitMethod != null) {
+                    return traitMethodType(traitMethod);
                 }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
@@ -2911,6 +3276,10 @@ public final class TypeChecker {
                 if (nativeMethod != null) {
                     return nativeMethod;
                 }
+                TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+                if (traitMethod != null) {
+                    return traitMethodType(traitMethod);
+                }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
                     return method;
@@ -2922,6 +3291,10 @@ public final class TypeChecker {
                 if (nativeMethod != null) {
                     return nativeMethod;
                 }
+                TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+                if (traitMethod != null) {
+                    return traitMethodType(traitMethod);
+                }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
                     return method;
@@ -2932,6 +3305,10 @@ public final class TypeChecker {
                 Type reflectionField = reflectionFieldType(name);
                 if (reflectionField != null) {
                     return reflectionField;
+                }
+                TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+                if (traitMethod != null) {
+                    return traitMethodType(traitMethod);
                 }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
@@ -2945,6 +3322,20 @@ public final class TypeChecker {
                     return new Type.BoundBuiltinType("reflect", base);
                 }
                 return Type.DYNAMIC;
+            }
+            if (named.kind == Type.Kind.INTERFACE) {
+                TraitInfo info = traits.get(named.name);
+                if (info != null) {
+                    TraitMethodInfo methodInfo = info.methods.get(name);
+                    if (methodInfo != null) {
+                        return traitMethodType(methodInfo);
+                    }
+                }
+                throw error(field, "interface " + named.name + " has no method ." + name);
+            }
+            TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+            if (traitMethod != null) {
+                return traitMethodType(traitMethod);
             }
             Type method = tryBoundMethod(field, env, base);
             if (method != null) {
@@ -2961,6 +3352,10 @@ public final class TypeChecker {
                 throw error(field, "tuple has no index ." + name
                         + " (size " + tuple.items.size() + ")");
             }
+            TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+            if (traitMethod != null) {
+                return traitMethodType(traitMethod);
+            }
             Type method = tryBoundMethod(field, env, base);
             if (method != null) {
                 return method;
@@ -2971,6 +3366,10 @@ public final class TypeChecker {
         if (base instanceof Type.ErrType err) {
             if ("value".equals(name)) {
                 return err.payload == null ? Type.DYNAMIC : err.payload;
+            }
+            TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+            if (traitMethod != null) {
+                return traitMethodType(traitMethod);
             }
             Type method = tryBoundMethod(field, env, base);
             if (method != null) {
@@ -3005,12 +3404,7 @@ public final class TypeChecker {
             if (meta.kind == Type.Kind.ENUM) {
                 EnumInfo info = enums.get(meta.target.name);
                 if (info != null && info.variants.contains(name)) {
-                    if (info.typeParams.isEmpty()) {
-                        return meta.target;
-                    }
-                    IdentityHashMap<Type.Param, Type> mapping =
-                            freshParamMapping(info.typeParams);
-                    return simplify(substituteParams(info.type, mapping));
+                    return meta.target;
                 }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
@@ -3030,6 +3424,10 @@ public final class TypeChecker {
                 return method;
             }
             throw error(field, "no field ." + name + " on type " + meta.target.name);
+        }
+        TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
+        if (traitMethod != null) {
+            return traitMethodType(traitMethod);
         }
         Type method = tryBoundMethod(field, env, base);
         if (method != null) {
@@ -3080,6 +3478,95 @@ public final class TypeChecker {
             }
         }
         return null;
+    }
+
+    private boolean hasTraitBounds(Type.Var var) {
+        for (String constraint : var.constraints) {
+            if (constraint.startsWith(TRAIT_PREFIX)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private TraitMethodInfo constrainedTraitMethod(Type.Var var, String methodName,
+            ExprNode where) {
+        TraitMethodInfo found = null;
+        String foundTrait = null;
+        for (String constraint : var.constraints) {
+            if (!constraint.startsWith(TRAIT_PREFIX)) {
+                continue;
+            }
+            String traitName = constraint.substring(TRAIT_PREFIX.length());
+            TraitInfo trait = traits.get(traitName);
+            if (trait == null) {
+                continue;
+            }
+            TraitMethodInfo candidate = trait.methods.get(methodName);
+            if (candidate == null) {
+                continue;
+            }
+            if (found != null) {
+                throw error(where, "ambiguous trait method ." + methodName + " for "
+                        + format(var) + " from " + foundTrait + " and " + trait.name);
+            }
+            found = candidate;
+            foundTrait = trait.name;
+        }
+        return found;
+    }
+
+    private Type traitMethodType(TraitMethodInfo method) {
+        return new Type.FnType(method.tailParamTypes, method.returnType);
+    }
+
+    private TraitMethodInfo concreteTraitMethod(Type receiver, String methodName, ExprNode where) {
+        receiver = simplify(receiver);
+        if (receiver instanceof Type.UnionType union) {
+            TraitMethodInfo found = null;
+            for (Type member : union.members) {
+                TraitMethodInfo candidate = concreteTraitMethod(member, methodName, where);
+                if (candidate == null) {
+                    return null;
+                }
+                if (found == null) {
+                    found = candidate;
+                } else if (!sameTypeNoBind(found.returnType, candidate.returnType)
+                        || found.tailParamTypes.size() != candidate.tailParamTypes.size()) {
+                    return null;
+                } else {
+                    for (int i = 0; i < found.tailParamTypes.size(); i++) {
+                        if (!sameTypeNoBind(found.tailParamTypes.get(i),
+                                candidate.tailParamTypes.get(i))) {
+                            return null;
+                        }
+                    }
+                }
+            }
+            return found;
+        }
+        if (!(receiver instanceof Type.Named named) || !named.args.isEmpty()) {
+            return null;
+        }
+        Map<String, GiveInfo> byTrait = givesByType.get(named.name);
+        if (byTrait == null) {
+            return null;
+        }
+        TraitMethodInfo found = null;
+        String foundTrait = null;
+        for (GiveInfo give : byTrait.values()) {
+            TraitMethodInfo candidate = give.trait.methods.get(methodName);
+            if (candidate == null) {
+                continue;
+            }
+            if (found != null) {
+                throw error(where, "ambiguous trait method ." + methodName + " for "
+                        + format(named) + " from " + foundTrait + " and " + give.trait.name);
+            }
+            found = candidate;
+            foundTrait = give.trait.name;
+        }
+        return found;
     }
 
     private Type tryBoundMethod(FieldNode field, Env env, Type receiver) {

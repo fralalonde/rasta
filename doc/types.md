@@ -27,8 +27,8 @@ Defects call `panic(msg)` and unwind to the thread/dread default handler. See
   the binding. No methods, no inheritance. Behavior comes from traits/interfaces.
 - **Enums**: nominal, closed, ordered scalar variants. Values are first-class. See [enums.md](enums.md).
 - **Declared unions**: nominal closed tagged sums with payload variants, declared by `union Name { ... }`. Each union has a companion ordered tag enum `Name.Tag`. See [unions.md](unions.md).
-- **Generic declarations**: `struct`, `union`, and `enum` accept type parameters after the
-  name, e.g. `union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, and
+- **Generic declarations**: `struct` and `union` accept type parameters after the name,
+  e.g. `union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, and
   `union List<T> { Nil, Cons(T, List<T>) }`. Annotations pass type arguments
   (`Option<Int>`, `Box<(Int, Text)>`), checked for exact arity. Constructors, struct
   literals, field access, and patterns instantiate parameters and infer arguments from
@@ -36,7 +36,8 @@ Defects call `panic(msg)` and unwind to the thread/dread default handler. See
   and erase at runtime; recursive declaration references write their arguments.
 - **Anonymous unions**: inline structural sums `A | B | C` with `is` narrowing. See [unions.md](unions.md).
 - **Values and references**: values are inline by default; `ref T` is reserved for explicit reference types.
-- **Functions**: `T1 -> T2 -> ... -> R`; arity checked at call sites. Generic functions use trait bounds.
+- **Functions**: `T1 -> T2 -> ... -> R`; arity checked at call sites. Generic functions use
+  explicit type parameters and trait bounds (`fn render<T: Show + Measure>(x: T)`).
 
 ## No inheritance
 
@@ -45,11 +46,16 @@ There is no `extends`, no subclass, no open class, no virtual-by-default hierarc
 - Structs and enums are final.
 - Enums have variants, not subtypes. A `Tide` is distinct from `Int`; `ord` converts explicitly.
 - Traits compose with `+` bounds and belong to no inheritance tree.
-- Interfaces are standalone contracts with no hierarchy.
+- Interfaces are standalone contracts with no hierarchy. Interface values coerce from
+  implementing types at expected boundaries and dispatch dynamically.
+- `give Trait for Type { ... }` supplies trait/interface implementations for non-generic
+  named types, with method-signature and completeness checks.
 - Polymorphism takes three clean forms:
-  1. **Trait bound** — monomorphized, static dispatch, no vtable. See [traits.md](traits.md).
+  1. **Trait bound** — statically checked generic contract, specialized in the future
+     bytecode backend; bootstrap dispatch uses a type/method table. See [traits.md](traits.md).
   2. **Union type** — a closed set of member types, narrowed with `is`. See [unions.md](unions.md).
-  3. **Interface** — dynamic dispatch handle for one contract. See [traits.md](traits.md).
+  3. **Interface** — dynamic dispatch value type for one contract, coerced at expected
+     boundaries. See [traits.md](traits.md).
 
 Composition handles reuse. Fields hold data; functions hold contracts.
 
@@ -64,7 +70,8 @@ Composition handles reuse. Fields hold data; functions hold contracts.
 ## Inference
 
 Full Hindley-Milner for the core. Unions join branches and annotations; traits bound
-generics; enums/tuples/structs are nominal/structural types. See [inference.md](inference.md).
+generics and interfaces coerce at expected boundaries; enums/tuples/structs are
+nominal/structural types. See [inference.md](inference.md).
 
 Annotations stay optional for ordinary fns. Annotate at boundaries where a union or
 interface is the point. Annotations are checked against inference.
@@ -91,7 +98,7 @@ Runtime in bootstrap v0: all values above exist and behave as described, includi
 via `discriminant`, generic declaration templates erased at runtime, and panic handling.
 The static HM checker runs before execution and covers inference, let-polymorphism,
 optional annotations, unions with joins and `is` narrowing, patterns, generic declaration
-instantiation and arity checks, numeric promotion, and helpful located diagnostics. Java
-interop values stay `Dynamic` across the FFI bridge; `?`/`!` behavior follows
-[errors.md](errors.md). Trait/interface checking and explicit `ref` values remain
-reserved design surface.
+instantiation and arity checks, trait/interface declarations, generic type parameters with
+multi-trait bounds, interface coercions, numeric promotion, and helpful located
+diagnostics. Java interop values stay `Dynamic` across the FFI bridge; `?`/`!` behavior
+follows [errors.md](errors.md). Explicit `ref` values remain reserved design surface.

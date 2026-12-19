@@ -12,23 +12,32 @@ stmt       = fnDecl
            | enumDecl
            | structDecl
            | unionDecl
+           | traitDecl
+           | interfaceDecl
+           | giveDecl
            | ident "=" expr
            | "while" expr block
            | expr
            ;
 
-fnDecl     = "fn" ident "(" params ")" [ "->" type ] block ;
+fnDecl     = "fn" ident [ fnTypeParams ] "(" params ")" [ "->" type ] block ;
+fnTypeParams = "<" fnTypeParam { "," fnTypeParam } ">" ;
+fnTypeParam = ident [ ":" ident { "+" ident } ] ;
 varDecl    = ("let" | "mut") ident [ ":" type ] "=" expr ;
 spawn      = "spawn" block ;
 params     = [ param { "," param } ] ;
 param      = ident [ ":" type ] ;
 
-enumDecl   = "enum" ident [ typeParams ] "{" ident { "," ident } [ "," ] "}" ;
+enumDecl   = "enum" ident "{" ident { "," ident } [ "," ] "}" ;
 structDecl = "struct" ident [ typeParams ] "{" field { "," field } [ "," ] "}" ;
 unionDecl  = "union" ident [ typeParams ] "{" variant { "," variant } [ "," ] "}" ;
 typeParams = "<" ident { "," ident } ">" ;
 variant    = ident [ "(" type { "," type } ")" ] ;
 field      = ident ":" type ;
+traitDecl  = "trait" ident "{" { methodDecl } "}" ;
+interfaceDecl = "interface" ident "{" { methodDecl } "}" ;
+giveDecl   = "give" ident "for" typeAtom "{" { methodDecl } "}" ;
+methodDecl = "fn" ident "(" params ")" [ "->" type ] ( block | ";" ) ;
 
 expr       = or ;
 or         = and { "||" and } ;
@@ -84,14 +93,14 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - `spawn` only inside `dread { }`. `dread` holds `spawn { }` blocks only.
 - Lambda is `fn(params) { }` (no name). Named `fn` is statement-level.
 - Enum: closed ordered variants; at least one; duplicate or enum-name variant rejected.
-  Variants are immutable bindings in scope and reachable as `Enum.Variant`. Enums may
-  declare type parameters; each variant value instantiates them.
+  Variants are immutable bindings in scope and reachable as `Enum.Variant`.
 - Struct: nominal closed fields; at least one; duplicate rejected. Field types use the type
   syntax (`Int`, `Text`, `Int | Text`, `(Int, Text)`) and are checked statically.
   Struct literal recognized on `IDENT "{" IDENT ":"` lookahead, so `if cond {` still parses.
-- Generic declarations accept optional `<T, U>` type parameters after the name:
-  `union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`,
-  `union List<T> { Nil, Cons(T, List<T>) }`. Declared type names take matching type
+- Generic `struct` and `union` declarations accept optional `<T, U>` type parameters after
+  the name: `union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`,
+  `union List<T> { Nil, Cons(T, List<T>) }`. Generic `enum` parameters are deferred until
+  enum variants can carry payloads. Declared type names take matching type
   arguments in annotations (`Option<Int>`, `Box<Box<Int>>`); zero or extra arguments are
   errors. Type parameters cannot repeat, use builtin type names, or equal the type name.
   Field and payload templates resolve type parameters in declaration scope; recursive
@@ -102,6 +111,19 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
   is `Shape.Tag`; `discriminant(shape)` returns a value of that enum. Constructors, struct
   literals, field access, and pattern bindings instantiate generic declarations and infer
   type arguments from concrete arguments, fields, annotations, and match subjects.
+- `trait Name { ... }` declares a static contract with required method signatures and
+  optional default bodies; `interface Name { ... }` declares a dynamic contract whose
+  methods are bodyless and whose name is a value type. `give Trait for Type { ... }`
+  supplies method bodies for a non-generic named target type (`Int`, `Point`, `Tide`, ...).
+  The `for` word is contextual. `give` checks duplicate implementations, missing/extra
+  methods, package ambiguity rules, and signature matches. See [traits.md](traits.md).
+- Named `fn` declarations accept optional type parameters with trait bounds:
+  `fn render<T: Show + Measure>(x: T) -> Text { x.show() }`. Bounds are checked against
+  declared traits, bodies treat type parameters as rigid, and calls check that concrete
+  arguments implement all bounds. Trait and interface methods use postfix calls and take
+  precedence over free-function postfix sugar after fields/variants/native methods.
+  Interfaces coerce from implementing types at expected boundaries (`Display`, `Display | ()`)
+  and dispatch dynamically; plain traits are contracts used through bounds.
 - Postfix `!` unwraps a union result; `Err(...)` becomes a panic. Postfix `?` catches a
   foreign call's RuntimeException as `Err` (checked exceptions already arrive as `Err`).
 - `match` expressions try arms top to bottom with optional `if` guards. Pattern details in
@@ -116,8 +138,8 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - `expr is Type` is a `Bool` runtime tag test and static narrowing guard. Types include
   primitives, `()`, `Err<E>`, tuples, named enums/structs/unions, anonymous unions,
   `Shape.Tag`, `Fn`, and function types.
-- Reserved tokens: `ref` at statement start, `trait`, `interface`, `give` → syntax error
-  with doc hint.
+- Reserved tokens: `ref` at statement start and `is` outside expressions → syntax error
+  with doc hint. `trait`, `interface`, and `give` are live declaration keywords.
 - Foreign-call `?` suffix and `!` unwrap are live; see [errors.md](errors.md).
 
 ## Lexical
@@ -129,7 +151,7 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
   `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
   not consume them).
-- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is`.
+- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is trait interface give`.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

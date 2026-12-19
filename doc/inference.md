@@ -9,7 +9,7 @@ statically knowable mistakes become located compile errors with expected/got typ
 ```text
 Type   ::= Int | Float | Bool | Text | ()
          | Err<E>                      // error wrapper
-         | EnumName[<Type, ...>] | UnionName[<Type, ...>] | StructName[<Type, ...>]
+         | EnumName | UnionName[<Type, ...>] | StructName[<Type, ...>]
          | (Type, ...) | StructName { f: Type, ... }
          | A | B                       // anonymous union, inline
          | ref Type                    // explicit reference
@@ -29,17 +29,18 @@ Type   ::= Int | Float | Bool | Text | ()
   `T1 -> ... -> Tn -> Name`; declaration order gives ordinal. Its companion ordered enum is
   `Name.Tag`, and `discriminant : Name -> Name.Tag` maps a value to the active tag.
 - Structs nominal closed field sets (no inheritance); tuples structural positional.
-- Generic `struct`/`union`/`enum` declarations carry rigid parameter placeholders in
-  their field/payload templates (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`).
+- Generic `struct`/`union` declarations carry rigid parameter placeholders in their
+  field/payload templates (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`).
   An annotation `Box<Int>` or `Option<Text>` resolves to a `Named` type with arguments;
   arity must match the declaration. Constructors, struct literals, field projections, and
   pattern payloads substitute parameters with fresh inference variables (or the concrete
   arguments from the subject/annotation), so applications infer and check like generic
   functions. Runtime erases arguments and keeps nominal tags.
 - Unions anonymous structural sums; rules in [unions.md](unions.md).
-- Traits bound generic parameters and are monomorphized; interfaces are explicit dynamic
-  handle types. See [traits.md](traits.md). No inheritance hierarchy outside `A <: A | B`
-  and Int→Float numeric promotion.
+- Traits bound generic parameters (`fn render<T: Show + Measure>(value: T)`) and are
+  statically checked; interfaces are explicit dynamic value types coerced from implementing
+  types at expected boundaries. See [traits.md](traits.md). No inheritance hierarchy
+  outside `A <: A | B`, interface implementation coercion, and Int→Float numeric promotion.
 
 ## Algorithm
 
@@ -50,6 +51,12 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
 - `fn f(a, b) { body }` → fresh type vars for params, infer body, unify with result;
   generalize at binding site. Recursive name in scope as monomorphic during inference,
   generalized after.
+- `fn f<T: Show + Measure>(x: T) -> Text { ... }` → explicit type parameters become rigid
+  inference variables with trait constraints while checking the body; `T` appears in
+  annotations and trait-method projections (`x.show()`). At calls, instantiated variables
+  carry the constraints and binding to a concrete type checks `give Trait for Type`.
+  Unconstrained annotations in the body cannot specialize rigid parameters (`fn bad<T>(x: T) -> T { 1 }`
+  reports `expected T, got Int`).
 - Lambda `fn(x) { body }` → `tvar -> tvar`, not generalized until bound with `let`/`fn`.
 - Application `f(a)` → unify `type(f)` with `type(a) -> fresh`; a union-typed parameter
   accepts any member via subtyping/expected-type check.
@@ -89,8 +96,19 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
   panic unless `?` adds `Err<RuntimeException>`, and Java null crosses as `()`.
 - Union narrowing `is`: in `if x is T` then-branch narrow to `T`, else branch subtract `T`
   from `x`'s union. Flow-sensitive, lexical. Rules in [unions.md](unions.md).
-- Trait bounds: `f<T: Show>` adds constraint `T: Show`; resolved at instantiation;
-  unspecialized residual bound = error in polymorphic value (monomorphization guarantee).
+- Trait bounds: `f<T: Show>` adds constraint `T: Show`; resolved at instantiation and at
+  every call boundary; missing `give Show for Type` reports `type Type does not implement
+  trait Show`. Bound method access resolves through the declaration's trait signatures,
+  with ambiguity diagnostics for duplicate method names across bounds. Primary trait
+  signatures (not polymorphic values) drive method types.
+- Trait/interface implementations: `give Trait for Type` registers non-generic named target
+  implementations. Duplicate gives, missing/extra methods, signature mismatches, and
+  duplicate method names per target are rejected before execution. Trait declarations check
+  default method bodies with a rigid `Self` constrained by the trait.
+- Interface types: `Display` is a nominal value type; expected-interface checking accepts
+  an actual type when a `give Display for Actual` exists, including as union members;
+  method access uses the interface's bodyless method set. Runtime dispatch uses the
+  per-program registry keyed by concrete runtime type and method name.
 - Unification: occurs check (`a ~ a -> Int` fails), path compression, generalize only
   free vars not in env. No subtyping outside union member widening and numeric promotion.
 
@@ -143,10 +161,14 @@ are checked statically.
 - [x] Builtin schemes + numeric promotion rules
 - [x] Enum/struct/tuple nominal/structural checking
 - [x] Anonymous union join/subtyping + `is` narrowing
-- [x] Generic type declarations (`struct`/`union`/`enum` type parameters), template
+- [x] Generic type declarations (`struct`/`union` type parameters), template
   substitution, arity checks, inferred constructor/field/pattern instantiation, and
   instantiated coverage
-- [ ] Trait bounds / interface coercion checking (syntax reserved)
+- [x] Trait/interface declarations, `give` implementations, default trait bodies, generic
+  function type parameters and multi-trait bounds, rigid-body checking, interface value
+  coercion, and runtime dispatch/`is` checks
+- [ ] Generic `give` targets, module coherence/orphan rules, bytecode monomorphization,
+  and explicit fat interface handles
 - [x] Declared `union` declarations, payload constructors, companion tag enums, `discriminant`
 - [x] Postfix `!` unwrap type removal and runtime behavior
 - [x] Runtime Java FFI bridge, `?`/`!` call behavior, reflection metadata, pattern matching

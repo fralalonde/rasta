@@ -2,17 +2,16 @@
 
 Two contracts. One static, one dynamic. **No inheritance anywhere.**
 
-## Plain `trait` — monomorphized contract
+## Plain `trait` — generic contracts
 
-A trait names methods a type can satisfy. Generic code bounded by a trait is
-monomorphized: one specialized body per concrete type. Direct calls. No vtable. No
-runtime type metadata. Zero-cost abstraction.
-
-Draft syntax:
+A trait names methods a type can satisfy. Generic code bounded by traits is statically
+checked and specialized per concrete type conceptually; the bootstrap evaluator checks
+bounds and dispatches through a per-program trait table.
 
 ```rasta
 trait Show {
     fn show(self) -> Text;
+    fn label(self) -> Text { "value" }
 }
 
 struct Point { x: Int, y: Int }
@@ -23,40 +22,59 @@ give Show for Point {
     }
 }
 
+give Show for Int {
+    fn show(self) -> Text { "int " + self }
+}
+
 fn render<T: Show>(value: T) -> Text {
-    value.show()
+    value.label() + ": " + value.show()
 }
 
 let p = Point { x: 1, y: 2 };
-print(render(p));        // specialized render<Point>, direct call
+print(render(p));
+print(render(7));
 ```
 
-- `trait` = contract only; methods may be required (no bodies) or default bodies.
-- `give Trait for Type { ... }` implements the contract for a nominal type
-  (struct, enum, builtin where allowed). One `give` per (trait, type) pair.
-- Bounds: `fn f<T: Show + Measure>(x: T)` — conjunction with `+`. No trait inheritance.
-- Trait methods dispatch statically on the bound. `T: Show` in a generic context does
-  not exist as a runtime value type: you cannot hold "some Show" without choosing
-  monomorphization.
-- Monomorphization rules: specialize generic functions per concrete type at static call
-  sites; recursive generics terminate at concrete instantiation; trait method calls on
-  `self` resolve to the concrete `give`. Coherence: orphan rule — a `give` must be in
-  the module owning the trait or the type. Overlap rejected.
-- Object safety does not apply; plain traits are not values.
-- Coherence/conflict diagnostics: duplicate `give`, missing method, signature mismatch,
-  unsatisfied bound.
+- `trait Name { ... }` declares a contract. The first parameter of every method is
+  untyped `self`; every other parameter and the return type carry explicit annotations.
+  At least one method is required; method names are unique within a trait.
+- A method may be required (`fn show(self) -> Text;`) or have a default body
+  (`fn label(self) -> Text { "value" }`).
+- `give Trait for Type { ... }` implements the contract for a non-generic named type
+  (struct, enum, declared union, or builtin such as `Int`, `Float`, `Bool`, `Text`).
+  Each trait method without a default is mandatory. Method signatures must match the
+  trait signature; implementation bodies are checked against the trait return type.
+- One `give` per (trait, type) pair, and one method name per target type across traits.
+  Duplicate gives, missing methods, extra methods, signature mismatches, and ambiguous
+  method names are located errors. Coherence across modules follows with the module
+  system; `give` target syntax is contextual (`for` stays an ordinary identifier).
+- Bounds: `fn f<T: Show + Measure>(x: T)` declares rigid function type parameters with
+  trait constraints. Parameters without bounds are ordinary inference variables.
+  Trait parameters cannot repeat, use builtin type names, or name an interface.
+  Inside the body a bound parameter exposes only its trait methods (`x.show()`).
+- Trait bound satisfaction is checked at every call boundary. Calling `render(1)`
+  requires `give Show for Int`; otherwise the located diagnostic reports
+  `type Int does not implement trait Show`. Explicit type parameters are rigid while
+  checking the body, so `fn bad<T>(x: T) -> T { 1 }` reports `expected T, got Int`.
+- Trait methods are called with postfix syntax (`value.show()`), works on concrete
+  implementations (`p.show()`) and generic bounds, and takes precedence over free
+  functions used as postfix method sugar while fields, variants, and native methods win.
+- Plain traits are contracts, not value types: `let x: Show` is rejected with a hint to
+  use `<T: Show>` or an interface.
+- Runtime dispatch uses a per-program table keyed by concrete runtime type and method
+  name. Bytecode lowering later specializes directly per concrete type.
 
-## `interface` — dynamic dispatch contract
+## `interface` — dynamic dispatch contracts
 
-An interface is the runtime-handle form. Values of an interface type carry data + method
-table (fat pointer). Dynamic dispatch is explicit in the type; no inheritance tree.
-
-Draft syntax:
+An interface is a named method set usable as a value type. Values coerce at expected
+interface boundaries; dispatch is dynamic through the method table.
 
 ```rasta
 interface Display {
     fn display(self) -> Text;
 }
+
+struct Point { x: Int, y: Int }
 
 give Display for Point {
     fn display(self) -> Text { "Point" }
@@ -65,30 +83,36 @@ give Display for Point {
 fn shout(x: Display) -> Text {
     x.display() + "!"
 }
+
+let p = Point { x: 1, y: 2 };
+print(shout(p));
 ```
 
-- `interface` = named method set, usable as a value type. `x: Display` is a handle.
-- `give Interface for Type { ... }` builds the method table for that type. No subtype
-  relation: `Point <: Display` is not declared and not inferred; the handle is explicit
-  at the call/assignment boundary.
-- Coercion: `Point` value → `Display` handle at an expected-interface boundary.
-  Explicit in the type, automatic at the edge (no hidden vtable on ordinary structs).
-- Interface handles stay present. Absence = `Point | ()` / `Display | ()`.
-- Interfaces do not extend interfaces. Need two capabilities? Take two params or a
-  tuple `(A, B)` of handles, or declare one interface with the combined method set.
-  No diamond inheritance, ever.
-- Object-safety rules: interface methods dispatch dynamically; generic methods and
-  `self`-by-value returns that mention `Self` are rejected unless specified later as
-  trait-only. Method set is closed at declaration.
-- Method table shape: array of function pointers + data pointer; calls are indirect;
-  no RTTI hierarchy, no `instanceof` tree. `is` on interface unions tests tags/method
-  table identity, not supertypes.
+- `interface Name { ... }` declares a bodyless method set. As with traits, the first
+  parameter is untyped `self` and other parameters/returns are explicitly typed.
+  Default method bodies belong to traits; interfaces reject them with a hint.
+- `give Interface for Type { ... }` implements every interface method for a non-generic
+  named type. The same signature, missing/extra method, duplicate, and ambiguity checks
+  apply. A type may implement several interfaces and traits with distinct method names.
+- Implementations coerce to the interface at expected boundaries: `let`, annotations,
+  function arguments/results, struct fields, and union members (`Display | ()`).
+  A non-implementing type is rejected with `expected Display, got Point`.
+- Interface values expose only their interface methods (`x.display()`). Unknown methods
+  report `interface Display has no method .missing`. Interfaces cannot be used as trait
+  bounds; pass them as value types directly.
+- Interfaces do not extend interfaces and there is no inheritance tree.
+- `is` tests interface implementation (`d is Display` is `true`), and `Display | ()`
+  narrows with `is ()`.
+- Bootstrap representation: an interface value keeps the implementing value and
+  dispatches through the same per-program type/method registry; equality and printing
+  see the underlying value. A future bytecode backend can materialize explicit fat
+  handles without changing source semantics.
 
 ## Choosing — blunt table
 
 | Need | Use |
 |---|---|
-| Static abstraction, hot path, generics | `trait` bound → monomorphized |
+| Static abstraction, hot path, generics | `trait` bound → specialized dispatch |
 | Heterogeneous values behind one behavior | `interface` handle → dynamic dispatch |
 | One of a closed set of unrelated types | anonymous union `A` or `B` + `is` |
 | Named finite cases, ordered, no payload | `enum` |
@@ -98,6 +122,10 @@ No `extends` for any of them. Behavior is given, not inherited.
 
 ## Status
 
-Design. Bootstrap v0 reserves `trait`, `interface`, `give`; parser points here. Runtime
-already has the nominal types to implement them on (structs, enums, builtins). Checker
-comes with HM; monomorphization and interface tables land with the bytecode backend.
+Live in bootstrap v0: `trait` and `interface` declarations, bodyless and default trait
+methods, `give` implementations, generic function type parameters with multi-trait bounds,
+rigid-body checking, satisfaction diagnostics, interface coercions, interface value
+unions/narrowing, and runtime dispatch for non-generic target types from
+`TypeChecker`-checked programs (`jah run`, `rastac check/run`, LSP diagnostics). Generic
+`give` targets, module coherence/orphan rules, and bytecode monomorphization/fat pointers
+remain future work.

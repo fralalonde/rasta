@@ -29,8 +29,9 @@ Blunt dictionary.
 | `?` | Postfix foreign-call suffix catching Java RuntimeExceptions as `Err` values. |
 | Tuple | `(a, b, c)`. Positional product value; `.0`, `.1`. |
 | Union | Anonymous inline sum type. Design; docs/unions.md. |
-| `trait` | Monomorphized static contract. Design; docs/traits.md. |
-| `interface` | Dynamic dispatch contract, no inheritance. Design; docs/traits.md. |
+| `trait` | Static contract with method signatures/defaults and generic bounds. Live; docs/traits.md. |
+| `give` | Implementation block: `give Trait for Type { ... }`. Live for non-generic named targets. |
+| `interface` | Dynamic dispatch value contract, no inheritance. Live; docs/traits.md. |
 | `ref` | Explicit reference type. Reserved, design. |
 | `?` | Foreign-call suffix adding `Err<RuntimeException>` to the call's error union. Design; docs/errors.md. |
 | KDL | Manifest syntax for `Jahfile`. Not XML. |

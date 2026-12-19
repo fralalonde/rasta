@@ -38,16 +38,18 @@ public final class Parser {
     }
 
     private ExprNode parseStatement() {
-        if (check(Type.KW_FN) && peek(1).is(Type.IDENT) && peek(2).is(Type.LPAREN)) {
+        if (check(Type.KW_FN) && peek(1).is(Type.IDENT)
+                && (peek(2).is(Type.LPAREN) || peek(2).is(Type.LT))) {
             Token start = advance();
             Token nameToken = expect(Type.IDENT, "fn needs a name");
             String name = nameToken.lexeme;
+            TypeParamDecl[] typeParams = parseFunctionTypeParams();
             ParamList params = parseParams();
             TypeSyntax returnType = parseOptionalReturnType();
             BlockNode body = parseBlock();
             consumeOptionalSemi();
-            return at(new FunctionDeclNode(name, params.names(), params.types(), returnType, body),
-                    start);
+            return at(new FunctionDeclNode(name, typeParams, params.names(), params.types(),
+                    returnType, body), start);
         }
         if (check(Type.KW_LET) || check(Type.KW_MUT)) {
             Token start = advance();
@@ -73,6 +75,15 @@ public final class Parser {
         }
         if (check(Type.KW_UNION)) {
             return parseUnion();
+        }
+        if (check(Type.KW_TRAIT)) {
+            return parseTrait(false);
+        }
+        if (check(Type.KW_INTERFACE)) {
+            return parseTrait(true);
+        }
+        if (check(Type.KW_GIVE)) {
+            return parseGive();
         }
         if (check(Type.KW_SPAWN)) {
             throw error(current(), "spawn only lives inside dread { }");
@@ -116,7 +127,6 @@ public final class Parser {
     private EnumDeclNode parseEnum() {
         Token start = advance(); // 'enum'
         Token name = expect(Type.IDENT, "enum needs a name");
-        String[] typeParams = parseTypeParams();
         expect(Type.LBRACE, "want '{' after enum " + name.lexeme);
         List<String> variants = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -138,8 +148,7 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close enum " + name.lexeme);
         consumeOptionalSemi();
-        return at(new EnumDeclNode(name.lexeme, variants.toArray(new String[0]), typeParams),
-                start);
+        return at(new EnumDeclNode(name.lexeme, variants.toArray(new String[0])), start);
     }
 
     /** {@code struct Point { x: Int, y: Int }} — nominal closed struct. No inheritance. */
@@ -218,6 +227,91 @@ public final class Parser {
         expect(Type.RBRACE, "want '}' to close union " + name.lexeme);
         consumeOptionalSemi();
         return at(new UnionDeclNode(name.lexeme, variants, allPayloads, typeParams), start);
+    }
+
+    /** {@code trait Show { fn show(self) -> Text; }} or {@code interface Display { ... }}. */
+    private TraitDeclNode parseTrait(boolean interfaceDecl) {
+        Token start = advance(); // 'trait' or 'interface'
+        String kind = interfaceDecl ? "interface" : "trait";
+        Token name = expect(Type.IDENT, kind + " needs a name");
+        expect(Type.LBRACE, "want '{' after " + kind + " " + name.lexeme);
+        List<MethodDeclNode> methods = new ArrayList<>();
+        skipSemis();
+        while (!check(Type.RBRACE) && !check(Type.EOF)) {
+            methods.add(parseMethodDecl(false));
+            skipSemis();
+        }
+        expect(Type.RBRACE, "want '}' to close " + kind + " " + name.lexeme);
+        consumeOptionalSemi();
+        return at(new TraitDeclNode(name.lexeme, methods, interfaceDecl), start);
+    }
+
+    /** {@code give Show for Point { fn show(self) -> Text { ... } }}. */
+    private GiveDeclNode parseGive() {
+        Token start = advance(); // 'give'
+        Token traitName = expect(Type.IDENT, "give needs a trait name");
+        Token forToken = expect(Type.IDENT, "want 'for' after give " + traitName.lexeme);
+        if (!"for".equals(forToken.lexeme)) {
+            throw error(forToken, "want 'for' after give " + traitName.lexeme);
+        }
+        TypeSyntax targetType = parseTypeAtom();
+        expect(Type.LBRACE, "want '{' after give " + traitName.lexeme + " for "
+                + targetType.format());
+        List<MethodDeclNode> methods = new ArrayList<>();
+        skipSemis();
+        while (!check(Type.RBRACE) && !check(Type.EOF)) {
+            methods.add(parseMethodDecl(true));
+            skipSemis();
+        }
+        expect(Type.RBRACE, "want '}' to close give " + traitName.lexeme + " for "
+                + targetType.format());
+        consumeOptionalSemi();
+        return at(new GiveDeclNode(traitName.lexeme, targetType, methods), start);
+    }
+
+    private MethodDeclNode parseMethodDecl(boolean requireBody) {
+        Token start = expect(Type.KW_FN, "want 'fn' for method declaration");
+        Token name = expect(Type.IDENT, "method needs a name");
+        ParamList params = parseParams();
+        TypeSyntax returnType = parseOptionalReturnType();
+        BlockNode body = null;
+        if (check(Type.LBRACE)) {
+            body = parseBlock();
+            consumeOptionalSemi();
+        } else if (match(Type.SEMI)) {
+            if (requireBody) {
+                throw error(start, "give method " + name.lexeme + " needs a body");
+            }
+        } else {
+            throw error(current(), "want '{' or ';' after method " + name.lexeme);
+        }
+        return at(new MethodDeclNode(name.lexeme, params.names(), params.types(), returnType,
+                body), start);
+    }
+
+    /** Function type parameters with optional trait bounds, e.g. {@code <T: Show + Measure>}. */
+    private TypeParamDecl[] parseFunctionTypeParams() {
+        if (!match(Type.LT)) {
+            return new TypeParamDecl[0];
+        }
+        List<TypeParamDecl> params = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        do {
+            Token param = expect(Type.IDENT, "want type parameter name");
+            if (!seen.add(param.lexeme)) {
+                throw error(param, "duplicate type parameter: " + param.lexeme);
+            }
+            List<String> bounds = new ArrayList<>();
+            if (match(Type.COLON)) {
+                do {
+                    Token bound = expect(Type.IDENT, "want trait name for bound");
+                    bounds.add(bound.lexeme);
+                } while (match(Type.PLUS));
+            }
+            params.add(new TypeParamDecl(param.lexeme, bounds));
+        } while (match(Type.COMMA));
+        expect(Type.GT, "want '>' after type parameters");
+        return params.toArray(new TypeParamDecl[0]);
     }
 
     /** Optional declaration type parameters, e.g. {@code <T, U>}. */
@@ -760,14 +854,12 @@ public final class Parser {
     }
 
     private boolean isReserved(Type type) {
-        return type == Type.KW_REF || type == Type.KW_TRAIT || type == Type.KW_INTERFACE
-                || type == Type.KW_GIVE || type == Type.KW_IS;
+        return type == Type.KW_REF || type == Type.KW_IS;
     }
 
     private RastaSyntaxException reserved(Token t) {
         String hint = switch (t.type) {
             case KW_REF -> "explicit references; see doc/types.md";
-            case KW_TRAIT, KW_INTERFACE, KW_GIVE -> "see doc/traits.md";
             case KW_IS -> "union narrowing; see doc/unions.md";
             default -> "";
         };

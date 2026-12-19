@@ -175,13 +175,14 @@ RastaRootNode
 
 ## Known bootstrap gaps (ordered)
 
-1. HM inference/checker — runtime panics only for type/arity mistakes. Design:
-   [types.md](types.md), [inference.md](inference.md).
-2. Anonymous unions and `is` narrowing designed; parser reserves `is`. [unions.md](unions.md).
-3. Traits/interfaces designed; parser reserves `trait`, `interface`, `give`. [traits.md](traits.md).
-4. `ref` reserved for explicit reference types; see [types.md](types.md).
-5. Static pattern exhaustiveness/unreachable-arm checks and anonymous-union `is` narrowing
-   are spec; runtime matching and union payload destructuring are live.
+1. HM inference/checker is live with annotations, let-polymorphism, unions/`is` narrowing,
+   generics, traits/interfaces, and located diagnostics; error-flow completion and
+   foreign-call error unions remain. Design: [types.md](types.md), [inference.md](inference.md).
+2. Traits/interfaces and `give` are live for non-generic target types; bytecode
+   monomorphization and module coherence wait for the backend/modules. [traits.md](traits.md).
+3. `ref` reserved for explicit reference types; see [types.md](types.md).
+4. Static pattern exhaustiveness/unreachable-arm checks and anonymous-union `is` narrowing
+   are live; open subjects retain runtime matching. [patterns.md](patterns.md).
 6. Graal partial-evaluation and polymorphic cache tuning for deeper frameless closure
    capture and dynamic call-site workloads.
 7. No bytecode generation; `rastac` front-end only. The JVM backend lowers declared unions

@@ -78,11 +78,35 @@ class ParserTest {
 
     @Test
     void reservedWordsSayWhy() {
-        for (String kw : new String[] {"ref", "trait", "interface", "give", "is"}) {
+        for (String kw : new String[] {"ref", "is"}) {
             RastaSyntaxException e = assertThrows(RastaSyntaxException.class, () -> parse(kw + " X { }"));
             assertTrue(e.getMessage().contains("reserved"), e.getMessage());
             assertTrue(e.getMessage().contains("doc/"), e.getMessage());
         }
+    }
+
+    @Test
+    void parsesTraitGiveAndBoundedFunctions() {
+        assertNotNull(parse("""
+                trait Show {
+                    fn show(self) -> Text;
+                    fn label(self) -> Text { "value" }
+                }
+                interface Display {
+                    fn display(self) -> Text;
+                }
+                struct Point { x: Int, y: Int }
+                give Show for Point {
+                    fn show(self) -> Text { "point" }
+                }
+                give Display for Point {
+                    fn display(self) -> Text { "point" }
+                }
+                fn render<T: Show>(value: T) -> Text { value.show() }
+                fn both<T: Show + Other, U>(value: T) -> Text { value.show() }
+                fn show_display(x: Display) -> Text { x.display() }
+                render(Point { x: 1, y: 2 })
+                """));
     }
 
     @Test

@@ -2,10 +2,11 @@
 
 Last updated: 2026-12-18
 
-**Current focus:** language core. Pattern exhaustiveness/reachability and generic type
-declarations (`Option<T>`, `Box<T>`, recursive `List<T>`) are live; next are trait/contract
-declarations and bounds for generic code. Modules design is drafted in
-[modules.md](modules.md) for review.
+**Current focus:** language core. Pattern exhaustiveness/reachability, generic type
+declarations (`Option<T>`, `Box<T>`, recursive `List<T>`), traits with generic bounds, and
+interface value types are live. Next is error-flow completion (`Err`/`?`/`!` propagation
+and foreign-call error unions), then references and loop/flow ergonomics. Modules design
+is drafted in [modules.md](modules.md) for review.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -37,12 +38,18 @@ pattern typing, and located expected/got diagnostics.
   enums, declared unions, structs, tuples, `Err`). Open subjects (`Int`, `Text`,
   untyped parameters, `Dynamic`) keep runtime fallback.
 - [x] Validated release/development installers and rsdk-compatible version directories
-- [x] Generic type declarations: optional `<T, ...>` parameters on `struct`, `union`, and
-  `enum` (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, recursive
+- [x] Generic type declarations: optional `<T, ...>` parameters on `struct` and `union`
+  (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, recursive
   `union List<T> { Nil, Cons(T, List<T>) }`), parameter template resolution, arity checks,
   inferred constructor/field/pattern instantiation, and instantiated pattern coverage.
-- [ ] Trait/contract declarations and bounds for generic code (`Eq`, `Ord`, `Show` style),
-  then interfaces as explicit dynamic handles. Syntax is reserved today.
+  Generic `enum` parameters wait until enum variants can carry payloads.
+- [x] Trait/contract declarations and bounds for generic code: `trait`, `give`,
+  required/default methods, `fn f<T: Show + Measure>` rigid bounds, call-site satisfaction
+  diagnostics, and duplicate/ambiguity/signature checks.
+- [x] Interfaces as explicit dynamic value types: bodyless method sets, `give Interface for
+  Type`, expected-boundary coercion, `Display | ()` narrowing, method dispatch, and `is`
+  checks. Generic `give` targets and bytecode fat handles/monomorphization remain future
+  work with modules/backend.
 - [ ] Error-flow completion: propagation syntax/semantics beyond postfix catch/unwrap,
   static foreign-call error unions, and exhaustive `Err` handling.
 - [ ] References/cells or a documented replacement for `ref T`; finish mutability and

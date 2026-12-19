@@ -12,7 +12,7 @@ public abstract sealed class Type
 
     public enum Kind {
         INT, FLOAT, BOOL, TEXT,
-        ENUM, STRUCT, UNION,
+        ENUM, STRUCT, UNION, INTERFACE,
         FUNCTION, ATOMIC, CHANNEL, REFLECTION, JAVA_CLASS, JAVA_OBJECT, FOREIGN_FN, EXCEPTION
     }
 
@@ -64,6 +64,10 @@ public abstract sealed class Type
         public final int id;
         public Type instance;
         public final Set<String> constraints = new LinkedHashSet<>();
+        /** Explicit generic function parameter while checking its body. */
+        public boolean rigid;
+        /** Display label for rigid generic parameters, e.g. T. */
+        public String label;
 
         public Var(int id) {
             this.id = id;

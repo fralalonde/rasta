@@ -27,6 +27,7 @@ public final class FieldNode extends RastaNode {
 
     private final String field;
     private final SlotRef methodRef;
+    private final RastaTraitRegistry traitRegistry;
     private record UnionCache(RastaUnionType type, RastaUnionVariant variant,
             RastaFunction constructor) {
     }
@@ -37,9 +38,15 @@ public final class FieldNode extends RastaNode {
     private RastaNode base;
 
     public FieldNode(String field, SlotRef methodRef, RastaNode base) {
+        this(field, methodRef, base, new RastaTraitRegistry());
+    }
+
+    public FieldNode(String field, SlotRef methodRef, RastaNode base,
+            RastaTraitRegistry traitRegistry) {
         this.field = field;
         this.methodRef = methodRef;
         this.base = base;
+        this.traitRegistry = traitRegistry;
     }
 
     @Override
@@ -48,7 +55,7 @@ public final class FieldNode extends RastaNode {
         if (value instanceof RastaUnionType unionType) {
             return resolveUnionType(frame, unionType);
         }
-        return resolveValue(frame, value, field, methodRef);
+        return resolveValue(frame, value, field, methodRef, traitRegistry);
     }
 
     private Object resolveUnionType(VirtualFrame frame, RastaUnionType unionType) {
@@ -82,6 +89,11 @@ public final class FieldNode extends RastaNode {
     }
 
     static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef) {
+        return resolveValue(frame, value, field, methodRef, new RastaTraitRegistry());
+    }
+
+    static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef,
+            RastaTraitRegistry traitRegistry) {
         if (value instanceof RastaReflection reflection) {
             Object result = reflectionField(reflection, field);
             if (result != null) {
@@ -123,6 +135,10 @@ public final class FieldNode extends RastaNode {
             if (idx >= 0) {
                 return enumType.variant(idx);
             }
+            Object traitMethod = traitBoundMethod(traitRegistry, field, value);
+            if (traitMethod != null) {
+                return traitMethod;
+            }
             Object method = boundMethod(frame, field, value, methodRef);
             if (method != null) {
                 return method;
@@ -151,6 +167,10 @@ public final class FieldNode extends RastaNode {
             if (struct.hasField(field)) {
                 return struct.get(field);
             }
+            Object traitMethod = traitBoundMethod(traitRegistry, field, value);
+            if (traitMethod != null) {
+                return traitMethod;
+            }
             Object method = boundMethod(frame, field, value, methodRef);
             if (method != null) {
                 return method;
@@ -166,6 +186,10 @@ public final class FieldNode extends RastaNode {
             } catch (NumberFormatException ignored) {
                 // fall through to method lookup
             }
+            Object traitMethod = traitBoundMethod(traitRegistry, field, value);
+            if (traitMethod != null) {
+                return traitMethod;
+            }
             Object method = boundMethod(frame, field, value, methodRef);
             if (method != null) {
                 return method;
@@ -173,11 +197,23 @@ public final class FieldNode extends RastaNode {
             throw new RastaPanic("tuple has no index ." + field
                     + " (size " + tuple.items().size() + ")");
         }
+        Object traitMethod = traitBoundMethod(traitRegistry, field, value);
+        if (traitMethod != null) {
+            return traitMethod;
+        }
         Object method = boundMethod(frame, field, value, methodRef);
         if (method != null) {
             return method;
         }
         throw new RastaPanic("no field ." + field + " on " + RastaValues.typeName(value));
+    }
+
+    private static Object traitBoundMethod(RastaTraitRegistry registry, String name, Object receiver) {
+        if (registry == null) {
+            return null;
+        }
+        RastaFunction implementation = registry.method(RastaValues.typeName(receiver), name);
+        return implementation == null ? null : new RastaBoundMethod(name, implementation, receiver);
     }
 
     private static Object constructUnion(RastaUnionType type, RastaUnionVariant variant, Object[] args) {

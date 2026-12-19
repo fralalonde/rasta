@@ -6,18 +6,25 @@ import rasta.lang.types.TypeSyntax;
 public final class FunctionDeclNode extends ExprNode {
 
     private final String name;
+    private final TypeParamDecl[] typeParams;
     private final String[] params;
     private final TypeSyntax[] paramTypes;
     private final TypeSyntax returnType;
     private final BlockNode body;
 
     public FunctionDeclNode(String name, String[] params, BlockNode body) {
-        this(name, params, null, null, body);
+        this(name, new TypeParamDecl[0], params, null, null, body);
     }
 
     public FunctionDeclNode(String name, String[] params, TypeSyntax[] paramTypes,
             TypeSyntax returnType, BlockNode body) {
+        this(name, new TypeParamDecl[0], params, paramTypes, returnType, body);
+    }
+
+    public FunctionDeclNode(String name, TypeParamDecl[] typeParams, String[] params,
+            TypeSyntax[] paramTypes, TypeSyntax returnType, BlockNode body) {
         this.name = name;
+        this.typeParams = typeParams == null ? new TypeParamDecl[0] : typeParams;
         this.params = params;
         this.paramTypes = paramTypes;
         this.returnType = returnType;
@@ -26,6 +33,10 @@ public final class FunctionDeclNode extends ExprNode {
 
     public String name() {
         return name;
+    }
+
+    public TypeParamDecl[] typeParams() {
+        return typeParams;
     }
 
     public String[] params() {

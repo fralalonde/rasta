@@ -27,12 +27,16 @@ public final class RuntimeTypeTest {
     }
 
     public static boolean matches(Object value, TypeSyntax syntax) {
+        return matches(value, syntax, null);
+    }
+
+    public static boolean matches(Object value, TypeSyntax syntax, RastaTraitRegistry registry) {
         if (syntax instanceof TypeSyntax.Unit) {
             return value == RastaValues.UNIT || value == null;
         }
         if (syntax instanceof TypeSyntax.Union union) {
             for (TypeSyntax member : union.members()) {
-                if (matches(value, member)) {
+                if (matches(value, member, registry)) {
                     return true;
                 }
             }
@@ -47,14 +51,14 @@ public final class RuntimeTypeTest {
                 return false;
             }
             for (int i = 0; i < items.size(); i++) {
-                if (!matches(items.get(i), tuple.items().get(i))) {
+                if (!matches(items.get(i), tuple.items().get(i), registry)) {
                     return false;
                 }
             }
             return true;
         }
         if (syntax instanceof TypeSyntax.Ref ref) {
-            return matches(value, ref.inner());
+            return matches(value, ref.inner(), registry);
         }
         if (syntax instanceof TypeSyntax.Function) {
             return value instanceof RastaFunction || value instanceof RastaCallable
@@ -87,7 +91,7 @@ public final class RuntimeTypeTest {
                     if (args.isEmpty()) {
                         return true;
                     }
-                    return args.size() == 1 && matches(err.value(), args.get(0));
+                    return args.size() == 1 && matches(err.value(), args.get(0), registry);
                 case "Atomic":
                     return value instanceof RastaAtomic;
                 case "Channel":
@@ -100,36 +104,42 @@ public final class RuntimeTypeTest {
                 case "Foreign":
                     return value instanceof RastaJavaObject;
                 default:
-                    return matchesNamed(value, name);
+                    return matchesNamed(value, name, registry);
             }
         }
         return false;
     }
 
-    private static boolean matchesNamed(Object value, String name) {
-        if (value instanceof RastaEnumValue e) {
-            return e.type().name().equals(name);
+    private static boolean matchesNamed(Object value, String name, RastaTraitRegistry registry) {
+        if (value instanceof RastaEnumValue e && e.type().name().equals(name)) {
+            return true;
         }
-        if (value instanceof RastaUnionValue u) {
-            return u.type().name().equals(name);
+        if (value instanceof RastaUnionValue u && u.type().name().equals(name)) {
+            return true;
         }
-        if (value instanceof RastaStructValue s) {
-            return s.type().name().equals(name);
+        if (value instanceof RastaStructValue s && s.type().name().equals(name)) {
+            return true;
         }
-        if (value instanceof RastaEnumType t) {
-            return t.name().equals(name);
+        if (value instanceof RastaEnumType t && t.name().equals(name)) {
+            return true;
         }
-        if (value instanceof RastaUnionType t) {
-            return t.name().equals(name);
+        if (value instanceof RastaUnionType t && t.name().equals(name)) {
+            return true;
         }
-        if (value instanceof RastaStructType t) {
-            return t.name().equals(name);
+        if (value instanceof RastaStructType t && t.name().equals(name)) {
+            return true;
         }
-        if (value instanceof RastaJavaObject jo && jo.target() instanceof Throwable throwable) {
-            return isThrowableType(throwable.getClass(), name);
+        if (value instanceof RastaJavaObject jo && jo.target() instanceof Throwable throwable
+                && isThrowableType(throwable.getClass(), name)) {
+            return true;
         }
         if (name.endsWith("Exception") || name.endsWith("Error") || name.equals("Throwable")) {
-            return isThrowableType(value.getClass(), name);
+            if (isThrowableType(value.getClass(), name)) {
+                return true;
+            }
+        }
+        if (registry != null && registry.implementsTrait(RastaValues.typeName(value), name)) {
+            return true;
         }
         return false;
     }

@@ -51,7 +51,7 @@ fn main() {
   optional annotations for parameters, returns, bindings, structs, and unions. Enums,
   tuples, structs, anonymous unions such as `Int | Text`, `is` narrowing, and located
   compile-time diagnostics with expected and actual types are live. Trait/interface
-  contracts and explicit `ref` references are planned extensions.
+  contracts are live; explicit `ref` references are planned extensions.
 - **Unit and absence.** The unit value is `()`. Blocks, functions, and missing `else`
   branches produce `()` when they finish quietly. Expected failures use `Err`, keeping
   error paths visible in types.
@@ -365,9 +365,12 @@ Bootstrap v0 is alive and tested:
 - First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
 - Declared `union` tagged unions with unit and payload variants, sealed-interface runtime
   representation, companion `Name.Tag` enums, and `discriminant(value)` bridge.
-- Generic `struct`, `union`, and `enum` declarations with type parameters (`Option<T>`,
-  `Box<T>`, recursive `List<T>`), inferred constructors, fields, and pattern payloads,
-  arity checks, and instantiated coverage diagnostics.
+- Generic `struct` and `union` declarations with type parameters (`Option<T>`, `Box<T>`,
+  recursive `List<T>`), inferred constructors, fields, and pattern payloads, arity checks,
+  and instantiated coverage diagnostics.
+- Trait contracts and generic bounds (`trait`, `give`, `fn f<T: Show + Measure>`), default
+  trait method bodies, and interface value types with expected-boundary coercion,
+  dynamic method dispatch, and `is` checks.
 - Postfix `!` unwrap and `?` RuntimeException-catching call suffixes.
 - Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`,
   with closed-subject exhaustiveness and unreachable-arm diagnostics.
@@ -410,9 +413,9 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Trait contracts and bounds for generic code
-   ([doc/inference.md](doc/inference.md), [doc/traits.md](doc/traits.md)); generic type
-   declarations are live.
+1. Error-flow completion and foreign-call error unions
+   ([doc/errors.md](doc/errors.md), [doc/inference.md](doc/inference.md)); traits,
+   interfaces, and generic type declarations are live.
 2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
    imports.
 3. Standard library v0 (collections, text, IO/time, errors, testing helpers).
