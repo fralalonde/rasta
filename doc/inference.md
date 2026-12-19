@@ -9,7 +9,8 @@ statically knowable mistakes become located compile errors with expected/got typ
 ```text
 Type   ::= Int | Float | Bool | Text | ()
          | Err<E>                      // error wrapper
-         | EnumName | UnionName | StructName | (Type, ...) | StructName { f: Type, ... }
+         | EnumName[<Type, ...>] | UnionName[<Type, ...>] | StructName[<Type, ...>]
+         | (Type, ...) | StructName { f: Type, ... }
          | A | B                       // anonymous union, inline
          | ref Type                    // explicit reference
          | Type "->" Type              // fn
@@ -28,6 +29,13 @@ Type   ::= Int | Float | Bool | Text | ()
   `T1 -> ... -> Tn -> Name`; declaration order gives ordinal. Its companion ordered enum is
   `Name.Tag`, and `discriminant : Name -> Name.Tag` maps a value to the active tag.
 - Structs nominal closed field sets (no inheritance); tuples structural positional.
+- Generic `struct`/`union`/`enum` declarations carry rigid parameter placeholders in
+  their field/payload templates (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`).
+  An annotation `Box<Int>` or `Option<Text>` resolves to a `Named` type with arguments;
+  arity must match the declaration. Constructors, struct literals, field projections, and
+  pattern payloads substitute parameters with fresh inference variables (or the concrete
+  arguments from the subject/annotation), so applications infer and check like generic
+  functions. Runtime erases arguments and keeps nominal tags.
 - Unions anonymous structural sums; rules in [unions.md](unions.md).
 - Traits bound generic parameters and are monomorphized; interfaces are explicit dynamic
   handle types. See [traits.md](traits.md). No inheritance hierarchy outside `A <: A | B`
@@ -51,7 +59,14 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
 - `enum` declaration introduces nominal type `Name` and fixed bindings for each variant
   (`Name.Variant : Name`); `ord : Name -> Int`; `succ`/`pred : Name -> Name`.
 - `struct` declaration introduces nominal constructor `Name { f: T, ... } -> Name` and
-  field projections `Name.f : Name -> T`. Literal checks exact fields.
+  field projections `Name.f : Name -> T`. Literal checks exact fields. Generic struct
+  literals instantiate parameters with fresh vars and infer the result arguments from
+  field values and expected types.
+- `union` declaration templates substitute type parameters per constructor use and per
+  matched subject; missing payload/arity errors use the instantiated declaration.
+- Generic declaration instantiation is shallow for inference: fresh vars live in argument
+  positions of `Named` types, participate in unification/generalization/occurs checks, and
+  are replaced when annotated or constrained by values.
 - Tuple literal `(e1, ..., en)` → `(T1, ..., Tn)`; `.i` projection requires literal index < n.
   `()` is the unit value, not a zero-tuple.
 - `return expr` gives `()` in statement position; `return` participates in function return type.
@@ -128,6 +143,9 @@ are checked statically.
 - [x] Builtin schemes + numeric promotion rules
 - [x] Enum/struct/tuple nominal/structural checking
 - [x] Anonymous union join/subtyping + `is` narrowing
+- [x] Generic type declarations (`struct`/`union`/`enum` type parameters), template
+  substitution, arity checks, inferred constructor/field/pattern instantiation, and
+  instantiated coverage
 - [ ] Trait bounds / interface coercion checking (syntax reserved)
 - [x] Declared `union` declarations, payload constructors, companion tag enums, `discriminant`
 - [x] Postfix `!` unwrap type removal and runtime behavior

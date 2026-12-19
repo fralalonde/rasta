@@ -113,11 +113,13 @@ public final class TypeChecker {
         Type.Named type;
         EnumDeclNode node;
         List<String> variants;
+        List<Type.Param> typeParams = new ArrayList<>();
     }
 
     private static final class StructInfo {
         Type.Named type;
         StructDeclNode node;
+        List<Type.Param> typeParams = new ArrayList<>();
         List<String> fieldNames = new ArrayList<>();
         List<Type> fieldTypes = new ArrayList<>();
         Map<String, Type> fieldMap = new LinkedHashMap<>();
@@ -127,6 +129,7 @@ public final class TypeChecker {
         Type.Named type;
         Type.Named tagType;
         UnionDeclNode node;
+        List<Type.Param> typeParams = new ArrayList<>();
         List<String> variants = new ArrayList<>();
         Map<String, List<Type>> payloadTypes = new LinkedHashMap<>();
     }
@@ -180,28 +183,33 @@ public final class TypeChecker {
                 if (namedTypes.containsKey(decl.name())) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
-                Type.Named type = new Type.Named(decl.name(), Type.Kind.ENUM);
+                List<Type.Param> params = declaredTypeParams(decl, decl.name(), decl.typeParams());
+                Type.Named type = templateNamed(decl.name(), Type.Kind.ENUM, params);
                 namedTypes.put(decl.name(), type);
                 EnumInfo info = new EnumInfo();
                 info.type = type;
                 info.node = decl;
                 info.variants = List.of(decl.variants());
+                info.typeParams = params;
                 enums.put(decl.name(), info);
                 scope.define(decl.name(),
                         new Binding(decl.name(), Scheme.mono(new Type.Meta(type, Type.Kind.ENUM)), false));
+                Scheme variantScheme = genericValueScheme(type, params);
                 for (String variant : decl.variants()) {
                     scope.define(variant,
-                            new Binding(variant, Scheme.mono(type), false));
+                            new Binding(variant, variantScheme, false));
                 }
             } else if (statement instanceof StructDeclNode decl) {
                 if (namedTypes.containsKey(decl.name())) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
-                Type.Named type = new Type.Named(decl.name(), Type.Kind.STRUCT);
+                List<Type.Param> params = declaredTypeParams(decl, decl.name(), decl.typeParams());
+                Type.Named type = templateNamed(decl.name(), Type.Kind.STRUCT, params);
                 namedTypes.put(decl.name(), type);
                 StructInfo info = new StructInfo();
                 info.type = type;
                 info.node = decl;
+                info.typeParams = params;
                 structs.put(decl.name(), info);
                 structList.add(info);
                 scope.define(decl.name(),
@@ -210,11 +218,13 @@ public final class TypeChecker {
                 if (namedTypes.containsKey(decl.name())) {
                     throw error(decl, "duplicate type declaration: " + decl.name());
                 }
-                Type.Named type = new Type.Named(decl.name(), Type.Kind.UNION);
+                List<Type.Param> params = declaredTypeParams(decl, decl.name(), decl.typeParams());
+                Type.Named type = templateNamed(decl.name(), Type.Kind.UNION, params);
                 namedTypes.put(decl.name(), type);
                 UnionInfo info = new UnionInfo();
                 info.type = type;
                 info.node = decl;
+                info.typeParams = params;
                 for (rasta.lang.RastaUnionVariant variant : decl.variants()) {
                     info.variants.add(variant.name());
                     info.payloadTypes.put(variant.name(), new ArrayList<>());
@@ -238,15 +248,17 @@ public final class TypeChecker {
         for (ExprNode statement : statements) {
             if (statement instanceof StructDeclNode decl) {
                 StructInfo info = structs.get(decl.name());
+                Map<String, Type.Param> paramScope = paramScope(info.typeParams);
                 TypeSyntax[] syntaxes = decl.fieldTypeSyntaxes();
                 for (int i = 0; i < decl.fieldNames().length; i++) {
-                    Type fieldType = resolveType(syntaxes[i], false);
+                    Type fieldType = resolveType(syntaxes[i], false, paramScope);
                     info.fieldNames.add(decl.fieldNames()[i]);
                     info.fieldTypes.add(fieldType);
                     info.fieldMap.put(decl.fieldNames()[i], fieldType);
                 }
             } else if (statement instanceof UnionDeclNode decl) {
                 UnionInfo info = unions.get(decl.name());
+                Map<String, Type.Param> paramScope = paramScope(info.typeParams);
                 List<List<TypeSyntax>> allPayloads = decl.variantPayloadTypes();
                 if (allPayloads == null) {
                     continue;
@@ -255,12 +267,69 @@ public final class TypeChecker {
                     String name = decl.variants().get(i).name();
                     List<Type> resolved = new ArrayList<>();
                     for (TypeSyntax syntax : allPayloads.get(i)) {
-                        resolved.add(resolveType(syntax, false));
+                        resolved.add(resolveType(syntax, false, paramScope));
                     }
                     info.payloadTypes.put(name, resolved);
                 }
             }
         }
+    }
+
+    private List<Type.Param> declaredTypeParams(ExprNode decl, String declName, String[] names) {
+        List<Type.Param> params = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (names != null) {
+            for (String name : names) {
+                if (!seen.add(name)) {
+                    throw error(decl, "duplicate type parameter: " + name);
+                }
+                if (isPredefinedTypeName(name)) {
+                    throw error(decl, "type parameter cannot use builtin type name: " + name);
+                }
+                if (name.equals(declName)) {
+                    throw error(decl, "type parameter cannot have the type name: " + name);
+                }
+                params.add(new Type.Param(name));
+            }
+        }
+        return params;
+    }
+
+    private boolean isPredefinedTypeName(String name) {
+        return switch (name) {
+            case "Int", "Float", "Bool", "Text", "Fn", "Dynamic", "Any", "Never", "Err",
+                    "Atomic", "Channel", "Reflection", "JavaClass", "JavaObject", "Foreign" ->
+                    true;
+            default -> false;
+        };
+    }
+
+    private Type.Named templateNamed(String name, Type.Kind kind, List<Type.Param> params) {
+        List<Type> args = new ArrayList<>();
+        args.addAll(params);
+        return new Type.Named(name, kind, args);
+    }
+
+    private Map<String, Type.Param> paramScope(List<Type.Param> params) {
+        Map<String, Type.Param> scope = new LinkedHashMap<>();
+        for (Type.Param param : params) {
+            scope.put(param.name, param);
+        }
+        return scope;
+    }
+
+    private Scheme genericValueScheme(Type.Named template, List<Type.Param> params) {
+        if (params.isEmpty()) {
+            return Scheme.mono(template);
+        }
+        List<Type.Var> vars = new ArrayList<>();
+        IdentityHashMap<Type.Param, Type> mapping = new IdentityHashMap<>();
+        for (Type.Param param : params) {
+            Type.Var var = freshVar();
+            vars.add(var);
+            mapping.put(param, var);
+        }
+        return new Scheme(vars, substituteParams(template, mapping));
     }
 
     private void precollectFunctions(ExprNode[] statements, Env scope) {
@@ -325,6 +394,19 @@ public final class TypeChecker {
         type = prune(type);
         if (type instanceof Type.Var) {
             return type;
+        }
+        if (type instanceof Type.Named named) {
+            if (named.args.isEmpty()) {
+                return named;
+            }
+            List<Type> args = new ArrayList<>(named.args.size());
+            boolean changed = false;
+            for (Type arg : named.args) {
+                Type simplified = simplify(arg);
+                changed |= simplified != arg;
+                args.add(simplified);
+            }
+            return changed ? new Type.Named(named.name, named.kind, args) : named;
         }
         if (type instanceof Type.TupleType tuple) {
             List<Type> items = new ArrayList<>(tuple.items.size());
@@ -443,7 +525,19 @@ public final class TypeChecker {
             return true;
         }
         if (a instanceof Type.Named na && b instanceof Type.Named nb) {
-            return na.kind == nb.kind && na.name.equals(nb.name);
+            if (na.kind != nb.kind || !na.name.equals(nb.name)
+                    || na.args.size() != nb.args.size()) {
+                return false;
+            }
+            for (int i = 0; i < na.args.size(); i++) {
+                if (!sameTypeNoBind(na.args.get(i), nb.args.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (a instanceof Type.Param pa && b instanceof Type.Param pb) {
+            return pa == pb;
         }
         if (a instanceof Type.Meta ma && b instanceof Type.Meta mb) {
             return ma.kind == mb.kind && sameTypeNoBind(ma.target, mb.target);
@@ -521,7 +615,20 @@ public final class TypeChecker {
     private String format(Type type) {
         type = simplify(type);
         if (type instanceof Type.Named named) {
-            return named.name;
+            if (named.args.isEmpty()) {
+                return named.name;
+            }
+            StringBuilder sb = new StringBuilder(named.name).append('<');
+            for (int i = 0; i < named.args.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append(format(named.args.get(i)));
+            }
+            return sb.append('>').toString();
+        }
+        if (type instanceof Type.Param param) {
+            return param.name;
         }
         if (type instanceof Type.Meta meta) {
             return meta.target.name;
@@ -646,9 +753,21 @@ public final class TypeChecker {
     }
 
     private Type resolveType(TypeSyntax syntax, boolean allowErrWildcard) {
+        return resolveType(syntax, allowErrWildcard, Map.of());
+    }
+
+    private Type resolveType(TypeSyntax syntax, boolean allowErrWildcard,
+            Map<String, Type.Param> typeParams) {
         if (syntax instanceof TypeSyntax.Named named) {
             String name = named.name();
             List<TypeSyntax> args = named.args();
+            Type.Param param = typeParams.get(name);
+            if (param != null) {
+                if (!args.isEmpty()) {
+                    throw error(named, "type parameter " + name + " does not take type arguments");
+                }
+                return param;
+            }
             switch (name) {
                 case "Int":
                     requireNoArgs(named, args);
@@ -679,7 +798,7 @@ public final class TypeChecker {
                     if (args.size() != 1) {
                         throw error(named, "Err takes one payload type: Err<Text>");
                     }
-                    return new Type.ErrType(resolveType(args.get(0), false));
+                    return new Type.ErrType(resolveType(args.get(0), false, typeParams));
                 case "Atomic":
                     requireNoArgs(named, args);
                     return Type.ATOMIC;
@@ -701,8 +820,20 @@ public final class TypeChecker {
             }
             Type.Named registered = namedTypes.get(name);
             if (registered != null) {
-                requireNoArgs(named, args);
-                return registered;
+                int expected = registered.args.size();
+                if (expected == 0) {
+                    requireNoArgs(named, args);
+                    return registered;
+                }
+                if (args.size() != expected) {
+                    throw error(named, "type " + name + " wants " + expected
+                            + " type arguments, got " + args.size());
+                }
+                List<Type> resolvedArgs = new ArrayList<>();
+                for (TypeSyntax arg : args) {
+                    resolvedArgs.add(resolveType(arg, allowErrWildcard, typeParams));
+                }
+                return new Type.Named(registered.name, registered.kind, resolvedArgs);
             }
             if (looksExceptionType(name)) {
                 requireNoArgs(named, args);
@@ -722,24 +853,24 @@ public final class TypeChecker {
         if (syntax instanceof TypeSyntax.Tuple tuple) {
             List<Type> items = new ArrayList<>();
             for (TypeSyntax item : tuple.items()) {
-                items.add(resolveType(item, allowErrWildcard));
+                items.add(resolveType(item, allowErrWildcard, typeParams));
             }
             return new Type.TupleType(items);
         }
         if (syntax instanceof TypeSyntax.Union union) {
             List<Type> members = new ArrayList<>();
             for (TypeSyntax member : union.members()) {
-                members.add(resolveType(member, allowErrWildcard));
+                members.add(resolveType(member, allowErrWildcard, typeParams));
             }
             return makeUnion(members);
         }
         if (syntax instanceof TypeSyntax.Function fn) {
-            Type from = resolveType(fn.from(), allowErrWildcard);
-            Type to = resolveType(fn.to(), false);
+            Type from = resolveType(fn.from(), allowErrWildcard, typeParams);
+            Type to = resolveType(fn.to(), false, typeParams);
             return new Type.FnType(List.of(from), to);
         }
         if (syntax instanceof TypeSyntax.Ref ref) {
-            return new Type.RefType(resolveType(ref.inner(), allowErrWildcard));
+            return new Type.RefType(resolveType(ref.inner(), allowErrWildcard, typeParams));
         }
         throw error(syntax, "unknown type syntax: " + syntax.format());
     }
@@ -766,7 +897,11 @@ public final class TypeChecker {
             out.add(v);
             return;
         }
-        if (type instanceof Type.TupleType tuple) {
+        if (type instanceof Type.Named named) {
+            for (Type arg : named.args) {
+                collectFreeVars(arg, out);
+            }
+        } else if (type instanceof Type.TupleType tuple) {
             for (Type item : tuple.items) {
                 collectFreeVars(item, out);
             }
@@ -836,6 +971,16 @@ public final class TypeChecker {
             Type.Var mapped = mapping.get(v);
             return mapped != null ? mapped : v;
         }
+        if (type instanceof Type.Named named) {
+            if (named.args.isEmpty()) {
+                return named;
+            }
+            List<Type> args = new ArrayList<>();
+            for (Type arg : named.args) {
+                args.add(replaceVars(arg, mapping));
+            }
+            return new Type.Named(named.name, named.kind, args);
+        }
         if (type instanceof Type.TupleType tuple) {
             List<Type> items = new ArrayList<>();
             for (Type item : tuple.items) {
@@ -867,6 +1012,141 @@ public final class TypeChecker {
             return new Type.BoundBuiltinType(bound.name, replaceVars(bound.receiver, mapping));
         }
         return type;
+    }
+
+    private Type substituteParams(Type type, IdentityHashMap<Type.Param, Type> mapping) {
+        if (mapping.isEmpty()) {
+            return type;
+        }
+        type = prune(type);
+        if (type instanceof Type.Param param) {
+            Type replacement = mapping.get(param);
+            return replacement != null ? replacement : param;
+        }
+        if (type instanceof Type.Named named) {
+            if (named.args.isEmpty()) {
+                return named;
+            }
+            List<Type> args = new ArrayList<>();
+            boolean changed = false;
+            for (Type arg : named.args) {
+                Type substituted = substituteParams(arg, mapping);
+                changed |= substituted != arg;
+                args.add(substituted);
+            }
+            return changed ? new Type.Named(named.name, named.kind, args) : named;
+        }
+        if (type instanceof Type.TupleType tuple) {
+            List<Type> items = new ArrayList<>();
+            boolean changed = false;
+            for (Type item : tuple.items) {
+                Type substituted = substituteParams(item, mapping);
+                changed |= substituted != item;
+                items.add(substituted);
+            }
+            return changed ? new Type.TupleType(items) : tuple;
+        }
+        if (type instanceof Type.FnType fn) {
+            List<Type> params = new ArrayList<>();
+            boolean changed = false;
+            for (Type param : fn.params) {
+                Type substituted = substituteParams(param, mapping);
+                changed |= substituted != param;
+                params.add(substituted);
+            }
+            Type result = substituteParams(fn.result, mapping);
+            changed |= result != fn.result;
+            return changed ? new Type.FnType(params, result) : fn;
+        }
+        if (type instanceof Type.ErrType err) {
+            if (err.payload == null) {
+                return err;
+            }
+            Type payload = substituteParams(err.payload, mapping);
+            return payload == err.payload ? err : new Type.ErrType(payload);
+        }
+        if (type instanceof Type.UnionType union) {
+            List<Type> members = new ArrayList<>();
+            boolean changed = false;
+            for (Type member : union.members) {
+                Type substituted = substituteParams(member, mapping);
+                changed |= substituted != member;
+                members.add(substituted);
+            }
+            return changed ? new Type.UnionType(members) : union;
+        }
+        if (type instanceof Type.RefType ref) {
+            Type inner = substituteParams(ref.inner, mapping);
+            return inner == ref.inner ? ref : new Type.RefType(inner);
+        }
+        if (type instanceof Type.BoundBuiltinType bound) {
+            Type receiver = substituteParams(bound.receiver, mapping);
+            return receiver == bound.receiver ? bound
+                    : new Type.BoundBuiltinType(bound.name, receiver);
+        }
+        if (type instanceof Type.Meta meta) {
+            Type target = substituteParams(meta.target, mapping);
+            return target == meta.target || !(target instanceof Type.Named named)
+                    ? meta : new Type.Meta(named, meta.kind);
+        }
+        return type;
+    }
+
+    private IdentityHashMap<Type.Param, Type> freshParamMapping(List<Type.Param> params) {
+        IdentityHashMap<Type.Param, Type> mapping = new IdentityHashMap<>();
+        for (Type.Param param : params) {
+            mapping.put(param, freshVar());
+        }
+        return mapping;
+    }
+
+    private IdentityHashMap<Type.Param, Type> paramMappingFor(Type.Named instance,
+            List<Type.Param> params) {
+        IdentityHashMap<Type.Param, Type> mapping = new IdentityHashMap<>();
+        if (instance.args.size() == params.size()) {
+            for (int i = 0; i < params.size(); i++) {
+                mapping.put(params.get(i), instance.args.get(i));
+            }
+        } else if (!params.isEmpty()) {
+            for (Type.Param param : params) {
+                mapping.put(param, freshVar());
+            }
+        }
+        return mapping;
+    }
+
+    private List<Type> substituteParams(List<Type> types,
+            IdentityHashMap<Type.Param, Type> mapping) {
+        List<Type> result = new ArrayList<>(types.size());
+        for (Type type : types) {
+            result.add(substituteParams(type, mapping));
+        }
+        return result;
+    }
+
+    private IdentityHashMap<Type.Param, Type> patternParamMapping(Type subject, String typeName,
+            Type.Kind kind, List<Type.Param> params) {
+        Type.Named named = firstNamedMember(subject, typeName, kind);
+        if (named != null) {
+            return paramMappingFor(named, params);
+        }
+        return freshParamMapping(params);
+    }
+
+    private Type.Named firstNamedMember(Type subject, String typeName, Type.Kind kind) {
+        subject = simplify(subject);
+        if (subject instanceof Type.Named named) {
+            return named.name.equals(typeName) && named.kind == kind ? named : null;
+        }
+        if (subject instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                Type.Named found = firstNamedMember(member, typeName, kind);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private boolean satisfiesConstraint(String constraint, Type type) {
@@ -917,7 +1197,13 @@ public final class TypeChecker {
         if (type instanceof Type.Var) {
             return false;
         }
-        if (type instanceof Type.TupleType tuple) {
+        if (type instanceof Type.Named named) {
+            for (Type arg : named.args) {
+                if (occurs(needle, arg)) {
+                    return true;
+                }
+            }
+        } else if (type instanceof Type.TupleType tuple) {
             for (Type item : tuple.items) {
                 if (occurs(needle, item)) {
                     return true;
@@ -997,7 +1283,21 @@ public final class TypeChecker {
             return;
         }
         if (a instanceof Type.Named na && b instanceof Type.Named nb) {
-            if (na.kind == nb.kind && na.name.equals(nb.name)) {
+            if (na.kind != nb.kind || !na.name.equals(nb.name)
+                    || na.args.size() != nb.args.size()) {
+                throw mismatchError(a, b, line, col, context);
+            }
+            for (int i = 0; i < na.args.size(); i++) {
+                try {
+                    unify(na.args.get(i), nb.args.get(i), line, col, context);
+                } catch (RastaTypeException e) {
+                    throw mismatchError(a, b, line, col, context);
+                }
+            }
+            return;
+        }
+        if (a instanceof Type.Param pa && b instanceof Type.Param pb) {
+            if (pa == pb) {
                 return;
             }
             throw mismatchError(a, b, line, col, context);
@@ -1094,10 +1394,17 @@ public final class TypeChecker {
             return true;
         }
         if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
-            if (na.kind == ne.kind && na.name.equals(ne.name)) {
+            if (na.kind == ne.kind && na.name.equals(ne.name)
+                    && na.args.size() == ne.args.size()) {
+                for (int i = 0; i < na.args.size(); i++) {
+                    if (!isSubtype(na.args.get(i), ne.args.get(i))) {
+                        return false;
+                    }
+                }
                 return true;
             }
-            return na.kind == Type.Kind.INT && ne.kind == Type.Kind.FLOAT;
+            return na.args.isEmpty() && ne.args.isEmpty()
+                    && na.kind == Type.Kind.INT && ne.kind == Type.Kind.FLOAT;
         }
         if (actual instanceof Type.UnitType && expected instanceof Type.UnitType) {
             return true;
@@ -1150,7 +1457,13 @@ public final class TypeChecker {
         if (type instanceof Type.Var) {
             return true;
         }
-        if (type instanceof Type.TupleType tuple) {
+        if (type instanceof Type.Named named) {
+            for (Type arg : named.args) {
+                if (containsUnboundVar(arg)) {
+                    return true;
+                }
+            }
+        } else if (type instanceof Type.TupleType tuple) {
             for (Type item : tuple.items) {
                 if (containsUnboundVar(item)) {
                     return true;
@@ -1193,7 +1506,16 @@ public final class TypeChecker {
             return true;
         }
         if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
-            return na.kind == ne.kind;
+            if (na.kind != ne.kind || !na.name.equals(ne.name)
+                    || na.args.size() != ne.args.size()) {
+                return false;
+            }
+            for (int i = 0; i < na.args.size(); i++) {
+                if (!shapeCompatible(na.args.get(i), ne.args.get(i))) {
+                    return false;
+                }
+            }
+            return true;
         }
         if (actual instanceof Type.TupleType ta && expected instanceof Type.TupleType tb) {
             return ta.items.size() == tb.items.size();
@@ -1260,10 +1582,25 @@ public final class TypeChecker {
             return;
         }
         if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
-            if (na.kind == ne.kind && na.name.equals(ne.name)) {
+            if (na.kind == ne.kind && na.name.equals(ne.name)
+                    && na.args.size() == ne.args.size()) {
+                for (int i = 0; i < na.args.size(); i++) {
+                    try {
+                        checkSubtype(na.args.get(i), ne.args.get(i), line, col, context);
+                    } catch (RastaTypeException e) {
+                        throw mismatchError(actual, expected, line, col, context);
+                    }
+                }
                 return;
             }
-            if (na.kind == Type.Kind.INT && ne.kind == Type.Kind.FLOAT) {
+            if (na.args.isEmpty() && ne.args.isEmpty()
+                    && na.kind == Type.Kind.INT && ne.kind == Type.Kind.FLOAT) {
+                return;
+            }
+            throw mismatchError(actual, expected, line, col, context);
+        }
+        if (actual instanceof Type.Param pa && expected instanceof Type.Param pb) {
+            if (pa == pb) {
                 return;
             }
             throw mismatchError(actual, expected, line, col, context);
@@ -1362,15 +1699,24 @@ public final class TypeChecker {
             return true;
         }
         if (a instanceof Type.Named na && b instanceof Type.Named nb) {
+            if (na.kind != nb.kind || !na.name.equals(nb.name)
+                    || na.args.size() != nb.args.size()) {
+                return false;
+            }
+            for (int i = 0; i < na.args.size(); i++) {
+                if (!eqCompatible(na.args.get(i), nb.args.get(i))) {
+                    return false;
+                }
+            }
             if (na.kind == Type.Kind.ENUM || nb.kind == Type.Kind.ENUM) {
-                return na.kind == nb.kind && na.name.equals(nb.name);
+                return true;
             }
             boolean aNum = na.kind == Type.Kind.INT || na.kind == Type.Kind.FLOAT;
             boolean bNum = nb.kind == Type.Kind.INT || nb.kind == Type.Kind.FLOAT;
             if (aNum && bNum) {
                 return true;
             }
-            return na.kind == nb.kind && na.name.equals(nb.name);
+            return true;
         }
         if (a instanceof Type.TupleType ta && b instanceof Type.TupleType tb) {
             if (ta.items.size() != tb.items.size()) {
@@ -2540,7 +2886,9 @@ public final class TypeChecker {
             if (named.kind == Type.Kind.STRUCT) {
                 StructInfo info = structs.get(named.name);
                 if (info != null && info.fieldMap.containsKey(name)) {
-                    return info.fieldMap.get(name);
+                    Type fieldType = substituteParams(info.fieldMap.get(name),
+                            paramMappingFor(named, info.typeParams));
+                    return simplify(fieldType);
                 }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
@@ -2638,11 +2986,14 @@ public final class TypeChecker {
                         return new Type.Meta(info.tagType, Type.Kind.ENUM);
                     }
                     if (info.payloadTypes.containsKey(name)) {
-                        List<Type> payload = info.payloadTypes.get(name);
+                        IdentityHashMap<Type.Param, Type> mapping =
+                                freshParamMapping(info.typeParams);
+                        Type resultType = simplify(substituteParams(info.type, mapping));
+                        List<Type> payload = substituteParams(info.payloadTypes.get(name), mapping);
                         if (payload.isEmpty()) {
-                            return info.type;
+                            return resultType;
                         }
-                        return new Type.FnType(payload, info.type);
+                        return new Type.FnType(payload, resultType);
                     }
                 }
                 Type method = tryBoundMethod(field, env, base);
@@ -2654,7 +3005,12 @@ public final class TypeChecker {
             if (meta.kind == Type.Kind.ENUM) {
                 EnumInfo info = enums.get(meta.target.name);
                 if (info != null && info.variants.contains(name)) {
-                    return meta.target;
+                    if (info.typeParams.isEmpty()) {
+                        return meta.target;
+                    }
+                    IdentityHashMap<Type.Param, Type> mapping =
+                            freshParamMapping(info.typeParams);
+                    return simplify(substituteParams(info.type, mapping));
                 }
                 Type method = tryBoundMethod(field, env, base);
                 if (method != null) {
@@ -2791,6 +3147,8 @@ public final class TypeChecker {
         if (info == null) {
             throw error(literal, literal.typeName() + " is not a struct");
         }
+        IdentityHashMap<Type.Param, Type> mapping = freshParamMapping(info.typeParams);
+        Type resultType = simplify(substituteParams(info.type, mapping));
         Set<String> provided = new HashSet<>();
         String[] names = literal.fieldNames();
         ExprNode[] values = literal.values();
@@ -2800,7 +3158,7 @@ public final class TypeChecker {
                 throw error(values[i], "struct " + info.type.name + " has no field " + fieldName);
             }
             provided.add(fieldName);
-            Type expected = info.fieldMap.get(fieldName);
+            Type expected = substituteParams(info.fieldMap.get(fieldName), mapping);
             Type actual = inferExpr(values[i], env, ctx);
             checkSubtype(actual, expected, values[i].line(), values[i].column(),
                     "field " + fieldName + " of " + info.type.name);
@@ -2815,7 +3173,7 @@ public final class TypeChecker {
             throw error(literal, "struct " + info.type.name + " misses fields: "
                     + String.join(", ", missing));
         }
-        return info.type;
+        return simplify(resultType);
     }
 
     // ------------------------------------------------------------------
@@ -2926,13 +3284,15 @@ public final class TypeChecker {
                     if (info == null) {
                         return null;
                     }
+                    IdentityHashMap<Type.Param, Type> mapping =
+                            paramMappingFor(named, info.typeParams);
                     List<PatternCoverage.Ctor> result = new ArrayList<>();
                     for (String variant : info.variants) {
                         List<Type> payload = info.payloadTypes.get(variant);
                         List<Type> payloadTypes = new ArrayList<>();
                         if (payload != null) {
                             for (Type item : payload) {
-                                payloadTypes.add(simplify(item));
+                                payloadTypes.add(simplify(substituteParams(item, mapping)));
                             }
                         }
                         result.add(new PatternCoverage.Ctor(
@@ -2946,9 +3306,11 @@ public final class TypeChecker {
                     if (info == null) {
                         return null;
                     }
+                    IdentityHashMap<Type.Param, Type> mapping =
+                            paramMappingFor(named, info.typeParams);
                     List<Type> fieldTypes = new ArrayList<>();
                     for (Type item : info.fieldTypes) {
-                        fieldTypes.add(simplify(item));
+                        fieldTypes.add(simplify(substituteParams(item, mapping)));
                     }
                     return List.of(new PatternCoverage.Ctor(
                             "struct:" + named.name, null, fieldTypes, info.fieldNames,
@@ -3203,13 +3565,16 @@ public final class TypeChecker {
             if (info == null) {
                 throw error(struct, "unknown struct type in pattern: " + struct.typeName());
             }
+            IdentityHashMap<Type.Param, Type> mapping = patternParamMapping(
+                    subject, info.type.name, Type.Kind.STRUCT, info.typeParams);
             for (RastaPattern.Field field : struct.fields()) {
                 Type fieldType = info.fieldMap.get(field.name());
                 if (fieldType == null) {
                     throw error(pattern, "struct " + info.type.name + " has no field "
                             + field.name());
                 }
-                checkPattern(field.pattern(), fieldType, outer, armEnv, boundNames);
+                checkPattern(field.pattern(), substituteParams(fieldType, mapping), outer,
+                        armEnv, boundNames);
             }
             return;
         }
@@ -3252,9 +3617,15 @@ public final class TypeChecker {
                 }
                 UnionInfo unionInfo = unions.get(typeName);
                 if (unionInfo != null) {
-                    List<Type> payload = unionInfo.payloadTypes.get(variantName);
-                    if (payload == null) {
+                    List<Type> templatePayload = unionInfo.payloadTypes.get(variantName);
+                    if (templatePayload == null) {
                         throw error(pattern, "union " + typeName + " has no variant " + variantName);
+                    }
+                    IdentityHashMap<Type.Param, Type> mapping = patternParamMapping(
+                            subject, typeName, Type.Kind.UNION, unionInfo.typeParams);
+                    List<Type> payload = new ArrayList<>();
+                    for (Type item : templatePayload) {
+                        payload.add(simplify(substituteParams(item, mapping)));
                     }
                     int arity = payload.size();
                     int got = args == null ? 0 : args.size();

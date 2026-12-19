@@ -9,17 +9,24 @@ public final class StructDeclNode extends ExprNode {
     private final String[] fieldNames;
     private final String[] fieldTypes;
     private final TypeSyntax[] fieldTypeSyntaxes;
+    private final String[] typeParams;
 
     public StructDeclNode(String name, String[] fieldNames, String[] fieldTypes) {
-        this(name, fieldNames, fieldTypes, null);
+        this(name, fieldNames, fieldTypes, null, new String[0]);
     }
 
     public StructDeclNode(String name, String[] fieldNames, String[] fieldTypes,
             TypeSyntax[] fieldTypeSyntaxes) {
+        this(name, fieldNames, fieldTypes, fieldTypeSyntaxes, new String[0]);
+    }
+
+    public StructDeclNode(String name, String[] fieldNames, String[] fieldTypes,
+            TypeSyntax[] fieldTypeSyntaxes, String[] typeParams) {
         this.name = name;
         this.fieldNames = fieldNames;
         this.fieldTypes = fieldTypes;
         this.fieldTypeSyntaxes = fieldTypeSyntaxes;
+        this.typeParams = typeParams == null ? new String[0] : typeParams;
     }
 
     public String name() {
@@ -36,5 +43,9 @@ public final class StructDeclNode extends ExprNode {
 
     public TypeSyntax[] fieldTypeSyntaxes() {
         return fieldTypeSyntaxes;
+    }
+
+    public String[] typeParams() {
+        return typeParams;
     }
 }

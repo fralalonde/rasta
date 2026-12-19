@@ -2,9 +2,10 @@
 
 Last updated: 2026-12-18
 
-**Current focus:** language core. Pattern exhaustiveness and unreachable-arm diagnostics
-landed for closed subjects; next is generic type declarations and trait constraints.
-Modules design is drafted in [modules.md](modules.md) for review.
+**Current focus:** language core. Pattern exhaustiveness/reachability and generic type
+declarations (`Option<T>`, `Box<T>`, recursive `List<T>`) are live; next are trait/contract
+declarations and bounds for generic code. Modules design is drafted in
+[modules.md](modules.md) for review.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -36,9 +37,10 @@ pattern typing, and located expected/got diagnostics.
   enums, declared unions, structs, tuples, `Err`). Open subjects (`Int`, `Text`,
   untyped parameters, `Dynamic`) keep runtime fallback.
 - [x] Validated release/development installers and rsdk-compatible version directories
-- [ ] Generic type declarations: `struct`, `union`, and `enum` parameters such as
-  `union Option<T> { Some(T), None }`. HM currently gives polymorphic functions, while
-  reusable generic data types are still missing.
+- [x] Generic type declarations: optional `<T, ...>` parameters on `struct`, `union`, and
+  `enum` (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, recursive
+  `union List<T> { Nil, Cons(T, List<T>) }`), parameter template resolution, arity checks,
+  inferred constructor/field/pattern instantiation, and instantiated pattern coverage.
 - [ ] Trait/contract declarations and bounds for generic code (`Eq`, `Ord`, `Show` style),
   then interfaces as explicit dynamic handles. Syntax is reserved today.
 - [ ] Error-flow completion: propagation syntax/semantics beyond postfix catch/unwrap,

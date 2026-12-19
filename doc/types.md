@@ -27,6 +27,13 @@ Defects call `panic(msg)` and unwind to the thread/dread default handler. See
   the binding. No methods, no inheritance. Behavior comes from traits/interfaces.
 - **Enums**: nominal, closed, ordered scalar variants. Values are first-class. See [enums.md](enums.md).
 - **Declared unions**: nominal closed tagged sums with payload variants, declared by `union Name { ... }`. Each union has a companion ordered tag enum `Name.Tag`. See [unions.md](unions.md).
+- **Generic declarations**: `struct`, `union`, and `enum` accept type parameters after the
+  name, e.g. `union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, and
+  `union List<T> { Nil, Cons(T, List<T>) }`. Annotations pass type arguments
+  (`Option<Int>`, `Box<(Int, Text)>`), checked for exact arity. Constructors, struct
+  literals, field access, and patterns instantiate parameters and infer arguments from
+  surrounding expressions and annotations. Parameters are rigid placeholders in templates
+  and erase at runtime; recursive declaration references write their arguments.
 - **Anonymous unions**: inline structural sums `A | B | C` with `is` narrowing. See [unions.md](unions.md).
 - **Values and references**: values are inline by default; `ref T` is reserved for explicit reference types.
 - **Functions**: `T1 -> T2 -> ... -> R`; arity checked at call sites. Generic functions use trait bounds.
@@ -81,9 +88,10 @@ discriminant : forall U:Union. U -> U.Tag   // active variant as companion tag e
 
 Runtime in bootstrap v0: all values above exist and behave as described, including unit
 `()`, `Err(value)` with `.value`, `!` unwrap, declared `union` values, companion tag enums
-via `discriminant`, and panic handling. The static HM checker runs before execution and
-covers inference, let-polymorphism, optional annotations, unions with joins and `is`
-narrowing, patterns, numeric promotion, and helpful located diagnostics. Java interop
-values stay `Dynamic` across the FFI bridge; `?`/`!` behavior follows
+via `discriminant`, generic declaration templates erased at runtime, and panic handling.
+The static HM checker runs before execution and covers inference, let-polymorphism,
+optional annotations, unions with joins and `is` narrowing, patterns, generic declaration
+instantiation and arity checks, numeric promotion, and helpful located diagnostics. Java
+interop values stay `Dynamic` across the FFI bridge; `?`/`!` behavior follows
 [errors.md](errors.md). Trait/interface checking and explicit `ref` values remain
 reserved design surface.

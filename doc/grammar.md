@@ -23,9 +23,10 @@ spawn      = "spawn" block ;
 params     = [ param { "," param } ] ;
 param      = ident [ ":" type ] ;
 
-enumDecl   = "enum" ident "{" ident { "," ident } [ "," ] "}" ;
-structDecl = "struct" ident "{" field { "," field } [ "," ] "}" ;
-unionDecl  = "union" ident "{" variant { "," variant } [ "," ] "}" ;
+enumDecl   = "enum" ident [ typeParams ] "{" ident { "," ident } [ "," ] "}" ;
+structDecl = "struct" ident [ typeParams ] "{" field { "," field } [ "," ] "}" ;
+unionDecl  = "union" ident [ typeParams ] "{" variant { "," variant } [ "," ] "}" ;
+typeParams = "<" ident { "," ident } ">" ;
 variant    = ident [ "(" type { "," type } ")" ] ;
 field      = ident ":" type ;
 
@@ -83,14 +84,24 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - `spawn` only inside `dread { }`. `dread` holds `spawn { }` blocks only.
 - Lambda is `fn(params) { }` (no name). Named `fn` is statement-level.
 - Enum: closed ordered variants; at least one; duplicate or enum-name variant rejected.
-  Variants are immutable bindings in scope and reachable as `Enum.Variant`.
+  Variants are immutable bindings in scope and reachable as `Enum.Variant`. Enums may
+  declare type parameters; each variant value instantiates them.
 - Struct: nominal closed fields; at least one; duplicate rejected. Field types use the type
   syntax (`Int`, `Text`, `Int | Text`, `(Int, Text)`) and are checked statically.
   Struct literal recognized on `IDENT "{" IDENT ":"` lookahead, so `if cond {` still parses.
+- Generic declarations accept optional `<T, U>` type parameters after the name:
+  `union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`,
+  `union List<T> { Nil, Cons(T, List<T>) }`. Declared type names take matching type
+  arguments in annotations (`Option<Int>`, `Box<Box<Int>>`); zero or extra arguments are
+  errors. Type parameters cannot repeat, use builtin type names, or equal the type name.
+  Field and payload templates resolve type parameters in declaration scope; recursive
+  references spell out their arguments (`List<T>`). Runtime type tags erase type arguments.
 - Tuple index chains like `pair.0.1` parse via float-token split (`0.1` after dot → `.0` then `.1`).
 - `union` declares a nominal tagged union. Unit variants are values (`Shape.Point`);
   payload variants are constructor functions (`Shape.Circle(1.5)`). The companion tag enum
-  is `Shape.Tag`; `discriminant(shape)` returns a value of that enum.
+  is `Shape.Tag`; `discriminant(shape)` returns a value of that enum. Constructors, struct
+  literals, field access, and pattern bindings instantiate generic declarations and infer
+  type arguments from concrete arguments, fields, annotations, and match subjects.
 - Postfix `!` unwraps a union result; `Err(...)` becomes a panic. Postfix `?` catches a
   foreign call's RuntimeException as `Err` (checked exceptions already arrive as `Err`).
 - `match` expressions try arms top to bottom with optional `if` guards. Pattern details in

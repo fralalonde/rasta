@@ -6,9 +6,9 @@ import java.util.Set;
 
 /** Static types for the Rasta checker. Type variables use union-find binding. */
 public abstract sealed class Type
-        permits Type.Named, Type.Meta, Type.UnitType, Type.NeverType, Type.DynamicType,
-                Type.Var, Type.TupleType, Type.FnType, Type.ErrType, Type.UnionType,
-                Type.RefType, Type.BuiltinType, Type.BoundBuiltinType {
+        permits Type.Named, Type.Param, Type.Meta, Type.UnitType, Type.NeverType,
+                Type.DynamicType, Type.Var, Type.TupleType, Type.FnType, Type.ErrType,
+                Type.UnionType, Type.RefType, Type.BuiltinType, Type.BoundBuiltinType {
 
     public enum Kind {
         INT, FLOAT, BOOL, TEXT,
@@ -19,10 +19,25 @@ public abstract sealed class Type
     public static final class Named extends Type {
         public final String name;
         public final Kind kind;
+        public final List<Type> args;
 
         public Named(String name, Kind kind) {
+            this(name, kind, List.of());
+        }
+
+        public Named(String name, Kind kind, List<Type> args) {
             this.name = name;
             this.kind = kind;
+            this.args = List.copyOf(args);
+        }
+    }
+
+    /** A rigid type parameter in a generic declaration template, e.g. T in Option<T>. */
+    public static final class Param extends Type {
+        public final String name;
+
+        public Param(String name) {
+            this.name = name;
         }
     }
 

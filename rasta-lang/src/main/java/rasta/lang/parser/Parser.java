@@ -116,6 +116,7 @@ public final class Parser {
     private EnumDeclNode parseEnum() {
         Token start = advance(); // 'enum'
         Token name = expect(Type.IDENT, "enum needs a name");
+        String[] typeParams = parseTypeParams();
         expect(Type.LBRACE, "want '{' after enum " + name.lexeme);
         List<String> variants = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -137,13 +138,15 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close enum " + name.lexeme);
         consumeOptionalSemi();
-        return at(new EnumDeclNode(name.lexeme, variants.toArray(new String[0])), start);
+        return at(new EnumDeclNode(name.lexeme, variants.toArray(new String[0]), typeParams),
+                start);
     }
 
     /** {@code struct Point { x: Int, y: Int }} — nominal closed struct. No inheritance. */
     private StructDeclNode parseStruct() {
         Token start = advance(); // 'struct'
         Token name = expect(Type.IDENT, "struct needs a name");
+        String[] typeParams = parseTypeParams();
         expect(Type.LBRACE, "want '{' after struct " + name.lexeme);
         List<String> fields = new ArrayList<>();
         List<String> types = new ArrayList<>();
@@ -170,13 +173,14 @@ public final class Parser {
         consumeOptionalSemi();
         return at(new StructDeclNode(name.lexeme,
                 fields.toArray(new String[0]), types.toArray(new String[0]),
-                typeSyntaxes.toArray(new TypeSyntax[0])), start);
+                typeSyntaxes.toArray(new TypeSyntax[0]), typeParams), start);
     }
 
     /** {@code union Shape { Point, Circle(Float), Rect(Float, Float) }} — nominal tagged union. */
     private UnionDeclNode parseUnion() {
         Token start = advance(); // 'union'
         Token name = expect(Type.IDENT, "union needs a name");
+        String[] typeParams = parseTypeParams();
         expect(Type.LBRACE, "want '{' after union " + name.lexeme);
         List<RastaUnionVariant> variants = new ArrayList<>();
         List<List<TypeSyntax>> allPayloads = new ArrayList<>();
@@ -213,7 +217,25 @@ public final class Parser {
         }
         expect(Type.RBRACE, "want '}' to close union " + name.lexeme);
         consumeOptionalSemi();
-        return at(new UnionDeclNode(name.lexeme, variants, allPayloads), start);
+        return at(new UnionDeclNode(name.lexeme, variants, allPayloads, typeParams), start);
+    }
+
+    /** Optional declaration type parameters, e.g. {@code <T, U>}. */
+    private String[] parseTypeParams() {
+        if (!match(Type.LT)) {
+            return new String[0];
+        }
+        List<String> params = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        do {
+            Token param = expect(Type.IDENT, "want type parameter name");
+            if (!seen.add(param.lexeme)) {
+                throw error(param, "duplicate type parameter: " + param.lexeme);
+            }
+            params.add(param.lexeme);
+        } while (match(Type.COMMA));
+        expect(Type.GT, "want '>' after type parameters");
+        return params.toArray(new String[0]);
     }
 
     private BlockNode parseBlock() {

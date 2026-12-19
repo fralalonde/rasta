@@ -1,0 +1,29 @@
+union Option<T> { Some(T), None }
+struct Box<T> { value: T }
+union List<T> { Nil, Cons(T, List<T>) }
+
+fn unwrap_or(o: Option<Int>, fallback: Int) -> Int {
+    match o {
+        Option.Some(value) => value,
+        Option.None => fallback,
+    }
+}
+
+fn describe(o: Option<Text>) -> Text {
+    match o {
+        Option.Some(text) => "some " + text,
+        Option.None => "none",
+    }
+}
+
+fn sum(xs: List<Int>) -> Int {
+    match xs {
+        List.Nil => 0,
+        List.Cons(head, tail) => head + sum(tail),
+    }
+}
+
+let boxed = Box { value: 21 };
+print(describe(Option.Some("rasta")));
+print(unwrap_or(Option.None, boxed.value + boxed.value));
+print(sum(List.Cons(1, List.Cons(2, List.Cons(3, List.Nil)))));

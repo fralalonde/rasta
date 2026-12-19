@@ -31,6 +31,13 @@ let r = Shape.Rect(2.0, 3.0);     // multiple payloads
   (`Float`, `Int | Text`, `(Int, Text)`, `Expr`).
 - Recursive declarations work for construction because values are nominal runtime
   references, e.g. `union Expr { Lit(Int), Neg(Expr) }`, `Expr.Neg(Expr.Lit(5))`.
+- Generic unions declare type parameters after the name:
+  `union Option<T> { Some(T), None }`, `union List<T> { Nil, Cons(T, List<T>) }`.
+  Annotations use `Option<Int>` / `List<Text>`; constructors (`Option.Some(1)`),
+  unit variants (`Option.None`), `is` tests, and pattern bindings instantiate and infer
+  type arguments. Recursive payloads write the arguments (`List<T>`). Companion tags stay
+  nominal (`Option.Tag`), and runtime erases generic arguments while keeping the union
+  shape and payload arity.
 
 ### Companion tag enum and `discriminant()`
 
