@@ -30,6 +30,7 @@ public final class TypeChecker {
 
     private final String sourceName;
     private int nextVarId = 1;
+    private int loopDepth = 0;
 
     private final Map<String, Type.Named> namedTypes = new LinkedHashMap<>();
     private final Map<String, EnumInfo> enums = new HashMap<>();
@@ -2174,7 +2175,14 @@ public final class TypeChecker {
             }
             FunctionContext fctx = new FunctionContext(info.name + "." + signature.name,
                     signature.returnType, true);
-            Type bodyType = checkBlock(method.body(), methodEnv, fctx);
+            int savedLoopDepth = loopDepth;
+            Type bodyType;
+            loopDepth = 0;
+            try {
+                bodyType = checkBlock(method.body(), methodEnv, fctx);
+            } finally {
+                loopDepth = savedLoopDepth;
+            }
             checkSubtype(bodyType, signature.returnType, method.body().line(),
                     method.body().column(), "method " + info.name + "." + signature.name);
         }
@@ -2196,7 +2204,14 @@ public final class TypeChecker {
             }
             FunctionContext fctx = new FunctionContext(give.trait.name + "." + signature.name,
                     signature.returnType, true);
-            Type bodyType = checkBlock(method.body(), methodEnv, fctx);
+            int savedLoopDepth = loopDepth;
+            Type bodyType;
+            loopDepth = 0;
+            try {
+                bodyType = checkBlock(method.body(), methodEnv, fctx);
+            } finally {
+                loopDepth = savedLoopDepth;
+            }
             checkSubtype(bodyType, signature.returnType, method.body().line(),
                     method.body().column(), "method " + give.trait.name + "." + signature.name
                             + " for " + give.targetName);
@@ -2231,7 +2246,14 @@ public final class TypeChecker {
             fnEnv.define(name, new Binding(name, Scheme.mono(type), false));
         }
         FunctionContext fctx = new FunctionContext(info.name, info.returnType, info.annotatedReturn);
-        Type bodyType = checkBlock(info.node.body(), fnEnv, fctx);
+        int savedLoopDepth = loopDepth;
+        Type bodyType;
+        loopDepth = 0;
+        try {
+            bodyType = checkBlock(info.node.body(), fnEnv, fctx);
+        } finally {
+            loopDepth = savedLoopDepth;
+        }
         finalizeReturnType(info.name, info.returnType, info.annotatedReturn, fctx.returnTypes,
                 bodyType, info.node.body().line(), info.node.body().column());
     }
@@ -2368,8 +2390,39 @@ public final class TypeChecker {
         }
         if (expr instanceof WhileNode whileNode) {
             checkCondition(whileNode.condition(), env, ctx);
-            checkBlock(whileNode.body(), env, ctx);
+            loopDepth++;
+            try {
+                checkBlock(whileNode.body(), env, ctx);
+            } finally {
+                loopDepth--;
+            }
             return Type.UNIT;
+        }
+        if (expr instanceof ForNode forNode) {
+            Type iterableType = inferExpr(forNode.iterable(), env, ctx);
+            Type elementType = forElementType(iterableType, forNode);
+            Env loopEnv = new Env(env);
+            loopEnv.define(forNode.name(),
+                    new Binding(forNode.name(), Scheme.mono(elementType), false));
+            loopDepth++;
+            try {
+                checkBlock(forNode.body(), loopEnv, ctx);
+            } finally {
+                loopDepth--;
+            }
+            return Type.UNIT;
+        }
+        if (expr instanceof BreakNode breakNode) {
+            if (loopDepth <= 0) {
+                throw error(breakNode, "break outside loop");
+            }
+            return Type.NEVER;
+        }
+        if (expr instanceof ContinueNode continueNode) {
+            if (loopDepth <= 0) {
+                throw error(continueNode, "continue outside loop");
+            }
+            return Type.NEVER;
         }
         if (expr instanceof BlockNode block) {
             return checkBlock(block, env, ctx);
@@ -2397,8 +2450,14 @@ public final class TypeChecker {
             return checkFunctionStatement(decl, env);
         }
         if (expr instanceof DreadNode dread) {
-            for (SpawnNode spawn : dread.spawns()) {
-                checkBlock(spawn.body(), env, ctx);
+            int savedLoopDepth = loopDepth;
+            loopDepth = 0;
+            try {
+                for (SpawnNode spawn : dread.spawns()) {
+                    checkBlock(spawn.body(), env, ctx);
+                }
+            } finally {
+                loopDepth = savedLoopDepth;
             }
             return Type.UNIT;
         }
@@ -2911,7 +2970,14 @@ public final class TypeChecker {
         }
         boolean annotated = lambda.returnType() != null;
         FunctionContext fctx = new FunctionContext("lambda", returnType, annotated);
-        Type bodyType = checkBlock(lambda.body(), lambdaEnv, fctx);
+        int savedLoopDepth = loopDepth;
+        Type bodyType;
+        loopDepth = 0;
+        try {
+            bodyType = checkBlock(lambda.body(), lambdaEnv, fctx);
+        } finally {
+            loopDepth = savedLoopDepth;
+        }
         finalizeReturnType("lambda", returnType, annotated, fctx.returnTypes, bodyType,
                 lambda.body().line(), lambda.body().column());
         return new Type.FnType(paramTypes, returnType);
@@ -4134,6 +4200,80 @@ public final class TypeChecker {
     // ------------------------------------------------------------------
     // Pattern matching
     // ------------------------------------------------------------------
+
+    private Type forElementType(Type iterable, ForNode node) {
+        iterable = simplify(iterable);
+        if (iterable == Type.NEVER || iterable == Type.DYNAMIC) {
+            return iterable;
+        }
+        if (iterable instanceof Type.TupleType tuple) {
+            Type element = Type.NEVER;
+            for (Type item : tuple.items) {
+                element = joinTypes(element, item);
+            }
+            return element;
+        }
+        if (iterable instanceof Type.UnionType union) {
+            Type element = Type.NEVER;
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified instanceof Type.UnitType) {
+                    throw error(node, "for cannot iterate unit in " + format(iterable));
+                }
+                element = joinTypes(element, forElementType(simplified, node));
+            }
+            return element;
+        }
+        TraitMethodInfo nextMethod = null;
+        if (iterable instanceof Type.Var v && v.instance == null && hasTraitBounds(v)) {
+            nextMethod = constrainedTraitMethod(v, "next", node);
+        } else if (iterable instanceof Type.Named named) {
+            if (named.kind == Type.Kind.INTERFACE) {
+                TraitInfo info = traits.get(named.name);
+                if (info != null) {
+                    nextMethod = info.methods.get("next");
+                }
+            } else {
+                nextMethod = concreteTraitMethod(iterable, "next", node);
+            }
+        }
+        if (nextMethod != null) {
+            return iteratorNextElement(nextMethod, node, iterable);
+        }
+        throw error(node, "for cannot iterate " + format(iterable)
+                + ": expected a tuple or a next(self) method returning T | ()");
+    }
+
+    private Type iteratorNextElement(TraitMethodInfo method, ForNode node, Type iterable) {
+        if (!method.tailParamTypes.isEmpty()) {
+            throw error(node, "iterator next wants 0 params besides self, got "
+                    + method.tailParamTypes.size());
+        }
+        Type result = simplify(method.returnType);
+        if (result == Type.DYNAMIC) {
+            return Type.DYNAMIC;
+        }
+        if (result instanceof Type.UnionType union) {
+            boolean sawUnit = false;
+            List<Type> values = new ArrayList<>();
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified instanceof Type.UnitType) {
+                    sawUnit = true;
+                } else {
+                    addUniqueType(values, simplified);
+                }
+            }
+            if (!sawUnit) {
+                throw error(node, "iterator next must return T | (), got " + format(result));
+            }
+            if (values.isEmpty()) {
+                throw error(node, "iterator next must yield a value type, got " + format(result));
+            }
+            return makeUnion(values);
+        }
+        throw error(node, "iterator next must return T | (), got " + format(result));
+    }
 
     private Type inferMatch(MatchNode match, Env env, FunctionContext ctx) {
         Type subject = simplify(inferExpr(match.subject(), env, ctx));

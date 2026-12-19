@@ -1,0 +1,50 @@
+// Loops: while, break, continue, tuple for, and trait iterators.
+
+trait Countdown {
+    fn next(self) -> Int | ();
+}
+
+struct Counter { state: ref Int, limit: Int }
+
+give Countdown for Counter {
+    fn next(self) -> Int | () {
+        let current = self.state.get();
+        if current >= self.limit {
+            ()
+        } else {
+            self.state.set(current + 1);
+            current
+        }
+    }
+}
+
+fn total<T: Countdown>(iter: T) -> Int {
+    mut sum = 0;
+    for value in iter {
+        sum = sum + value;
+    }
+    sum
+}
+
+fn main() {
+    mut i = 0;
+    mut oddSum = 0;
+    while i < 10 {
+        i = i + 1;
+        if i % 2 == 0 { continue; }
+        if i > 7 { break; }
+        oddSum = oddSum + i;
+    }
+    print("odd sum = " + oddSum);
+
+    mut seen = 0;
+    for item in (3, 5, 7, 9) {
+        if item == 5 { continue; }
+        if item == 9 { break; }
+        seen = seen + item;
+    }
+    print("tuple total = " + seen);
+
+    let counter = Counter { state: ref 0, limit: 4 };
+    print("iterator total = " + total(counter));
+}

@@ -88,6 +88,11 @@ public final class Parser {
         if (check(Type.KW_SPAWN)) {
             throw error(current(), "spawn only lives inside dread { }");
         }
+        if (check(Type.IDENT) && "for".equals(current().lexeme)
+                && peek(1).is(Type.IDENT) && peek(2).is(Type.IDENT)
+                && "in".equals(peek(2).lexeme)) {
+            return parseFor();
+        }
         if (check(Type.IDENT) && peek(1).is(Type.EQ)) {
             Token name = advance();
             advance(); // '='
@@ -623,6 +628,14 @@ public final class Parser {
             case KW_WHILE -> {
                 return parseWhile();
             }
+            case KW_BREAK -> {
+                advance();
+                return at(new BreakNode(), t);
+            }
+            case KW_CONTINUE -> {
+                advance();
+                return at(new ContinueNode(), t);
+            }
             case KW_MATCH -> {
                 return parseMatch();
             }
@@ -844,6 +857,20 @@ public final class Parser {
         BlockNode body = parseBlock();
         consumeOptionalSemi();
         return at(new WhileNode(condition, body), start);
+    }
+
+    /** {@code for name in iterable { body }} — contextual for/in keywords. */
+    private ExprNode parseFor() {
+        Token start = advance(); // contextual 'for'
+        Token name = expect(Type.IDENT, "for loop needs a variable name");
+        Token inToken = expect(Type.IDENT, "want 'in' after for variable");
+        if (!"in".equals(inToken.lexeme)) {
+            throw error(inToken, "want 'in' after for variable");
+        }
+        ExprNode iterable = parseExpr();
+        BlockNode body = parseBlock();
+        consumeOptionalSemi();
+        return at(new ForNode(name.lexeme, iterable, body), start);
     }
 
     private ExprNode parseIf() {

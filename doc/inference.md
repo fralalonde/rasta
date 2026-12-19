@@ -62,6 +62,18 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
   accepts any member via subtyping/expected-type check.
 - `if c { a } else { b }` → `c : Bool`; no-else unifies branch with `()`.
   Branch results join: `join(A, B) = A | B` (flattened, deduped) when they differ.
+- `while cond { body }` checks `cond : Bool` and the body for effect; result is `()`.
+  `break` and `continue` yield `Never` inside a loop and report `break outside loop` /
+  `continue outside loop` otherwise. Loop depth resets across functions, lambdas,
+  trait/interface methods, and `dread` spawns.
+- `for name in iterable { body }` binds an immutable, loop-scoped `name`. Tuple iterables
+  join all item types into one element type. Other iterables resolve a trait or interface
+  method `next(self) -> T | ()`: zero parameters besides `self`; the result union must
+  contain `()` and at least one value member, and the element type is the union of those
+  value members. Generic iterable parameters resolve `next` through their trait bounds.
+  Non-iterables and malformed `next` signatures report `for cannot iterate ...`,
+  `iterator next wants 0 params besides self, got ...`, or
+  `iterator next must return T | (), got ...`. Loop result is `()`.
 - Blocks: infer each statement; value = last. Declarations contribute `()`.
 - `enum` declaration introduces nominal type `Name` and fixed bindings for each variant
   (`Name.Variant : Name`); `ord : Name -> Int`; `succ`/`pred : Name -> Name`.
@@ -202,6 +214,9 @@ are checked statically.
 - [x] Optional `let`/`mut`, parameter, return, struct, union, and function annotations
 - [x] Explicit `ref T` cells (`ref expr`, `.get()`, `.set()`), invariant reference typing,
   identity equality, and documented closure/dread sharing rules
+- [x] Loop control and iteration checking: `while`/`for` result typing, immutable scoped loop
+  bindings, `break`/`continue` loop-depth validation and boundary resets, tuple element joins,
+  and iterator `next(self) -> T | ()` protocol/bound diagnostics
 - [ ] JVM bytecode emits erased types
 
 Bootstrap runtime panics remain the safety net for open pattern matches, edge cases

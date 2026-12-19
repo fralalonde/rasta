@@ -2,6 +2,8 @@ package rasta.lang.runtime;
 
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node.Child;
+import rasta.lang.BreakSignal;
+import rasta.lang.ContinueSignal;
 import rasta.lang.RastaValues;
 
 /** Loop while condition is truthy; result is unit. */
@@ -21,7 +23,13 @@ public final class WhileNode extends RastaNode {
     @Override
     public Object execute(VirtualFrame frame) {
         while (condition.executeBoolean(frame)) {
-            body.execute(frame);
+            try {
+                body.execute(frame);
+            } catch (ContinueSignal ignored) {
+                continue;
+            } catch (BreakSignal ignored) {
+                break;
+            }
         }
         return RastaValues.UNIT;
     }

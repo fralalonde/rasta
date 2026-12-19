@@ -17,6 +17,7 @@ stmt       = fnDecl
            | giveDecl
            | ident "=" expr
            | "while" expr block
+           | "for" ident "in" expr block
            | expr
            ;
 
@@ -58,6 +59,7 @@ primary    = INT | FLOAT | STRING | "true" | "false" | "()"
            | "(" tupleItem { "," [ tupleItem ] } ")"
            | "if" expr block [ "else" ( block | ifExpr ) ]
            | "while" expr block
+           | "break" | "continue"
            | "fn" "(" params ")" [ "->" type ] block
            | "match" expr "{" pattern [ "if" expr ] "=>" expr { "," pattern [ "if" expr ] "=>" expr } [ "," ] "}"
            | "return" [ expr ]
@@ -93,6 +95,15 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Newlines are whitespace. Semicolons optional; expression parser stops where no operator fits.
 - `if` chains: `else if` parses as nested `if` expression.
 - `return` with no expression returns `()`.
+- `while` and `for` loops evaluate to `()`. `break` exits the innermost loop and
+  `continue` starts its next iteration; both are primary expressions with type `Never` and
+  report `break outside loop` / `continue outside loop` when no enclosing loop exists in the
+  current function, lambda, method, or `dread` spawn scope.
+- `for name in iterable { body }` binds an immutable loop variable scoped to `body`. Tuples
+  iterate their elements directly. Other iterables expose a trait or interface method
+  `next(self) -> T | ()` taking zero extra parameters; `()` ends iteration and each other
+  result is the loop element. `for` and `in` are contextual identifiers, while `break` and
+  `continue` are keywords. See [language.md](language.md).
 - `()` is the unit literal. `(a, b, ...)` is a tuple, trailing comma allowed, singleton `(a,)`.
   `(expr)` is grouping.
 - `spawn` only inside `dread { }`. `dread` holds `spawn { }` blocks only.
@@ -160,7 +171,7 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
   `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
   not consume them).
-- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is try trait interface give ref`.
+- Keywords: `fn let mut if else while break continue true false dread spawn return enum struct union match is try trait interface give ref`. `for` and `in` are contextual identifiers.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

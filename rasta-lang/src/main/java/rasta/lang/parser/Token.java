@@ -6,7 +6,7 @@ public final class Token {
         IDENT, INT, FLOAT, STRING,
         KW_FN, KW_LET, KW_MUT, KW_IF, KW_ELSE, KW_TRUE, KW_FALSE,
         KW_DREAD, KW_SPAWN, KW_RETURN, KW_ENUM, KW_STRUCT, KW_UNION, KW_MATCH, KW_WHILE,
-        KW_TRY,
+        KW_TRY, KW_BREAK, KW_CONTINUE,
         // Reserved. Not in bootstrap yet.
         KW_REF, KW_TRAIT, KW_INTERFACE, KW_GIVE, KW_IS,
         PLUS, MINUS, STAR, SLASH, PERCENT,

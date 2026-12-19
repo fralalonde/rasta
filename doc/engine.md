@@ -60,9 +60,16 @@ RastaRootNode
   the resolved variant identity and type; a same-type variant mismatch returns false on one
   identity check after warm-up. Duplicate pattern bindings are detected at compile time and
   bindings write slots without re-checking on the hot path.
-- Syntax: `fn`, `let`, `mut`; unit literal `()`; `while cond { body }` loops; enum/struct/
-  union/tuple support; `match` expressions with guards, bindings, literal/tuple/struct/union/
-  enum/`Err` patterns.
+- Syntax: `fn`, `let`, `mut`; unit literal `()`; `while cond { body }` and
+  `for name in iterable { body }` loops with `break`/`continue`; enum/struct/union/tuple
+  support; `match` expressions with guards, bindings, literal/tuple/struct/union/enum/`Err`
+  patterns.
+- Loops: `WhileNode` and `ForNode` catch internal `BreakSignal`/`ContinueSignal`
+  control-flow exceptions from `BreakNode`/`ContinueNode`. `ForNode` iterates tuples
+  directly and otherwise resolves `next(self)` through `FieldNode` and the trait registry,
+  writing each item into a scoped frame slot (`for:name`, stripped by call-stack local
+  reporting). The checker tracks loop depth per function/lambda/method/spawn boundary and
+  validates tuple joins and the `next(self) -> T | ()` iterator protocol before execution.
 - Uniform postfix methods: `FieldNode` resolves fields first, then binds a lexical
   function/builtin as a method with the receiver prepended (`shape.kind()` -> `kind(shape)`).
   Bound methods use lightweight `RastaBoundMethod` objects; postfix `.len()` on `Text` and
@@ -206,7 +213,7 @@ RastaRootNode
    capture and dynamic call-site workloads.
 7. No bytecode generation; `rastac` front-end only. The JVM backend lowers declared unions
    to sealed interfaces with one record per variant; bootstrap uses `RastaUnionValue`.
-8. No lists/maps/loops/imports/destructuring; recursion works.
+8. No lists/maps/imports/destructuring; recursion and while/for loops work.
 9. Closures shared across dreads can mutate captured `mut`; direct spawn assignments
    are snapshot-isolated. Share values across tasks.
 10. KDL subset: no raw strings, no slashdash, no field type checking yet.

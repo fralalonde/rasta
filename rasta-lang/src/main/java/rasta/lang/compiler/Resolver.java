@@ -515,6 +515,15 @@ public final class Resolver {
             RastaNode body = compileScopedBlock(whileNode.body(), scope, position);
             return new WhileNode(condition, body);
         }
+        if (raw instanceof rasta.lang.nodes.ForNode forNode) {
+            return compileFor(forNode, scope, position, plan);
+        }
+        if (raw instanceof rasta.lang.nodes.BreakNode) {
+            return new rasta.lang.runtime.BreakNode();
+        }
+        if (raw instanceof rasta.lang.nodes.ContinueNode) {
+            return new rasta.lang.runtime.ContinueNode();
+        }
         if (raw instanceof rasta.lang.nodes.IfNode ifNode) {
             TruthyNode condition = TruthyNodeGen.create(
                     compileExpr(ifNode.cond(), scope, position, plan), "if");
@@ -641,6 +650,19 @@ public final class Resolver {
             return new UnionDeclNode(decl.name(), decl.variants(), binding.slot);
         }
         throw new RastaPanic("unsupported node: " + raw.getClass().getSimpleName());
+    }
+
+    private RastaNode compileFor(rasta.lang.nodes.ForNode forNode, Scope scope, int position,
+            BlockPlan plan) {
+        RastaNode iterable = compileExpr(forNode.iterable(), scope, position, plan);
+        int slot = scope.frame.allocateSlot("for:" + forNode.name());
+        Binding loopBinding = new Binding(forNode.name(), scope.frame, slot, false);
+        Scope loopScope = new Scope(scope, scope.frame, false, position);
+        loopScope.add(loopBinding, -1);
+        Scope bodyScope = new Scope(loopScope, scope.frame, false, position);
+        BlockPlan bodyPlan = planBlock(forNode.body(), bodyScope);
+        RastaNode body = compileStatements(forNode.body().statements(), bodyScope, bodyPlan);
+        return new rasta.lang.runtime.ForNode(forNode.name(), slot, iterable, body, traitRegistry);
     }
 
     private RastaNode compileGive(rasta.lang.nodes.GiveDeclNode give, Scope scope, int position,

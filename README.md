@@ -41,6 +41,9 @@ fn main() {
 - **Bindings and functions.** `let` binds a value for good; `mut` allows reassignment.
   `fn` defines named functions and lambdas. Closures, recursion, and early `return` work
   naturally.
+- **Loops and iteration.** `while` and `for` support `break` and `continue`; `for` iterates
+  tuples directly and uses a trait/interface `next(self) -> T | ()` protocol for custom
+  iterators.
 - **Errors as values.** `Err<E>` carries an expected failure inside an anonymous union
   such as `T | Err<IOException | ParseError>`. `panic("reason")` unwinds a broken
   invariant straight to the current thread or dread's default panic handler.
@@ -390,7 +393,9 @@ Bootstrap v0 is alive and tested:
   execution engine with lexical frame slots, direct call targets, inline call caches, and
   DSL specializations for arithmetic, calls, closures, pattern matching, and control flow.
 - `let`, `mut`, assignment, shadowing, `fn`, lambdas, closures, recursion, `return`, and
-  `while` loops.
+  `while`/`for` loops with `break`/`continue`.
+- Immutable loop-scoped `for` bindings, tuple element joins with `is`/`match` narrowing, and
+  trait/interface iterator dispatch through `next(self) -> T | ()`.
 - `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
 - Unit `()` as the empty block value, missing-`else` result, and quiet return value.
 - First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
@@ -460,17 +465,13 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Loop control and iteration ergonomics (`break`/`continue`, iterator protocol) plus
-   finalizing the [modules design](doc/modules.md)
-   ([doc/roadmap.md](doc/roadmap.md)); error flow, traits, interfaces, generic type
-   declarations, `ref T` cells, and runtime call stacks are live.
-2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
-   imports.
-3. Standard library v0 (collections, text, IO/time, errors, testing helpers).
-4. Debugger, then [Rust](https://www.rust-lang.org/) native
+1. Modules: finalize the [modules design](doc/modules.md), then implement file-based
+   modules, visibility, imports, and the package graph.
+2. Standard library v0 (collections, text, IO/time, errors, testing helpers).
+3. Debugger, then [Rust](https://www.rust-lang.org/) native
    [FFI](https://en.wikipedia.org/wiki/Foreign_function_interface).
-5. Local actors and supervision, distribution, and versioned modules with hot swap.
-6. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
+4. Local actors and supervision, distribution, and versioned modules with hot swap.
+5. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
    tuning, feeding static types into lowered nodes,
    [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend, and `jah
    test`/dependency management.

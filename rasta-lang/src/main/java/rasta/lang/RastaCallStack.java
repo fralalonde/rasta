@@ -83,6 +83,8 @@ public final class RastaCallStack {
                 name = slotName.substring("param:".length());
             } else if (slotName.startsWith("pattern:")) {
                 name = slotName.substring("pattern:".length());
+            } else if (slotName.startsWith("for:")) {
+                name = slotName.substring("for:".length());
             }
             Object value;
             try {

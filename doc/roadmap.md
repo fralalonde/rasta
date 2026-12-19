@@ -1,12 +1,13 @@
 # Roadmap
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
-**Current focus:** language core. Pattern coverage, generic types (`Option<T>`, `Box<T>`,
-recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow, static foreign-call error
-unions, exhaustive `Err` handling, explicit `ref T` cells, and structured runtime call
-stacks/source spans are live. Next is loop control and iteration ergonomics. Modules
-design is drafted in [modules.md](modules.md) for review.
+**Current focus:** modules. Language core is complete: pattern coverage, generic types
+(`Option<T>`, `Box<T>`, recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow,
+static foreign-call error unions, exhaustive `Err` handling, explicit `ref T` cells,
+structured runtime call stacks/source spans, and loop control/iteration (`break`/`continue`,
+tuple and trait-iterator `for` loops) are live. Next is finalizing [modules.md](modules.md)
+and implementing file-based modules, visibility, imports, and the package graph.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -23,7 +24,7 @@ when measurements or user feedback change it.
 7. **Distribution**
 8. **Versioned modules and hot swap**
 
-## 1. Language core — in progress
+## 1. Language core — complete
 
 The foundation already landed: Hindley-Milner inference, optional annotations,
 let-polymorphism, recursion placeholders, numeric promotion, anonymous unions with joins
@@ -59,13 +60,14 @@ pattern typing, and located expected/got diagnostics.
 - [x] Runtime call stacks and richer diagnostic spans: sourced runtime nodes, structured
   `RastaPanic` locations/frames/locals, Truffle frame capture, CLI stack output, interop
   members for tooling, and dread child frame preservation.
-- [ ] Loop control and iteration ergonomics (`break`/`continue`, iterator protocol) once
-  generic types and traits are available.
+- [x] Loop control and iteration ergonomics: `break`/`continue` in `while`/`for`, immutable
+  loop-scoped bindings, tuple element joins/narrowing, and the trait/interface iterator
+  protocol `next(self) -> T | ()` with generic bound support and located diagnostics.
 
-Exit criterion: generic data types, contracts, error propagation, and flow rules are
+Exit criterion met: generic data types, contracts, error propagation, and flow rules are
 specified and covered by tests, with examples that need no private runtime tricks.
 
-## 2. Modules — design draft
+## 2. Modules — next focus
 
 - [ ] Review and finalize [doc/modules.md](modules.md), covering module identity,
   visibility, imports, cycles, package layout, and the standard-library namespace.

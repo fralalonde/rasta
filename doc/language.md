@@ -155,10 +155,11 @@ let sign = if n < 0 { "neg" } else if n == 0 { "zero" } else { "pos" };
 
 Without `else` and condition false → `()`.
 
-## While
+## Loops
 
-`while condition { body }` repeats while the condition is `Bool` true. The loop value is `()`.
-`return` inside the body returns from the enclosing `fn`.
+`while condition { body }` repeats while the condition is `Bool` true. `for name in iterable {
+body }` binds an immutable loop variable and runs the body once per item. Both loops evaluate
+to `()`. `return` inside the body returns from the enclosing `fn`.
 
 ```rasta
 mut i = 0;
@@ -168,7 +169,28 @@ while i < 5 {
     i = i + 1;
 }
 print(sum);   // 10
+
+for value in (3, 5, 7) {
+    if value == 5 { continue; }
+    print(value);
+}
 ```
+
+- `break` leaves the innermost loop; `continue` starts its next iteration. Loop control
+  resolves against the enclosing loop only. Functions, lambdas, trait/interface methods, and
+  `dread` spawns start a fresh loop scope, where control reports `break outside loop` or
+  `continue outside loop`.
+- `for` over a tuple yields one joined element type. A mixed tuple such as
+  `(1, "two", true)` yields `Int | Text | Bool`, which narrows with `is` or `match`.
+- Other iterables use the iterator protocol: a trait or interface method
+  `next(self) -> T | ()` with zero extra parameters. Each call yields the next `T`; `()`
+  ends the loop. Generic code can require the contract with a trait bound:
+  `fn total<T: Countdown>(iter: T) -> Int { ... }`. See
+  [traits.md](traits.md).
+- The loop variable is immutable and scoped to the loop body. `for` and `in` are contextual
+  identifiers, so functions and bindings may still use those names.
+- Static diagnostics reject non-iterables, `next` methods with extra parameters or invalid
+  return shapes, loop-variable reassignment, and loop control outside a loop.
 
 ## Errors
 
