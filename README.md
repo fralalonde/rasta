@@ -371,7 +371,8 @@ Bootstrap v0 is alive and tested:
 - Trait contracts and generic bounds (`trait`, `give`, `fn f<T: Show + Measure>`), default
   trait method bodies, and interface value types with expected-boundary coercion,
   dynamic method dispatch, and `is` checks.
-- Postfix `!` unwrap and `?` RuntimeException-catching call suffixes.
+- `try` error propagation, postfix `!` unwrap and `?` RuntimeException-catching call suffixes,
+  and static checked-exception unions for known Java FFI calls.
 - Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`,
   with closed-subject exhaustiveness and unreachable-arm diagnostics.
 - Hindley-Milner type inference and checking with optional annotations, let-polymorphism,
@@ -413,8 +414,8 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Error-flow completion and foreign-call error unions
-   ([doc/errors.md](doc/errors.md), [doc/inference.md](doc/inference.md)); traits,
+1. Explicit `ref T` references/cells, runtime call stacks and diagnostic spans, and
+   loop/iteration ergonomics ([doc/roadmap.md](doc/roadmap.md)); error flow, traits,
    interfaces, and generic type declarations are live.
 2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
    imports.

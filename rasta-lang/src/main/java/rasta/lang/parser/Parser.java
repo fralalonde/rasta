@@ -507,6 +507,10 @@ public final class Parser {
     }
 
     private ExprNode parseUnary() {
+        if (check(Type.KW_TRY)) {
+            Token start = advance();
+            return at(new TryNode(parseUnary()), start);
+        }
         if (check(Type.MINUS)) {
             Token op = advance();
             return at(new UnaryNode("-", parseUnary()), op);

@@ -27,6 +27,7 @@ Blunt dictionary.
 | Postfix method | `receiver.fn(args)` sugar for `fn(receiver, args)`; fields take priority. |
 | `!` | Postfix unwrap: removes `Err` alternatives from a union type; an `Err` runtime value (including an Exception) becomes a panic. |
 | `?` | Postfix foreign-call suffix catching Java RuntimeExceptions as `Err` values. |
+| `try` | Prefix propagation: unwraps a success value from an error union or returns the `Err` from the enclosing function. |
 | Tuple | `(a, b, c)`. Positional product value; `.0`, `.1`. |
 | Union | Anonymous inline sum type. Design; docs/unions.md. |
 | `trait` | Static contract with method signatures/defaults and generic bounds. Live; docs/traits.md. |

@@ -81,6 +81,11 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
 - Postfix `expr!` removes every `| Err<...>` member from `expr`'s union type: `T | Err<E>`
   becomes `T`; `A | B | Err<E>` becomes `A | B`; bare `Err<E>` becomes `Never`. At runtime a
   success value passes through and an `Err` payload panics (foreign Exception payloads panic too).
+- `try expr` requires an error union (`T | Err<E...>`), returns the success type `T`, and
+  contributes `Err<E...>` to the enclosing function's return type. Annotated returns must
+  accept that error union; unannotated functions infer the joined union. A bare `Err<E>`
+  gives `Never`. Propagation uses an internal control-flow signal caught at the function
+  root; `try` outside a function or with an expression lacking `Err` is a static error.
 - Foreign call `expr?` widens the call's error union with `RuntimeException`: base `T` becomes
   `T | Err<RuntimeException>`, and `T | Err<E...>` becomes `T | Err<E... | RuntimeException>`.
   Checked exceptions from Java `throws` clauses already enter `Err<...>` without `?`.
@@ -91,9 +96,15 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
 - Reflection: `reflect : forall a. a -> Reflection`; reflection metadata fields are typed
   Text, Int, and tuples of Text/Int. Compile-time reflection for compiler plugins shares
   this metadata schema over checked declarations and types.
-- Java FFI: `javaClass : Text -> JavaClass`; `.new` and method calls resolve overloads at
-  the bridge, checked exceptions join `Err<ForeignException...>`, unchecked RuntimeExceptions
-  panic unless `?` adds `Err<RuntimeException>`, and Java null crosses as `()`.
+- Java FFI: `javaClass : Text -> JavaClass`; literal class names reflect into specific
+  class/object types, `.new` and method calls resolve overloads statically (with runtime
+  enforcement), declared checked exceptions join `Err<E1 | E2>`, unchecked
+  RuntimeExceptions panic unless `?` adds `Err<RuntimeException>`, and Java null crosses as
+  `()`. Non-literal or unknown classes stay `Dynamic` across the bridge.
+- `?` canonicalizes error unions by merging all `Err` alternatives into one payload union:
+  applying `?` to `T | Err<E>` gives `T | Err<E | RuntimeException>`; applying it to plain
+  `T` gives `T | Err<RuntimeException>`. `!` and `try` consume or strip these `Err`
+  alternatives consistently.
 - Union narrowing `is`: in `if x is T` then-branch narrow to `T`, else branch subtract `T`
   from `x`'s union. Flow-sensitive, lexical. Rules in [unions.md](unions.md).
 - Trait bounds: `f<T: Show>` adds constraint `T: Show`; resolved at instantiation and at
@@ -176,7 +187,11 @@ are checked statically.
 - [x] Pattern exhaustiveness / unreachable-arm checking for closed subjects (`Bool`,
   `()`, enums, declared unions, structs, tuples, `Err`); open matches keep runtime
   fallback
-- [ ] Full static foreign call error unions (FFI values are `Dynamic` for now)
+- [x] Static foreign call error unions for known literal `javaClass(...)` handles and
+  checked-exception method signatures; unknown/dynamic handles keep `Dynamic`
+- [x] `try` propagation with inferred or annotated error unions and function-root runtime
+  propagation
+- [x] Exhaustive `Err` coverage and payload narrowing diagnostics
 - [x] `rastac check` and `jah check` run the checker, not just the parser
 - [x] Optional `let`/`mut`, parameter, return, struct, union, and function annotations
 - [ ] JVM bytecode emits erased types

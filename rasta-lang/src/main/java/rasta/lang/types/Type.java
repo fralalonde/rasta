@@ -1,5 +1,7 @@
 package rasta.lang.types;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -8,7 +10,8 @@ import java.util.Set;
 public abstract sealed class Type
         permits Type.Named, Type.Param, Type.Meta, Type.UnitType, Type.NeverType,
                 Type.DynamicType, Type.Var, Type.TupleType, Type.FnType, Type.ErrType,
-                Type.UnionType, Type.RefType, Type.BuiltinType, Type.BoundBuiltinType {
+                Type.UnionType, Type.RefType, Type.BuiltinType, Type.BoundBuiltinType,
+                Type.JavaCallableType {
 
     public enum Kind {
         INT, FLOAT, BOOL, TEXT,
@@ -136,6 +139,26 @@ public abstract sealed class Type
         public BoundBuiltinType(String name, Type receiver) {
             this.name = name;
             this.receiver = receiver;
+        }
+    }
+
+    /** Reflected Java constructor or overload group discovered by static FFI typing. */
+    public static final class JavaCallableType extends Type {
+        public final Class<?> owner;
+        public final String name;
+        public final List<Method> methods;
+        public final List<Constructor<?>> constructors;
+        public final boolean staticContext;
+        public final boolean constructor;
+
+        public JavaCallableType(Class<?> owner, String name, List<Method> methods,
+                List<Constructor<?>> constructors, boolean staticContext, boolean constructor) {
+            this.owner = owner;
+            this.name = name;
+            this.methods = List.copyOf(methods);
+            this.constructors = List.copyOf(constructors);
+            this.staticContext = staticContext;
+            this.constructor = constructor;
         }
     }
 

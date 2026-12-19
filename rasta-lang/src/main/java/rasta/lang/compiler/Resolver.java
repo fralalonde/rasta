@@ -253,6 +253,7 @@ public final class Resolver {
     private final RastaTraitRegistry traitRegistry = new RastaTraitRegistry();
     private final Map<String, rasta.lang.nodes.TraitDeclNode> traitDecls = new LinkedHashMap<>();
     private boolean currentFunctionHasReturn;
+    private boolean currentFunctionHasTry;
     private int spawnDepth;
 
     public Resolver(RastaLanguage language) {
@@ -381,12 +382,16 @@ public final class Resolver {
         }
         BlockPlan plan = planBlock(body, functionScope);
         boolean previousHasReturn = currentFunctionHasReturn;
+        boolean previousHasTry = currentFunctionHasTry;
         int previousSpawnDepth = spawnDepth;
         currentFunctionHasReturn = false;
+        currentFunctionHasTry = false;
         spawnDepth = 0;
         RastaNode bodyNode = compileStatements(body.statements(), functionScope, plan);
         boolean hasReturn = currentFunctionHasReturn;
+        boolean hasTry = currentFunctionHasTry;
         currentFunctionHasReturn = previousHasReturn;
+        currentFunctionHasTry = previousHasTry;
         spawnDepth = previousSpawnDepth;
         List<Integer> capturedParams = new ArrayList<>();
         List<Integer> capturedParamSlots = new ArrayList<>();
@@ -407,7 +412,7 @@ public final class Resolver {
         FrameDescriptor descriptor = layout.build();
         rasta.lang.RastaFunctionRootNode root =
                 new rasta.lang.RastaFunctionRootNode(language, name, descriptor, params.length,
-                        paramIndices, paramSlots, hasReturn, bodyNode);
+                        paramIndices, paramSlots, hasReturn, hasTry, bodyNode);
         CallTarget target = root.getCallTarget();
         return new FunctionTemplate(name, params.length, target, layout.capturesParent);
     }
@@ -574,6 +579,11 @@ public final class Resolver {
         }
         if (raw instanceof rasta.lang.nodes.QuestionNode question) {
             return new QuestionNode(compileExpr(question.inner(), scope, position, plan));
+        }
+        if (raw instanceof rasta.lang.nodes.TryNode tryNode) {
+            currentFunctionHasTry = true;
+            return new rasta.lang.runtime.TryNode(
+                    compileExpr(tryNode.inner(), scope, position, plan));
         }
         if (raw instanceof rasta.lang.nodes.UnwrapNode unwrap) {
             return new UnwrapNode(compileExpr(unwrap.inner(), scope, position, plan));

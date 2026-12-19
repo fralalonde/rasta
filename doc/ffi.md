@@ -64,11 +64,23 @@ error alternatives they stay in the union. `!` unwraps the union success value a
 on any `Err` payload, including Java exceptions. `Error` and fatal JVM throwables always
 panic.
 
+## Static checking
+
+Literal `javaClass("fully.qualified.Name")` handles are reflected during type checking:
+constructors, static/instance methods, fields, overload resolution, return types, and
+declared checked exceptions all contribute to the static call type. For example
+`javaClass("java.lang.Class").forName(name)` has static type
+`java.lang.Class | Err<ClassNotFoundException>`, while
+`javaClass("java.lang.Integer").parseInt("nope")?` has type
+`Int | Err<RuntimeException>`. Literal handles for classes absent from the checker's
+classpath, and handles produced from non-literal expressions, remain `Dynamic` for the
+bridge to resolve at runtime. Fields and methods on exception values returned in `Err`
+are reflected from the exception class.
+
 ## Notes
 
 - Public API only. Private/protected members and varargs are outside bootstrap v0.
 - Classes are resolved by class name through the runtime class loader.
 - Values crossing the bridge are converted as above; unsupported Rasta values (structs,
   tuples, unions) are passed as Java `Object` only through an explicit bridge wrapper later.
-- Full exception-union type checking is specified in [errors.md](errors.md); the bootstrap
-  bridge implements the runtime behavior.
+- Exception-union static rules and `try`/`?`/`!` composition are in [errors.md](errors.md).

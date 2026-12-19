@@ -1,0 +1,27 @@
+fn parse(s: Text) -> Int | Err<Text> {
+    if s == "ok" { 7 } else { Err("bad input") }
+}
+
+fn twice(s: Text) -> Int | Err<Text> {
+    let value = try parse(s);
+    value * 2
+}
+
+match twice("ok") {
+    Err(reason) => print("err " + reason),
+    value => print(value),
+}
+match twice("other") {
+    Err(reason) => print("err " + reason),
+    value => print(value),
+}
+
+let parsed = javaClass("java.lang.Integer").parseInt("nope")?;
+match parsed {
+    Err(e) => print(e.getMessage()),
+    ok => print(ok),
+}
+match javaClass("java.lang.Class").forName("no.such.Class") {
+    Err(e) => print("checked " + e.getMessage()),
+    ok => print(ok),
+}

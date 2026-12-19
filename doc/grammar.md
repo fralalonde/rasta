@@ -46,7 +46,7 @@ equality   = comparison { ("==" | "!=") comparison } ;
 comparison = additive { ("<" | "<=" | ">" | ">=") additive | "is" type } ;
 additive   = multiplicative { ("+" | "-") multiplicative } ;
 multiplicative = unary { ("*" | "/" | "%") unary } ;
-unary      = ("!" | "-") unary | postfix ;
+unary      = "try" unary | ("!" | "-") unary | postfix ;
 
 postfix    = primary { call | field | "!" | "?" } ;
 call       = "(" [ expr { "," expr } ] ")" ;
@@ -124,8 +124,12 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
   precedence over free-function postfix sugar after fields/variants/native methods.
   Interfaces coerce from implementing types at expected boundaries (`Display`, `Display | ()`)
   and dispatch dynamically; plain traits are contracts used through bounds.
-- Postfix `!` unwraps a union result; `Err(...)` becomes a panic. Postfix `?` catches a
-  foreign call's RuntimeException as `Err` (checked exceptions already arrive as `Err`).
+- `try expr` propagates an `Err` alternative by early-returning it from the enclosing
+  named `fn` or lambda; annotated returns must accept the propagated error union and
+  unannotated returns infer it. `try` outside a function or on a type without `Err` is a
+  static error. Postfix `!` unwraps a union result; `Err(...)` becomes a panic. Postfix `?`
+  catches a foreign call's RuntimeException as `Err` (checked exceptions already arrive as
+  `Err`).
 - `match` expressions try arms top to bottom with optional `if` guards. Pattern details in
   [patterns.md](patterns.md). Uppercase identifiers are constant/path patterns; lowercase
   identifiers bind.
@@ -151,7 +155,7 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
   `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
   not consume them).
-- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is trait interface give`.
+- Keywords: `fn let mut if else while true false dread spawn return enum struct union match is try trait interface give`.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

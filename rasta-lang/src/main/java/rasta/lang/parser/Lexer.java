@@ -27,6 +27,7 @@ public final class Lexer {
         KEYWORDS.put("union", Type.KW_UNION);
         KEYWORDS.put("match", Type.KW_MATCH);
         KEYWORDS.put("while", Type.KW_WHILE);
+        KEYWORDS.put("try", Type.KW_TRY);
         // Reserved. Parser says "not yet" with a reason.
         KEYWORDS.put("ref", Type.KW_REF);
         KEYWORDS.put("trait", Type.KW_TRAIT);

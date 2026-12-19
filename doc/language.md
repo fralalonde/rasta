@@ -154,7 +154,8 @@ print(good!);            // 7; Err! panics with its payload
 
 Foreign Java methods with checked exceptions return `T | Err<E1 | E2>`. RuntimeExceptions
 panic by default; a foreign call with `?` suffix catches RuntimeExceptions as `Err`,
-and `!` unwraps the success side, panicking on any `Err` payload. Full model:
+`!` unwraps the success side and panics on any `Err` payload, and `try expr` early-returns
+an `Err` value from the enclosing function while unwrapping the success type. Full model:
 [errors.md](errors.md).
 
 ## Pattern matching
@@ -211,14 +212,16 @@ print(sb.toString());
 
 let parsed = javaClass("java.lang.Integer").parseInt("42")!;
 let bad = javaClass("java.lang.Integer").parseInt("nope")?;
-match bad { Err(e) => print(e.value.getMessage()), ok => print(ok) }
+match bad { Err(e) => print(e.getMessage()), ok => print(ok) }
 ```
 
 - `javaClass("...")` returns a class handle; `.new(args...)` constructs, static methods and
   fields use dot access; instances use postfix methods and field access.
-- Checked Java exceptions arrive as `Err(foreignException)`. RuntimeExceptions panic by
-  default; append `?` to the foreign call to catch them as `Err`.
-- `!` unwraps success values and panics on any `Err` payload, including Java exceptions.
+- Checked Java exceptions arrive as `Err(foreignException)` and are included in static
+  error unions for known `javaClass("...")` handles. RuntimeExceptions panic by default;
+  append `?` to the foreign call to catch them as `Err`.
+- `!` unwraps success values and panics on any `Err` payload, including Java exceptions;
+  `try expr` propagates `Err` values from the enclosing function instead.
 - Java null maps to `()` and `()` passes as null to reference parameters.
 - Details and conversion table: [ffi.md](ffi.md). Exception rules: [errors.md](errors.md).
 

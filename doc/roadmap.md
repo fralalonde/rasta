@@ -2,11 +2,11 @@
 
 Last updated: 2026-12-18
 
-**Current focus:** language core. Pattern exhaustiveness/reachability, generic type
-declarations (`Option<T>`, `Box<T>`, recursive `List<T>`), traits with generic bounds, and
-interface value types are live. Next is error-flow completion (`Err`/`?`/`!` propagation
-and foreign-call error unions), then references and loop/flow ergonomics. Modules design
-is drafted in [modules.md](modules.md) for review.
+**Current focus:** language core. Pattern coverage, generic types (`Option<T>`, `Box<T>`,
+recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error propagation, static
+foreign-call error unions, and exhaustive `Err` handling are live. Next are references/cells
+and loops/call-stack diagnostics. Modules design is drafted in [modules.md](modules.md)
+for review.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -50,8 +50,9 @@ pattern typing, and located expected/got diagnostics.
   Type`, expected-boundary coercion, `Display | ()` narrowing, method dispatch, and `is`
   checks. Generic `give` targets and bytecode fat handles/monomorphization remain future
   work with modules/backend.
-- [ ] Error-flow completion: propagation syntax/semantics beyond postfix catch/unwrap,
-  static foreign-call error unions, and exhaustive `Err` handling.
+- [x] Error-flow completion: `try` early-return propagation with inferred/annotated error
+  unions, `?` canonical RuntimeException catch, `!` unwrap, static foreign-call error
+  unions for known `javaClass(...)` handles, and exhaustive `Err` coverage/narrowing.
 - [ ] References/cells or a documented replacement for `ref T`; finish mutability and
   capture rules.
 - [ ] Runtime call stacks and richer diagnostic spans; keep panic locations and frames

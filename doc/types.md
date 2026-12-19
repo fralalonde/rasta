@@ -100,5 +100,7 @@ The static HM checker runs before execution and covers inference, let-polymorphi
 optional annotations, unions with joins and `is` narrowing, patterns, generic declaration
 instantiation and arity checks, trait/interface declarations, generic type parameters with
 multi-trait bounds, interface coercions, numeric promotion, and helpful located
-diagnostics. Java interop values stay `Dynamic` across the FFI bridge; `?`/`!` behavior
-follows [errors.md](errors.md). Explicit `ref` values remain reserved design surface.
+diagnostics. Known literal Java FFI handles reflect to Java class/object types with
+checked-exception error unions; unknown or dynamic FFI values stay `Dynamic`. `try`/`?`/`!`
+and exhaustive `Err` flow follow [errors.md](errors.md). Explicit `ref` values remain
+reserved design surface.

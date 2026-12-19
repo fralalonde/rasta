@@ -1,5 +1,9 @@
 package rasta.lang.types;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -36,6 +40,7 @@ public final class TypeChecker {
     private final Map<String, TraitInfo> traits = new LinkedHashMap<>();
     private final Map<String, Map<String, GiveInfo>> givesByType = new LinkedHashMap<>();
     private final IdentityHashMap<GiveDeclNode, GiveInfo> giveInfos = new IdentityHashMap<>();
+    private final Map<String, Class<?>> javaClasses = new HashMap<>();
     private final IdentityHashMap<FunctionDeclNode, FunctionInfo> functionInfos =
             new IdentityHashMap<>();
 
@@ -832,6 +837,9 @@ public final class TypeChecker {
         if (a instanceof Type.BoundBuiltinType ba && b instanceof Type.BoundBuiltinType bb) {
             return ba.name.equals(bb.name) && sameTypeNoBind(ba.receiver, bb.receiver);
         }
+        if (a instanceof Type.JavaCallableType ja && b instanceof Type.JavaCallableType jb) {
+            return ja == jb;
+        }
         return false;
     }
 
@@ -930,6 +938,9 @@ public final class TypeChecker {
         }
         if (type instanceof Type.BoundBuiltinType builtin) {
             return "fn " + builtin.name;
+        }
+        if (type instanceof Type.JavaCallableType callable) {
+            return "java fn " + callable.owner.getName() + "." + callable.name;
         }
         return type.toString();
     }
@@ -1073,6 +1084,7 @@ public final class TypeChecker {
             }
             if (looksExceptionType(name)) {
                 requireNoArgs(named, args);
+                discoverJavaClass(name);
                 Type.Named existing = namedTypes.get(name);
                 if (existing == null) {
                     existing = new Type.Named(name, Type.Kind.EXCEPTION);
@@ -1674,6 +1686,13 @@ public final class TypeChecker {
             if (ne.kind == Type.Kind.INTERFACE && implementsInterface(na, ne.name)) {
                 return true;
             }
+            if (na.kind == Type.Kind.JAVA_CLASS && ne == Type.JAVA_CLASS) {
+                return true;
+            }
+            if ((na.kind == Type.Kind.JAVA_OBJECT || na.kind == Type.Kind.EXCEPTION)
+                    && ne == Type.JAVA_OBJECT) {
+                return true;
+            }
             if (na.kind == ne.kind && na.name.equals(ne.name)
                     && na.args.size() == ne.args.size()) {
                 for (int i = 0; i < na.args.size(); i++) {
@@ -1813,6 +1832,7 @@ public final class TypeChecker {
         type = simplify(type);
         return type instanceof Type.FnType || type instanceof Type.BuiltinType
                 || type instanceof Type.BoundBuiltinType
+                || type instanceof Type.JavaCallableType
                 || (type instanceof Type.Named named && named.kind == Type.Kind.FUNCTION);
     }
 
@@ -1869,6 +1889,13 @@ public final class TypeChecker {
         }
         if (actual instanceof Type.Named na && expected instanceof Type.Named ne) {
             if (ne.kind == Type.Kind.INTERFACE && implementsInterface(na, ne.name)) {
+                return;
+            }
+            if (na.kind == Type.Kind.JAVA_CLASS && ne == Type.JAVA_CLASS) {
+                return;
+            }
+            if ((na.kind == Type.Kind.JAVA_OBJECT || na.kind == Type.Kind.EXCEPTION)
+                    && ne == Type.JAVA_OBJECT) {
                 return;
             }
             if (na.kind == ne.kind && na.name.equals(ne.name)
@@ -2368,30 +2395,13 @@ public final class TypeChecker {
             return Type.UNIT;
         }
         if (expr instanceof QuestionNode question) {
-            Type inner = simplify(inferExpr(question.inner(), env, ctx));
-            if (inner == Type.DYNAMIC) {
-                return Type.DYNAMIC;
+            return addRuntimeException(inferExpr(question.inner(), env, ctx));
+        }
+        if (expr instanceof TryNode tryNode) {
+            if (ctx == null) {
+                throw error(tryNode, "try outside fn");
             }
-            Type.ErrType runtimeErr = new Type.ErrType(runtimeExceptionType());
-            if (inner instanceof Type.UnionType union) {
-                boolean has = false;
-                for (Type member : union.members) {
-                    if (member instanceof Type.ErrType err && err.payload != null
-                            && sameTypeNoBind(err.payload, runtimeErr.payload)) {
-                        has = true;
-                    }
-                }
-                if (has) {
-                    return inner;
-                }
-                List<Type> members = new ArrayList<>(union.members);
-                members.add(runtimeErr);
-                return makeUnion(members);
-            }
-            if (inner instanceof Type.ErrType) {
-                return inner;
-            }
-            return makeUnion(List.of(inner, runtimeErr));
+            return tryPropagation(inferExpr(tryNode.inner(), env, ctx), tryNode, ctx);
         }
         if (expr instanceof UnwrapNode unwrap) {
             return unwrapType(inferExpr(unwrap.inner(), env, ctx));
@@ -2410,13 +2420,427 @@ public final class TypeChecker {
                 + expr.getClass().getSimpleName());
     }
 
-    private Type runtimeExceptionType() {
-        Type.Named existing = namedTypes.get("RuntimeException");
-        if (existing == null) {
-            existing = new Type.Named("RuntimeException", Type.Kind.EXCEPTION);
-            namedTypes.put("RuntimeException", existing);
+    private Type.Named runtimeExceptionType() {
+        return javaExceptionType(RuntimeException.class);
+    }
+
+    private void registerJavaClass(String name, Class<?> type) {
+        javaClasses.putIfAbsent(name, type);
+        javaClasses.putIfAbsent(type.getName(), type);
+        String simple = type.getSimpleName();
+        if (!simple.isEmpty()) {
+            javaClasses.putIfAbsent(simple, type);
         }
-        return existing;
+    }
+
+    private Class<?> discoverJavaClass(String name) {
+        Class<?> cached = javaClasses.get(name);
+        if (cached != null) {
+            return cached;
+        }
+        if (name.equals("JavaClass") || name.equals("JavaObject")
+                || name.equals("Foreign") || name.equals("ForeignFn")) {
+            return null;
+        }
+        List<String> candidates = new ArrayList<>();
+        if (name.contains(".")) {
+            candidates.add(name);
+        } else {
+            candidates.add(name);
+            if (looksExceptionType(name)) {
+                candidates.add("java.lang." + name);
+                candidates.add("java.io." + name);
+                candidates.add("java.util." + name);
+                candidates.add("java.nio.file." + name);
+                candidates.add("java.lang.reflect." + name);
+                candidates.add("java.util.concurrent." + name);
+                candidates.add("java.net." + name);
+            } else {
+                candidates.add("java.lang." + name);
+            }
+        }
+        for (String candidate : candidates) {
+            try {
+                Class<?> found = Class.forName(candidate, false, TypeChecker.class.getClassLoader());
+                registerJavaClass(name, found);
+                return found;
+            } catch (Throwable ignored) {
+                // Fall through to dynamic FFI when reflection metadata is unavailable.
+            }
+        }
+        return null;
+    }
+
+    private Class<?> javaClassFor(Type.Named named) {
+        return discoverJavaClass(named.name);
+    }
+
+    private Type.Named javaClassType(Class<?> type) {
+        registerJavaClass(type.getName(), type);
+        return new Type.Named(type.getName(), Type.Kind.JAVA_CLASS);
+    }
+
+    private Type.Named javaObjectType(Class<?> type) {
+        registerJavaClass(type.getName(), type);
+        return new Type.Named(type.getName(), Type.Kind.JAVA_OBJECT);
+    }
+
+    private Type.Named javaExceptionType(Class<?> type) {
+        registerJavaClass(type.getName(), type);
+        String simple = type.getSimpleName();
+        String name = simple.isEmpty() ? type.getName() : simple;
+        registerJavaClass(name, type);
+        Type.Named existing = namedTypes.get(name);
+        if (existing != null && existing.kind == Type.Kind.EXCEPTION
+                && existing.args.isEmpty()) {
+            return existing;
+        }
+        Type.Named created = new Type.Named(name, Type.Kind.EXCEPTION);
+        namedTypes.put(name, created);
+        return created;
+    }
+
+    private Type mapJavaType(Class<?> type) {
+        if (type == void.class || type == Void.class) {
+            return Type.UNIT;
+        }
+        if (type == boolean.class || type == Boolean.class) {
+            return Type.BOOL;
+        }
+        if (type == byte.class || type == Byte.class
+                || type == short.class || type == Short.class
+                || type == int.class || type == Integer.class
+                || type == long.class || type == Long.class) {
+            return Type.INT;
+        }
+        if (type == float.class || type == Float.class
+                || type == double.class || type == Double.class) {
+            return Type.FLOAT;
+        }
+        if (type == char.class || type == Character.class
+                || type == String.class || type == CharSequence.class) {
+            return Type.TEXT;
+        }
+        return javaObjectType(type);
+    }
+
+    private Type javaClassMember(FieldNode field, Class<?> owner, String name) {
+        if ("new".equals(name)) {
+            Constructor<?>[] constructors = owner.getConstructors();
+            if (constructors.length == 0) {
+                throw error(field, "java: " + owner.getName()
+                        + " has no public constructors");
+            }
+            return new Type.JavaCallableType(owner, name, List.of(), List.of(constructors),
+                    true, true);
+        }
+        try {
+            Field member = owner.getField(name);
+            if (Modifier.isStatic(member.getModifiers())) {
+                return mapJavaType(member.getType());
+            }
+        } catch (NoSuchFieldException | SecurityException ignored) {
+            // Static method lookup below.
+        }
+        List<Method> methods = new ArrayList<>();
+        for (Method method : owner.getMethods()) {
+            if (method.getName().equals(name) && Modifier.isStatic(method.getModifiers())) {
+                methods.add(method);
+            }
+        }
+        if (!methods.isEmpty()) {
+            return new Type.JavaCallableType(owner, name, methods, List.of(), true, false);
+        }
+        throw error(field, "java: " + owner.getName() + " has no member ." + name);
+    }
+
+    private Type javaObjectMember(FieldNode field, Class<?> owner, String name) {
+        try {
+            Field member = owner.getField(name);
+            return mapJavaType(member.getType());
+        } catch (NoSuchFieldException | SecurityException ignored) {
+            // Method lookup below.
+        }
+        List<Method> methods = new ArrayList<>();
+        for (Method method : owner.getMethods()) {
+            if (method.getName().equals(name) && !Modifier.isStatic(method.getModifiers())) {
+                methods.add(method);
+            }
+        }
+        if (!methods.isEmpty()) {
+            return new Type.JavaCallableType(owner, name, methods, List.of(), false, false);
+        }
+        throw error(field, "java: " + owner.getName() + " has no member ." + name);
+    }
+
+    private int javaBoxedCost(Object probe, Class<?> target) {
+        if (probe instanceof Long) {
+            if (target == long.class || target == Long.class) {
+                return 0;
+            }
+            if (target == int.class || target == Integer.class) {
+                return 1;
+            }
+            if (target == short.class || target == Short.class) {
+                return 2;
+            }
+            if (target == byte.class || target == Byte.class) {
+                return 3;
+            }
+            if (target == double.class || target == Double.class) {
+                return 3;
+            }
+            if (target == float.class || target == Float.class) {
+                return 4;
+            }
+            if (target == Object.class) {
+                return 2;
+            }
+            return !target.isPrimitive() && target.isInstance(probe) ? 1 : Integer.MAX_VALUE;
+        }
+        if (probe instanceof Double) {
+            if (target == double.class || target == Double.class) {
+                return 0;
+            }
+            if (target == float.class || target == Float.class) {
+                return 1;
+            }
+            if (target == Object.class) {
+                return 2;
+            }
+            return !target.isPrimitive() && target.isInstance(probe) ? 1 : Integer.MAX_VALUE;
+        }
+        if (probe instanceof Boolean) {
+            if (target == boolean.class || target == Boolean.class) {
+                return 0;
+            }
+            if (target == Object.class) {
+                return 2;
+            }
+            return !target.isPrimitive() && target.isInstance(probe) ? 1 : Integer.MAX_VALUE;
+        }
+        if (probe instanceof String) {
+            if (target == String.class) {
+                return 0;
+            }
+            if (target == CharSequence.class) {
+                return 1;
+            }
+            if (target == Object.class) {
+                return 2;
+            }
+            return !target.isPrimitive() && target.isInstance(probe) ? 1 : Integer.MAX_VALUE;
+        }
+        return Integer.MAX_VALUE;
+    }
+
+    private int javaConversionCost(Type argType, Class<?> target) {
+        Type type = simplify(argType);
+        if (type == Type.DYNAMIC || type == Type.NEVER || type instanceof Type.Var) {
+            return 20;
+        }
+        if (type instanceof Type.UnionType union) {
+            int worst = 0;
+            for (Type member : union.members) {
+                int cost = javaConversionCost(member, target);
+                if (cost == Integer.MAX_VALUE) {
+                    return Integer.MAX_VALUE;
+                }
+                worst = Math.max(worst, cost);
+            }
+            return worst;
+        }
+        if (type instanceof Type.UnitType) {
+            return target.isPrimitive() ? Integer.MAX_VALUE : 5;
+        }
+        if (!(type instanceof Type.Named named)) {
+            return Integer.MAX_VALUE;
+        }
+        switch (named.kind) {
+            case INT:
+                return javaBoxedCost(Long.valueOf(0L), target);
+            case FLOAT:
+                return javaBoxedCost(Double.valueOf(0.0), target);
+            case BOOL:
+                return javaBoxedCost(Boolean.FALSE, target);
+            case TEXT:
+                return javaBoxedCost("", target);
+            case JAVA_OBJECT:
+            case EXCEPTION: {
+                Class<?> actual = javaClassFor(named);
+                if (actual != null) {
+                    if (target == Object.class) {
+                        return 2;
+                    }
+                    return !target.isPrimitive() && target.isAssignableFrom(actual)
+                            ? 0 : Integer.MAX_VALUE;
+                }
+                return target.isPrimitive() ? Integer.MAX_VALUE : 4;
+            }
+            case JAVA_CLASS: {
+                if (target == Class.class) {
+                    return 0;
+                }
+                if (!target.isPrimitive() && target.isAssignableFrom(Class.class)) {
+                    return 1;
+                }
+                return target == Object.class ? 2 : Integer.MAX_VALUE;
+            }
+            default:
+                return Integer.MAX_VALUE;
+        }
+    }
+
+    private int javaConversionCosts(List<Type> argTypes, Class<?>[] parameterTypes) {
+        if (argTypes.size() != parameterTypes.length) {
+            return Integer.MAX_VALUE;
+        }
+        int total = 0;
+        for (int i = 0; i < parameterTypes.length; i++) {
+            int cost = javaConversionCost(argTypes.get(i), parameterTypes[i]);
+            if (cost == Integer.MAX_VALUE) {
+                return Integer.MAX_VALUE;
+            }
+            total += cost;
+        }
+        return total;
+    }
+
+    private Type javaCallResult(Type successType, Class<?>[] declaredExceptions) {
+        List<Type> errors = new ArrayList<>();
+        for (Class<?> exception : declaredExceptions) {
+            if (RuntimeException.class.isAssignableFrom(exception)
+                    || Error.class.isAssignableFrom(exception)) {
+                continue;
+            }
+            Type.Named errorType = javaExceptionType(exception);
+            addUniqueType(errors, errorType);
+        }
+        if (errors.isEmpty()) {
+            return successType;
+        }
+        return makeUnion(List.of(successType,
+                new Type.ErrType(makeUnion(errors))));
+    }
+
+    private Type checkJavaCallable(Type.JavaCallableType callable, List<Type> argTypes,
+            CallNode call) {
+        if (callable.constructor) {
+            Constructor<?> best = null;
+            int bestCost = Integer.MAX_VALUE;
+            for (Constructor<?> candidate : callable.constructors) {
+                int cost = javaConversionCosts(argTypes, candidate.getParameterTypes());
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    best = candidate;
+                }
+            }
+            if (best == null) {
+                throw error(call, "java: no matching constructor for " + callable.owner.getName()
+                        + " with " + argTypes.size() + " args");
+            }
+            return javaCallResult(javaObjectType(callable.owner),
+                    best.getExceptionTypes());
+        }
+        Method best = null;
+        int bestCost = Integer.MAX_VALUE;
+        for (Method candidate : callable.methods) {
+            int cost = javaConversionCosts(argTypes, candidate.getParameterTypes());
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = candidate;
+            }
+        }
+        if (best == null) {
+            throw error(call, "java: no matching method " + callable.owner.getName() + "."
+                    + callable.name + " with " + argTypes.size() + " args");
+        }
+        return javaCallResult(mapJavaType(best.getReturnType()), best.getExceptionTypes());
+    }
+
+    private Type addRuntimeException(Type inner) {
+        inner = simplify(inner);
+        if (inner == Type.DYNAMIC || inner == Type.NEVER) {
+            return inner;
+        }
+        Type.Named runtimeType = runtimeExceptionType();
+        if (inner instanceof Type.ErrType err) {
+            if (err.payload == null) {
+                return err;
+            }
+            return new Type.ErrType(makeUnion(List.of(err.payload, runtimeType)));
+        }
+        if (inner instanceof Type.UnionType union) {
+            List<Type> remaining = new ArrayList<>();
+            List<Type> payloads = new ArrayList<>();
+            boolean wildcard = false;
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified instanceof Type.ErrType err) {
+                    if (err.payload == null) {
+                        wildcard = true;
+                    } else {
+                        payloads.add(err.payload);
+                    }
+                } else {
+                    addUniqueType(remaining, simplified);
+                }
+            }
+            if (wildcard) {
+                return union;
+            }
+            payloads.add(runtimeType);
+            addUniqueType(remaining, new Type.ErrType(makeUnion(payloads)));
+            return makeUnion(remaining);
+        }
+        return makeUnion(List.of(inner, new Type.ErrType(runtimeType)));
+    }
+
+    private Type tryPropagation(Type inner, TryNode node, FunctionContext ctx) {
+        inner = simplify(inner);
+        if (inner == Type.DYNAMIC || inner == Type.NEVER) {
+            return inner;
+        }
+        List<Type> remaining = new ArrayList<>();
+        List<Type> payloads = new ArrayList<>();
+        boolean wildcard = false;
+        boolean foundError = false;
+        if (inner instanceof Type.ErrType err) {
+            foundError = true;
+            if (err.payload == null) {
+                wildcard = true;
+            } else {
+                payloads.add(err.payload);
+            }
+        } else if (inner instanceof Type.UnionType union) {
+            for (Type member : union.members) {
+                Type simplified = simplify(member);
+                if (simplified instanceof Type.ErrType err) {
+                    foundError = true;
+                    if (err.payload == null) {
+                        wildcard = true;
+                    } else {
+                        payloads.add(err.payload);
+                    }
+                } else {
+                    addUniqueType(remaining, simplified);
+                }
+            }
+        }
+        if (!foundError) {
+            throw error(node, "try needs an expression with an Err alternative, got "
+                    + format(inner));
+        }
+        Type errorType = wildcard
+                ? Type.ERR_ANY
+                : new Type.ErrType(payloads.isEmpty() ? Type.DYNAMIC : makeUnion(payloads));
+        if (ctx.annotated) {
+            checkSubtype(errorType, ctx.returnType, node.line(), node.column(),
+                    "try in fn " + ctx.name);
+        } else {
+            ctx.returnTypes.add(errorType);
+        }
+        return makeUnion(remaining);
     }
 
     private Type unwrapType(Type type) {
@@ -2914,6 +3338,9 @@ public final class TypeChecker {
         if (calleeType instanceof Type.BoundBuiltinType bound) {
             return checkBuiltin(bound.name, simplify(bound.receiver), argTypes, argNodes, call);
         }
+        if (calleeType instanceof Type.JavaCallableType callable) {
+            return checkJavaCallable(callable, argTypes, call);
+        }
         if (calleeType == Type.DYNAMIC) {
             return Type.DYNAMIC;
         }
@@ -3082,6 +3509,14 @@ public final class TypeChecker {
                 requireArity(name, 1 - (bound ? 1 : 0), got, call);
                 int[] pos = argPos(argNodes, 0, call, bound);
                 checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "javaClass");
+                if (argNodes != null && argNodes.length > 0
+                        && argNodes[0] instanceof LiteralNode literal
+                        && literal.value() instanceof String className) {
+                    Class<?> type = discoverJavaClass(className);
+                    if (type != null) {
+                        return javaClassType(type);
+                    }
+                }
                 return Type.JAVA_CLASS;
             }
             case "channel": {
@@ -3316,12 +3751,24 @@ public final class TypeChecker {
                 }
                 throw error(field, "Reflection has no field ." + name);
             }
-            if (named.kind == Type.Kind.JAVA_CLASS || named.kind == Type.Kind.JAVA_OBJECT
+            if (named.kind == Type.Kind.JAVA_CLASS
+                    || named.kind == Type.Kind.JAVA_OBJECT
+                    || named.kind == Type.Kind.EXCEPTION
                     || named.kind == Type.Kind.FOREIGN_FN) {
                 if ("reflect".equals(name)) {
                     return new Type.BoundBuiltinType("reflect", base);
                 }
-                return Type.DYNAMIC;
+                if (named.kind == Type.Kind.FOREIGN_FN) {
+                    return Type.DYNAMIC;
+                }
+                Class<?> javaType = javaClassFor(named);
+                if (javaType == null) {
+                    return Type.DYNAMIC;
+                }
+                if (named.kind == Type.Kind.JAVA_CLASS) {
+                    return javaClassMember(field, javaType, name);
+                }
+                return javaObjectMember(field, javaType, name);
             }
             if (named.kind == Type.Kind.INTERFACE) {
                 TraitInfo info = traits.get(named.name);

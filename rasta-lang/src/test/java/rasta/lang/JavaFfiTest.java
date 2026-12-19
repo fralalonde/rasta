@@ -37,7 +37,10 @@ class JavaFfiTest {
     void checkedExceptionsBecomeErrValues() {
         String out = RastaTestSupport.output("""
                 let r = javaClass("java.lang.Class").forName("no.such.Class");
-                print(r.value.getMessage());
+                match r {
+                    Err(e) => print(e.getMessage()),
+                    ok => print(ok),
+                }
                 """);
         assertEquals("no.such.Class", out);
         assertTrue(RastaTestSupport.output("""
@@ -60,7 +63,10 @@ class JavaFfiTest {
 
         String out = RastaTestSupport.output("""
                 let r = javaClass("java.lang.Integer").parseInt("nope")?;
-                print(r.value.getMessage());
+                match r {
+                    Err(e) => print(e.getMessage()),
+                    ok => print(ok),
+                }
                 print(javaClass("java.lang.Integer").parseInt("7")?);
                 """);
         assertTrue(out.startsWith("For input string: \"nope\"\n7"), out);

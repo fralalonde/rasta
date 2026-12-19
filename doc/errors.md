@@ -30,6 +30,48 @@ conversion, validation, IO exposed by safe wrappers. Stdlib functions offer fall
 forms (`checkedDiv -> Int | Err<DivByZero>`, `get -> T | ()`) alongside total/panicking
 operators.
 
+## Propagate with `try`
+
+`try expr` unwraps the success side of an error union and early-returns any `Err` value
+from the enclosing function:
+
+```rasta
+fn parse(s: Text) -> Int | Err<Text> {
+    if s == "ok" { 7 } else { Err("bad input") }
+}
+
+fn twice(s: Text) -> Int | Err<Text> {
+    let value = try parse(s);     // value: Int; Err<Text> returns early
+    value * 2
+}
+```
+
+- `try expr` requires `expr : T | Err<E...>` (or a union with several `Err` alternatives).
+  It produces the success type `T`; a union with several success members keeps them
+  (`A | B | Err<E>` gives `A | B`), and a bare `Err<E>` gives `Never`.
+- On an `Err` runtime value, `try` returns that `Err` value from the enclosing named `fn`
+  or lambda. It does not panic and does not run the rest of the function.
+- In an annotated function, every propagated `Err<E>` must be accepted by the declared
+  return type; otherwise the diagnostic reports `try in fn name: expected ..., got Err<...>`.
+- In an unannotated function, propagation contributes the error union to the inferred
+  return type: `fn twice(s) { let value = try parse(s); value * 2 }` infers
+  `Int | Err<Text>`.
+- `try` outside a function, or applied to a type with no `Err` alternative, is a located
+  static error.
+- `try`, `?`, and `!` compose: `try foo()?` converts RuntimeExceptions with `?` and then
+  propagates both checked and runtime error values with `try`; `foo()?!` catches runtime
+  failures with `?` and panics on any error with `!`.
+
+## Exhaustive error handling
+
+`match` coverage treats `Err<E>` as a closed one-constructor shape and checks error
+unions member by member. A `Bool | Err<Text>` match needs `Err(...)`, `true`, and `false`;
+an open success member such as `Int | Err<Text>` needs an `Err(...)` arm plus a covering
+success arm (`_` or a binding). Missing arms report the missing witness (for example
+`missing Err(_)`), while duplicate or covered `Err` arms report unreachable patterns.
+Pattern payloads narrow to `E`, so `Err<Int | Text>` can narrow `e` with `if e is Int` or
+nested patterns before accessing it.
+
 ## `panic`
 
 `panic("reason")` ends the current computation. It is not catchable by Rasta code, does
@@ -66,7 +108,9 @@ T m(...) throws E1, E2        ->    fn m(...) -> T | Err<E1 | E2>
 
 The bridge catches only the declared exception types, wraps the payload in `Err`, and
 returns the success value on normal completion. Declared exception types are foreign
-opaque types; their message/cause fields are available as interop members.
+opaque types; their message/cause methods and fields are available as interop members.
+For literal `javaClass("...")` handles the type checker reflects the method at check time
+and exposes the same `T | Err<E1 | E2>` signature before execution.
 
 ### RuntimeExceptions
 
@@ -88,6 +132,12 @@ foo(...)            // -> Int | Err<IOException>
 foo(...)?           // -> Int | Err<IOException | RuntimeException>
 ```
 
+Static typing for literal `javaClass("fully.qualified.Name")` handles reflects the class
+at check time: constructors and methods resolve overloads from argument types, return types
+map to Rasta types, and declared checked exceptions join the call's `Err<E1 | E2>` union.
+Handles from non-literal or unknown class names remain `Dynamic` across the bridge. The
+runtime bridge always enforces the same checked/panic split.
+
 Rules:
 
 - `?` on a foreign call adds `RuntimeException` to the error union.
@@ -99,6 +149,9 @@ Rules:
   from a foreign call inside the expression is caught and returned as `Err`; checked
   exceptions already arrive as `Err` values from the bridge. RuntimeException escaping a
   plain foreign call panics to the thread/dread default handler.
+- Static diagnostics for known FFI handles include mismatched overloads
+  (`java: no matching method ...`) and expected/got error union mismatches; passed
+  checked-exception types are usable as exception handles (`e.getMessage()`).
 
 ### Unwrap with `!`
 

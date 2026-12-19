@@ -24,7 +24,7 @@ final class RastaSemanticTokens {
     private static final Set<String> KEYWORDS = Set.of(
             "fn", "let", "mut", "if", "else", "while", "true", "false",
             "dread", "spawn", "return", "enum", "struct", "union", "match",
-            "ref", "trait", "interface", "give", "is");
+            "ref", "trait", "interface", "give", "is", "try");
 
     private static final Set<String> BUILTINS = Set.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "channel", "atomic", "javaClass");
 
