@@ -2,6 +2,7 @@ package rasta.lang.runtime;
 
 import com.oracle.truffle.api.dsl.NodeChild;
 import com.oracle.truffle.api.dsl.Specialization;
+import rasta.lang.RastaBitset;
 import rasta.lang.RastaPanic;
 
 @NodeChild("left")
@@ -26,6 +27,11 @@ public abstract class SubNode extends RastaNode {
     @Specialization
     protected double sub(double left, double right) {
         return left - right;
+    }
+
+    @Specialization
+    protected RastaBitset sub(RastaBitset left, RastaBitset right) {
+        return left.difference(right);
     }
 
     @Specialization

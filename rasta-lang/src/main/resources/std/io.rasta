@@ -1,0 +1,21 @@
+// Standard input/output helpers.
+
+pub fn println(text: Text) -> () {
+    print(text)
+}
+
+pub fn printRaw(text: Text) -> () {
+    writeRaw(text)
+}
+
+pub fn eprintln(text: Text) -> () {
+    writeErrLine(text)
+}
+
+pub fn eprint(text: Text) -> () {
+    writeErr(text)
+}
+
+pub fn readLine() -> Text | () {
+    readln()
+}

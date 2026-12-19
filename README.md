@@ -47,6 +47,8 @@ fn main() {
 - **Modules.** Each `.rasta` file is a module. Explicit `use module.item` imports expose
   `pub` declarations, library modules initialize before importers, and bundled `std`
   modules ship with the toolchain.
+- **Bitsets.** `bitset of Tide` and `bitset of 0..63` provide compact ordinal bit masks with
+  `[elements]` literals, `in`/`|`/`&`/`-`, iteration, and companion union tag enum bridging.
 - **Errors as values.** `Err<E>` carries an expected failure inside an anonymous union
   such as `T | Err<IOException | ParseError>`. `panic("reason")` unwinds a broken
   invariant straight to the current thread or dread's default panic handler.
@@ -401,8 +403,17 @@ Bootstrap v0 is alive and tested:
   trait/interface iterator dispatch through `next(self) -> T | ()`.
 - File-based modules with single and grouped `use` imports, private-by-default `pub`
   visibility, dependency-ordered initialization, qualified cross-module type/trait
-  identities, import-cycle and visibility diagnostics, bundled `std.math` helpers, and
-  whole-graph checking through `jah`, `rastac`, and LSP.
+  identities, import-cycle and visibility diagnostics, bundled `std` modules, and
+  module-graph checking through `jah`, `rastac`, and LSP.
+- Enum/range bitsets with compact word masks, membership/bitwise operations, iteration,
+  display, and companion union tag enum bridging.
+- Standard library v0 modules: `std.core`, `std.math`, `std.collections` (`List`, `Map`,
+  `Set`), `std.text`, `std.io`, `std.fs`, `std.os`, `std.time`, `std.sync`, and
+  `std.testing`.
+- Native Text methods (`trim`, `upper`, `lower`, `contains`, `startsWith`, `endsWith`,
+  `replace`, `substring`, `indexOf`, `repeat`) and stdin/environment/write builtins.
+- `jah test` discovery and execution for `tests/**/*.rasta`, `*_test.rasta`, or explicit
+  test files with per-file status markers and `irie` summaries.
 - `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
 - Unit `()` as the empty block value, missing-`else` result, and quiet return value.
 - First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
@@ -472,9 +483,9 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Standard library v0: expand the bundled `std` tree with `core`, collections, text,
-   IO/time, errors, and testing helpers.
-2. Debugger, then [Rust](https://www.rust-lang.org/) native
+1. Debugger and DAP foundation: stable source maps, breakpoints, stepping, locals,
+   expression evaluation, and editor integration.
+2. [Rust](https://www.rust-lang.org/) native
    [FFI](https://en.wikipedia.org/wiki/Foreign_function_interface).
 3. Local actors and supervision, distribution, and versioned modules with hot swap.
 4. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
@@ -485,7 +496,7 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 ## Docs
 
 - [Language](doc/language.md) · [Grammar](doc/grammar.md) · [Types](doc/types.md) · [Glossary](doc/glossary.md)
-- [Roadmap](doc/roadmap.md) · [Modules](doc/modules.md)
+- [Roadmap](doc/roadmap.md) · [Modules](doc/modules.md) · [Standard library](doc/stdlib.md)
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
 - [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)

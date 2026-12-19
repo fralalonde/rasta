@@ -12,7 +12,7 @@ public final class Token {
         PLUS, MINUS, STAR, SLASH, PERCENT,
         EQ_EQ, BANG_EQ, LT, LE, GT, GE,
         AMP_AMP, PIPE_PIPE, AMP, PIPE, BANG, EQ,
-        LPAREN, RPAREN, LBRACE, RBRACE,
+        LPAREN, RPAREN, LBRACE, RBRACE, LBRACKET, RBRACKET,
         COMMA, SEMI, COLON, DOT, QUESTION, FAT_ARROW, ARROW,
         EOF
     }

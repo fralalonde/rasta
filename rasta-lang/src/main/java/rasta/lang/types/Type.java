@@ -11,7 +11,7 @@ public abstract sealed class Type
         permits Type.Named, Type.Param, Type.Meta, Type.UnitType, Type.NeverType,
                 Type.DynamicType, Type.Var, Type.TupleType, Type.FnType, Type.ErrType,
                 Type.UnionType, Type.RefType, Type.BuiltinType, Type.BoundBuiltinType,
-                Type.JavaCallableType {
+                Type.BitsetType, Type.JavaCallableType {
 
     public enum Kind {
         INT, FLOAT, BOOL, TEXT,
@@ -121,6 +121,21 @@ public abstract sealed class Type
 
         public RefType(Type inner) {
             this.inner = inner;
+        }
+    }
+
+    /** Fixed-domain bitset over an enum's ordinals or an integer range. */
+    public static final class BitsetType extends Type {
+        public final Named enumType;
+        public final long min;
+        public final long max;
+        public final int width;
+
+        public BitsetType(Named enumType, long min, long max, int width) {
+            this.enumType = enumType;
+            this.min = min;
+            this.max = max;
+            this.width = width;
         }
     }
 

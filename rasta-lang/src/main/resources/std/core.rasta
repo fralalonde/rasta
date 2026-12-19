@@ -1,0 +1,40 @@
+// Core optional/error helpers and small generic utilities.
+
+pub fn identity<T>(value: T) -> T {
+    value
+}
+
+pub fn isPresent<T>(value: T | ()) -> Bool {
+    match value {
+        () => false,
+        present => true,
+    }
+}
+
+pub fn unwrapOr<T>(value: T | (), fallback: T) -> T {
+    match value {
+        () => fallback,
+        present => present,
+    }
+}
+
+pub fn mapOptional<T, U>(value: T | (), f: T -> U) -> U | () {
+    match value {
+        () => (),
+        present => f(present),
+    }
+}
+
+pub fn unwrapOrErr<T, E>(value: T | Err<E>, fallback: T) -> T {
+    match value {
+        Err(error) => fallback,
+        present => present,
+    }
+}
+
+pub fn mapErr<T, E, F>(value: T | Err<E>, f: E -> F) -> T | Err<F> {
+    match value {
+        Err(error) => Err(f(error)),
+        present => present,
+    }
+}

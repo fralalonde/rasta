@@ -1,0 +1,22 @@
+// Bitsets: compact fixed-domain sets over enums, companion tags, and integer ranges.
+
+enum Tide { Low, Slack, High }
+union Shape { Point, Circle(Float), Rect(Float, Float) }
+
+fn main() {
+    let rough: bitset of Tide = [Low, High];
+    print(rough);
+    print(Slack in rough);
+    print(rough | [Slack]);
+    for tide in rough {
+        print("watch " + tide);
+    }
+
+    let areaTags: bitset of Shape.Tag = [Shape.Tag.Circle, Shape.Tag.Rect];
+    let shape = Shape.Circle(2.0);
+    print(discriminant(shape) in areaTags);
+
+    let active: bitset of 0..63 = [0, 5, 63];
+    print(active - [0]);
+    print(63 in active);
+}

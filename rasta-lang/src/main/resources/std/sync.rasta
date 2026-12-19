@@ -1,0 +1,29 @@
+// Structured-concurrency primitives layered on native channels and atomics.
+
+pub fn newChannel() -> Channel {
+    channel()
+}
+
+pub fn send(channel: Channel, value: Dynamic) -> () {
+    channel.send(value)
+}
+
+pub fn receive(channel: Channel) -> Dynamic {
+    channel.take()
+}
+
+pub fn newAtomic(initial: Int) -> Atomic {
+    atomic(initial)
+}
+
+pub fn atomicValue(cell: Atomic) -> Int {
+    cell.get()
+}
+
+pub fn atomicAdd(cell: Atomic, delta: Int) -> Int {
+    cell.addAndGet(delta)
+}
+
+pub fn atomicIncrement(cell: Atomic) -> Int {
+    cell.incrementAndGet()
+}

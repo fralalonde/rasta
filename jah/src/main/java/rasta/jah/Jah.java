@@ -52,6 +52,7 @@ public final class Jah {
             }
             case "run" -> cmdRun(args, out, err, cwd);
             case "check" -> cmdCheck(args, out, err, cwd);
+            case "test" -> cmdTest(args, out, err, cwd);
             case "new", "init" -> cmdNew(args, out, err, cwd);
             case "build" -> cmdBuild(args, out, err, cwd);
             case "serve" -> cmdServe(err);
@@ -75,6 +76,7 @@ public final class Jah {
                 usage:
                   jah run [file.rasta | dir]   run the app (no args: Jahfile entry)
                   jah check [file.rasta | dir] parse and type check. No run.
+                  jah test [file.rasta | dir]  run tests (tests/**/*.rasta or *_test.rasta)
                   jah new <name>               make a Rasta project with KDL Jahfile
                   jah build [maven args...]    embedded Maven 4 on the KDL model
                   jah serve                    LSP server on stdin/stdout
@@ -138,6 +140,71 @@ public final class Jah {
             err.println("jah: " + e.getMessage());
             return 1;
         }
+    }
+
+    private static int cmdTest(String[] args, PrintStream out, PrintStream err, Path cwd) {
+        Path target = args.length >= 2 ? cwd.resolve(args[1]).normalize() : cwd;
+        List<Path> tests = new ArrayList<>();
+        if (Files.isRegularFile(target)) {
+            tests.add(target);
+        } else if (Files.isDirectory(target)) {
+            Path testsDir = target.resolve("tests");
+            Path root = Files.isDirectory(testsDir) ? testsDir : target;
+            try (var stream = Files.walk(root)) {
+                stream.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().endsWith(
+                                root == testsDir ? ".rasta" : "_test.rasta"))
+                        .sorted()
+                        .forEach(tests::add);
+            } catch (IOException e) {
+                err.println("jah: " + e.getMessage());
+                return 1;
+            }
+        } else {
+            err.println("jah: no such file: " + target);
+            return 1;
+        }
+        if (tests.isEmpty()) {
+            err.println("jah: no tests found");
+            return 1;
+        }
+        int failed = 0;
+        for (Path file : tests) {
+            String label = testLabel(cwd, file);
+            try {
+                String code = Files.readString(file, StandardCharsets.UTF_8);
+                RastaRunner.runSource(code, file.toString(), out, err);
+                out.flush();
+                out.println("ok: " + label);
+            } catch (PolyglotException e) {
+                err.println("not ok: " + label);
+                err.println(RastaErrors.format(e));
+                failed++;
+            } catch (IOException e) {
+                err.println("not ok: " + label);
+                err.println("jah: " + e.getMessage());
+                failed++;
+            }
+        }
+        if (failed > 0) {
+            err.println("jah: " + failed + " of " + tests.size() + " tests failed");
+            return 1;
+        }
+        out.println("irie: " + tests.size() + " tests passed");
+        return 0;
+    }
+
+    private static String testLabel(Path cwd, Path file) {
+        try {
+            Path base = cwd.toAbsolutePath().normalize();
+            Path absolute = file.toAbsolutePath().normalize();
+            if (absolute.startsWith(base)) {
+                return base.relativize(absolute).toString().replace('\\', '/');
+            }
+        } catch (IllegalArgumentException ignored) {
+            // fall through to the file name
+        }
+        return file.getFileName().toString();
     }
 
     /** Resolve target: explicit .rasta file, explicit dir/Jahfile, or cwd/Jahfile. */

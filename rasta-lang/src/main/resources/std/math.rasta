@@ -1,4 +1,4 @@
-// Standard math helpers. Import explicitly with `use std.math.item;`.
+// Standard integer math helpers. Import explicitly with `use std.math.item;`.
 
 pub fn double(value: Int) -> Int {
     value * 2
@@ -6,4 +6,36 @@ pub fn double(value: Int) -> Int {
 
 pub fn square(value: Int) -> Int {
     value * value
+}
+
+pub fn abs(value: Int) -> Int {
+    if value < 0 { 0 - value } else { value }
+}
+
+pub fn min(a: Int, b: Int) -> Int {
+    if a < b { a } else { b }
+}
+
+pub fn max(a: Int, b: Int) -> Int {
+    if a > b { a } else { b }
+}
+
+pub fn clamp(value: Int, low: Int, high: Int) -> Int {
+    if value < low { low } else if value > high { high } else { value }
+}
+
+pub fn isEven(value: Int) -> Bool {
+    value % 2 == 0
+}
+
+pub fn isOdd(value: Int) -> Bool {
+    value % 2 != 0
+}
+
+pub fn pow(base: Int, exponent: Int) -> Int {
+    if exponent <= 0 {
+        1
+    } else {
+        base * pow(base, exponent - 1)
+    }
 }

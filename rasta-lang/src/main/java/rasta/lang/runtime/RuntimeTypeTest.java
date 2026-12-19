@@ -2,6 +2,7 @@ package rasta.lang.runtime;
 
 import java.util.List;
 import rasta.lang.RastaAtomic;
+import rasta.lang.RastaBitset;
 import rasta.lang.RastaCallable;
 import rasta.lang.RastaChannel;
 import rasta.lang.RastaEnumType;
@@ -65,6 +66,18 @@ public final class RuntimeTypeTest {
         if (syntax instanceof TypeSyntax.Function) {
             return value instanceof RastaFunction || value instanceof RastaCallable
                     || value instanceof RastaJavaCallable;
+        }
+        if (syntax instanceof TypeSyntax.Bitset bitset) {
+            if (!(value instanceof RastaBitset actual)) {
+                return false;
+            }
+            RastaBitset.Domain domain = actual.domain();
+            if (bitset.range()) {
+                return !domain.enumDomain() && domain.min() == bitset.min()
+                        && domain.max() == bitset.max();
+            }
+            return bitset.enumDomain() instanceof TypeSyntax.Named named
+                    && domain.enumDomain() && domain.enumName().equals(named.name());
         }
         if (syntax instanceof TypeSyntax.Named named) {
             String name = named.name();

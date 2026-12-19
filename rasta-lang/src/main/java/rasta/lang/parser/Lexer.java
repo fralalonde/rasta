@@ -188,6 +188,8 @@ public final class Lexer {
             case ')' -> add(Type.RPAREN, ")", startLine, startCol);
             case '{' -> add(Type.LBRACE, "{", startLine, startCol);
             case '}' -> add(Type.RBRACE, "}", startLine, startCol);
+            case '[' -> add(Type.LBRACKET, "[", startLine, startCol);
+            case ']' -> add(Type.RBRACKET, "]", startLine, startCol);
             case ',' -> add(Type.COMMA, ",", startLine, startCol);
             case ';' -> add(Type.SEMI, ";", startLine, startCol);
             case ':' -> add(Type.COLON, ":", startLine, startCol);

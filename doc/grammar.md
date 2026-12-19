@@ -51,9 +51,13 @@ methodDecl = "fn" ident "(" params ")" [ "->" type ] ( block | ";" ) ;
 
 expr       = or ;
 or         = and { "||" and } ;
-and        = equality { "&&" equality } ;
+and        = bitOr { "&&" bitOr } ;
+bitOr      = bitAnd { "|" bitAnd } ;
+bitAnd     = equality { "&" equality } ;
 equality   = comparison { ("==" | "!=") comparison } ;
-comparison = additive { ("<" | "<=" | ">" | ">=") additive | "is" type } ;
+comparison = additive { ("<" | "<=" | ">" | ">=") additive
+                        | "is" type
+                        | "in" additive } ;
 additive   = multiplicative { ("+" | "-") multiplicative } ;
 multiplicative = unary { ("*" | "/" | "%") unary } ;
 unary      = "try" unary | "ref" unary | ("!" | "-") unary | postfix ;
@@ -63,6 +67,7 @@ call       = "(" [ expr { "," expr } ] ")" ;
 field      = "." (ident | int | floatIndex) ;
 
 primary    = INT | FLOAT | STRING | "true" | "false" | "()"
+           | "[" [ expr { "," expr } [ "," ] ] "]"
            | ident [ structLiteral ]
            | "(" expr ")"
            | "(" tupleItem { "," [ tupleItem ] } ")"
@@ -90,11 +95,17 @@ tupleItem     = expr ;
 type       = unionType [ "->" type ] ;
 unionType  = typeAtom { "|" typeAtom } ;
 typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
+           | "bitset" "of" ( typeAtom | INT ".." INT )
            | ident { "." ident } [ "<" type { "," type } ">" ] ;
 ```
 
 ## Notes
 
+- `bitset of Tide` and `bitset of 0..63` name fixed-domain bitset types. Literals use
+  `[a, b]`; `|`, `&`, `-`, `in`, and equality apply to matching bitset domains. Enum
+  literals infer their enum domain; empty/range literals need an expected type. `bitset`
+  and `of` are contextual type words, and `in` is contextual in expressions. See
+  [language.md](language.md).
 - `use module.path.item;` and `use module.path.{a, b};` import explicit public items from
   file-based modules; `std` resolves from bundled standard-library sources. `use` and
   `pub` are top-level declarations. Declarations are private by default; `pub` exposes a
@@ -183,10 +194,10 @@ typeAtom   = "(" ")" | "(" type { "," type } [ "," ] ")" | "ref" typeAtom
 - Int: digits → `Long`. Float: digits `.` digits → `Double`.
 - Text: `"..."`, escapes `\n \t \r \" \\`; no newline inside.
 - Comments: `//` to EOL, `/* ... */`.
-- Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } , ; : .`
+- Operators: `+ - * / % == != < <= > >= && || & | ! = ( ) { } [ ] , ; : .`
   `->` for function types/returns (single `&`/`|` are type/grammar tokens; expressions do
   not consume them).
-- Keywords: `fn let mut if else while break continue use pub true false dread spawn return enum struct union match is try trait interface give ref`. `for` and `in` are contextual identifiers.
+- Keywords: `fn let mut if else while break continue use pub true false dread spawn return enum struct union match is try trait interface give ref`. `for`, `in`, `bitset`, and `of` are contextual identifiers.
 
 Design-only grammar lives in [types.md](types.md), [unions.md](unions.md),
 [enums.md](enums.md), [traits.md](traits.md), [errors.md](errors.md).

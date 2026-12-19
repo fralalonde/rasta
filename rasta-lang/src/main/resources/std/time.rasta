@@ -1,0 +1,13 @@
+// Clock and sleep helpers.
+
+pub fn nowMillis() -> Int {
+    javaClass("java.lang.System").currentTimeMillis()
+}
+
+pub fn nanoTime() -> Int {
+    javaClass("java.lang.System").nanoTime()
+}
+
+pub fn sleep(millis: Int) -> () | Err<InterruptedException> {
+    javaClass("java.lang.Thread").sleep(millis)
+}

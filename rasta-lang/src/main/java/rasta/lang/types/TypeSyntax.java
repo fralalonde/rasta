@@ -64,6 +64,46 @@ public abstract class TypeSyntax {
         }
     }
 
+    /** {@code bitset of Tide} or {@code bitset of 0..63}. */
+    public static final class Bitset extends TypeSyntax {
+        private final TypeSyntax enumDomain;
+        private final long min;
+        private final long max;
+        private final boolean range;
+
+        public Bitset(TypeSyntax enumDomain, long min, long max, boolean range,
+                int line, int col) {
+            super(line, col);
+            this.enumDomain = enumDomain;
+            this.min = min;
+            this.max = max;
+            this.range = range;
+        }
+
+        public TypeSyntax enumDomain() {
+            return enumDomain;
+        }
+
+        public long min() {
+            return min;
+        }
+
+        public long max() {
+            return max;
+        }
+
+        public boolean range() {
+            return range;
+        }
+
+        @Override
+        public String format() {
+            return range
+                    ? "bitset of " + min + ".." + max
+                    : "bitset of " + enumDomain.format();
+        }
+    }
+
     public static final class Unit extends TypeSyntax {
         public Unit(int line, int col) {
             super(line, col);

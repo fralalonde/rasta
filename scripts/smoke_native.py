@@ -119,6 +119,9 @@ def main() -> int:
     java_demo = run([str(jah), "run", str(ROOT / "examples" / "java.rasta")])
     if "foreign reflection = foreign" not in java_demo:
         raise SystemExit(f"smoke-native: unexpected Java FFI output: {java_demo!r}")
+    stdlib_demo = run([str(jah), "run", str(ROOT / "examples" / "stdlib.rasta")])
+    if "stdlib ok" not in stdlib_demo:
+        raise SystemExit(f"smoke-native: unexpected stdlib output: {stdlib_demo!r}")
     checked = run([str(rastac), "check", str(ROOT / "examples" / "hello.rasta")]).strip()
     if checked != "irie: hello.rasta":
         raise SystemExit(f"smoke-native: unexpected rastac check output: {checked!r}")
@@ -133,6 +136,24 @@ def main() -> int:
         build = run([str(jah), "build", "validate"], cwd=app)
         if "BUILD SUCCESS" not in build:
             raise SystemExit(f"smoke-native: embedded Maven output missing BUILD SUCCESS: {build!r}")
+
+        probe = work / "fs_probe.rasta"
+        probe_data = (work / "probe.txt").as_posix()
+        probe.write_text(
+            "use std.fs.{ writeText, appendText, readText, delete };\n"
+            "use std.testing.assertEqual;\n"
+            "fn main() {\n"
+            f"    let path = \"{probe_data}\";\n"
+            "    writeText(path, \"one\")!;\n"
+            "    appendText(path, \" love\")!;\n"
+            "    assertEqual(readText(path)!, \"one love\", \"fs\");\n"
+            "    print(delete(path));\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        fs_demo = run([str(jah), "run", str(probe)], cwd=work).strip()
+        if fs_demo != "true" or (work / "probe.txt").exists():
+            raise SystemExit(f"smoke-native: unexpected fs output: {fs_demo!r}")
     print(f"smoke-native: {label} ok")
     return 0
 

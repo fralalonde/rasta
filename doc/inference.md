@@ -12,6 +12,7 @@ Type   ::= Int | Float | Bool | Text | ()
          | EnumName | UnionName[<Type, ...>] | StructName[<Type, ...>]
          | (Type, ...) | StructName { f: Type, ... }
          | A | B                       // anonymous union, inline
+         | bitset of Enum | bitset of 0..N  // fixed-domain bitset
          | ref Type                    // explicit reference
          | Type "->" Type              // fn
          | "forall" a1 ... an. Type    // scheme
@@ -105,6 +106,15 @@ Standard Damas-Milner, algorithm W (or J), with union join and trait constraints
   bindings take the narrowed type; union/struct/tuple patterns destructure nominal and
   product members; guards must be `Bool`. Exhaustiveness/reachability checking uses the
   closed enum/union variant sets and literal/tuple/struct shapes.
+- Bitsets: `bitset of Enum` resolves a closed enum domain (including companion union tag
+  enums) to its variant ordinal range; `bitset of min..max` resolves a non-negative
+  literal range with width 1..4096. `bitset` operators `|`, `&`, `-` require two bitsets of
+  the same domain and return that domain; `in` requires an element matching the domain
+  (`Enum` for enum domains, `Int` for ranges) and `Bool`; equality works on same-domain
+  bitsets. `[elements]` with an expected/annotated bitset type checks each element; enum
+  literals without an annotation infer their shared enum domain; numeric and empty
+  literals require an expected type. `for` iterates enum bitsets as enum values and range
+  bitsets as `Int`. Domain mismatches and bad ranges are located errors.
 - Modules: the module loader validates explicit `use` imports and `pub` visibility before
   checking, then modules are checked in dependency order with shared type/trait/give
   tables keyed by module-qualified names. Imported public functions and constants inject
@@ -227,6 +237,9 @@ are checked statically.
 - [x] Module-graph checking: explicit imports, `pub` visibility, duplicate/missing/private/
   cycle diagnostics, cross-module functions/constants/types/traits/interfaces/gives, and
   single-file compatibility
+- [x] Bitset typing and enum bridging: enum/range domains, inferred enum literals,
+  expected-type literal checking, `in`/bitwise ops, iteration elements, and domain errors
+- [x] Standard library v0 module checking across bundled `std` resources and `jah test`
 - [ ] JVM bytecode emits erased types
 
 Bootstrap runtime panics remain the safety net for open pattern matches, edge cases

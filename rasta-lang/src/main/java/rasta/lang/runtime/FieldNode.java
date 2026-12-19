@@ -147,8 +147,14 @@ public final class FieldNode extends RastaNode {
         if (value instanceof RastaErr err && "value".equals(field)) {
             return err.value();
         }
-        if (value instanceof String text && "length".equals(field)) {
-            return (long) text.length();
+        if (value instanceof String text) {
+            if ("length".equals(field)) {
+                return (long) text.length();
+            }
+            Object textMethod = textMethod(text, field);
+            if (textMethod != null) {
+                return textMethod;
+            }
         }
         if (value instanceof RastaEnumType enumType) {
             int idx = enumType.indexOf(field);
@@ -230,6 +236,51 @@ public final class FieldNode extends RastaNode {
         }
         throw RastaPanic.at("no field ." + field + " on " + RastaValues.typeName(value),
                 location);
+    }
+
+    private static Object textMethod(String text, String field) {
+        RastaFunction function = switch (field) {
+            case "trim" -> RastaFunction.builtin("trim", 1, (args) -> text.trim());
+            case "upper" -> RastaFunction.builtin("upper", 1, (args) -> text.toUpperCase());
+            case "lower" -> RastaFunction.builtin("lower", 1, (args) -> text.toLowerCase());
+            case "contains" -> RastaFunction.builtin("contains", 2,
+                    (args) -> text.contains(textArg(args, 2, "contains")));
+            case "startsWith" -> RastaFunction.builtin("startsWith", 2,
+                    (args) -> text.startsWith(textArg(args, 2, "startsWith")));
+            case "endsWith" -> RastaFunction.builtin("endsWith", 2,
+                    (args) -> text.endsWith(textArg(args, 2, "endsWith")));
+            case "replace" -> RastaFunction.builtin("replace", 3,
+                    (args) -> text.replace(textArg(args, 2, "replace"),
+                            textArg(args, 3, "replace")));
+            case "substring" -> RastaFunction.builtin("substring", 3, (args) -> {
+                long start = RastaValues.asInt(args[2], "substring");
+                long end = RastaValues.asInt(args[3], "substring");
+                if (start < 0 || end > text.length() || start > end) {
+                    throw new RastaPanic("substring: want 0 <= start <= end <= "
+                            + text.length() + ", got " + start + ".." + end);
+                }
+                return text.substring((int) start, (int) end);
+            });
+            case "indexOf" -> RastaFunction.builtin("indexOf", 2,
+                    (args) -> (long) text.indexOf(textArg(args, 2, "indexOf")));
+            case "repeat" -> RastaFunction.builtin("repeat", 2, (args) -> {
+                long count = RastaValues.asInt(args[2], "repeat");
+                if (count < 0 || count > 1_000_000L) {
+                    throw new RastaPanic("repeat: count must be non-negative, got " + count);
+                }
+                return text.repeat((int) count);
+            });
+            default -> null;
+        };
+        return function == null ? null : new RastaBoundMethod(field, function, text);
+    }
+
+    private static String textArg(Object[] args, int index, String method) {
+        Object value = args[index];
+        if (value instanceof String text) {
+            return text;
+        }
+        throw new RastaPanic(method + " wants Text, got " + RastaValues.typeName(value));
     }
 
     private static Object traitBoundMethod(RastaTraitRegistry registry, String name, Object receiver) {

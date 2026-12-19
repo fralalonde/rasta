@@ -160,6 +160,37 @@ class ModulesTest {
     }
 
     @Test
+    void bitsetsCarryImportedEnumsAndCompanionTagsAcrossModules() throws Exception {
+        write("lib/tide.rasta", """
+                pub enum Tide { Low, Slack, High }
+
+                pub fn rough() -> bitset of Tide {
+                    [Low, High]
+                }
+                """);
+        Path main = write("main.rasta", """
+                use lib.tide.{ Tide, rough };
+
+                fn main() {
+                    let flags: bitset of Tide = [Tide.Slack] | rough();
+                    print(flags);
+                    print(Tide.Slack in flags);
+                    for tide in flags {
+                        print(tide);
+                    }
+                    print(flags is bitset of Tide);
+                }
+                """);
+        assertEquals("""
+                [lib.tide.Tide.Low, lib.tide.Tide.Slack, lib.tide.Tide.High]
+                true
+                lib.tide.Tide.Low
+                lib.tide.Tide.Slack
+                lib.tide.Tide.High
+                true""", run(main));
+    }
+
+    @Test
     void privateMissingModuleDuplicateAndCycleErrorsAreLocated() throws Exception {
         write("math/vector.rasta", """
                 pub fn add(a: Int, b: Int) -> Int { a + b }

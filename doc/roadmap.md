@@ -2,13 +2,14 @@
 
 Last updated: 2026-12-19
 
-**Current focus:** standard library v0. Language core and modules are complete: pattern
-coverage, generic types (`Option<T>`, `Box<T>`, recursive `List<T>`), traits/interfaces,
-`try`/`?`/`!` error flow, static foreign-call error unions, exhaustive `Err` handling,
-explicit `ref T` cells, structured runtime call stacks/source spans, loop control/iteration,
-file-based modules with `use`/`pub` visibility, import graph validation, and bundled `std`
-module resources are live. Next is standard library v0, starting from the live `std.math`
-module and expanding `core`, collections, text, IO, and test helpers.
+**Current focus:** debugger. Language core, modules, standard library v0, and bitsets are
+complete: pattern coverage, generic types (`Option<T>`, `Box<T>`, recursive `List<T>`),
+traits/interfaces, `try`/`?`/`!` error flow, static foreign-call error unions, exhaustive
+`Err` handling, explicit `ref T` cells, structured runtime call stacks/source spans, loop
+control/iteration, file-based modules with `use`/`pub` visibility, import graph validation,
+enum/range bitsets with companion tag bridging, bundled `std` modules (`core`, `math`,
+`collections`, `text`, `io`, `fs`, `os`, `time`, `sync`, `testing`), and `jah test`
+discovery/runner are live. Next is the debugger and DAP foundation.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -64,6 +65,9 @@ pattern typing, and located expected/got diagnostics.
 - [x] Loop control and iteration ergonomics: `break`/`continue` in `while`/`for`, immutable
   loop-scoped bindings, tuple element joins/narrowing, and the trait/interface iterator
   protocol `next(self) -> T | ()` with generic bound support and located diagnostics.
+- [x] Bitsets: `bitset of Enum` and `bitset of min..max` with compact word masks, inferable
+  enum literals, expected-type range/empty literals, `in`/`|`/`&`/`-`/equality, `for`
+  iteration, display, and companion union tag enum bridging.
 
 Exit criterion met: generic data types, contracts, error propagation, and flow rules are
 specified and covered by tests, with examples that need no private runtime tricks.
@@ -84,26 +88,29 @@ Exit criterion met: a multi-file project imports a user library and a `std` modu
 clear visibility and cycle errors, and `jah check`, `rastac check`, and LSP diagnostics
 validate the module graph as a unit.
 
-## 3. Standard library v0 — next focus
+## 3. Standard library v0 — complete
 
-The initial `std.math` helper module (`double`, `square`) is live as the first bundled
-standard-library module.
+Keep it small, explicit, and documented. Every module uses modules, generics, and error
+unions where available. See [stdlib.md](stdlib.md).
 
-Keep it small, explicit, and documented. Every module uses modules, generics, traits, and
-error unions where those are available.
+- [x] `core`: option/result helpers (`T | ()`, `Err<E>`), generic identity/transform helpers.
+- [x] `math`: integer arithmetic, min/max/clamp, parity, and power helpers.
+- [x] `collections`: persistent generic `List<T>`, `Map<K, V>`, and `Set<T>`.
+- [x] `text`: native Text methods (trim/case/search/replace/substring/index/repeat),
+  `split`/`join`, `parseInt`, explicit `substring` bounds errors.
+- [x] `io` and `fs`: `println`/`eprintln`/raw writes, `readLine`, explicit
+  `Err<IOException>` file read/write/append, existence/type/mkdir/delete helpers.
+- [x] `os`/`time`: environment, cwd/home/line separators, CPU count, millis/nanos clocks,
+  checked sleep.
+- [x] `sync`: channel and atomic constructors/send/receive/value/add/increment wrappers.
+- [x] Testing support: `std.testing` assertions and `jah test` discovery/runner.
 
-- [ ] `core`: option/result conventions (`T | ()`, `Err<E>`), numeric/text basics.
-- [ ] `collections`: `List`, `Map`/`Set` or the first two needed; iterators once traits land.
-- [ ] `text`: formatting, parsing, slicing/searching, common conversions.
-- [ ] `io` and `fs`: explicit `Err`-typed operations, paths, stdin/stdout/files.
-- [ ] `os`/`time`: environment, process args, clocks, timestamps.
-- [ ] `sync`: channels, select/timeout helpers, atomics, bounded queues/cancellation.
-- [ ] Testing support: assertions and `jah test` discovery/runner.
+Exit criterion: real CLI/file-processing programs use `std` modules with documented core
+builtins and explicit error unions. Deferred refinements are tracked in
+[stdlib.md](stdlib.md): generic trait iterators, bounded/selectable channels, cancellation,
+richer process args, and broader collection/text APIs.
 
-Exit criterion: real CLI/file-processing programs can be written with no direct Java FFI
-and no compiler builtin calls other than the documented core.
-
-## 4. Debugger
+## 4. Debugger — next focus
 
 - [ ] Stable source locations and call stacks through evaluator frames.
 - [ ] DAP server (`jah debug` or LSP/DAP bridge) with breakpoints, step in/over/out.

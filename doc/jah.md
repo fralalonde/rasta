@@ -7,6 +7,7 @@ Built-in build tool. Maven 4 engine. KDL manifest. No Gradle. Ever.
 ```sh
 jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry.
 jah check [file.rasta | dir]  # parse and type check the module graph. No run.
+jah test [file.rasta | dir]   # run tests (tests/**/*.rasta or *_test.rasta)
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
 jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
 jah serve                     # LSP server on stdin/stdout
@@ -33,6 +34,11 @@ launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM options or selecting the JVM b
 source root (plus bundled `std` modules) as one module graph. `jah check` reports
 visibility, missing-import, duplicate-definition, cycle, and type errors with source
 locations. See [modules.md](modules.md).
+
+`jah test` runs an explicit test file, all `.rasta` files under `tests/`, or
+`*_test.rasta` files elsewhere in the target directory. It prints `ok: <path>` per
+passing file, `not ok: <path>` plus diagnostics for failures, and `irie: <n> tests passed`
+on success. Assertions come from `std.testing`. See [stdlib.md](stdlib.md).
 
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
 completion, hover. See [lsp.md](lsp.md).

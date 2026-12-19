@@ -1,0 +1,29 @@
+// Assertions for `jah test` and direct test programs.
+
+pub fn fail(message: Text) -> Never {
+    panic("assertion failed: " + message)
+}
+
+pub fn assertTrue(condition: Bool, message: Text) -> () {
+    if !condition {
+        fail(message);
+    }
+}
+
+pub fn assertFalse(condition: Bool, message: Text) -> () {
+    if condition {
+        fail(message);
+    }
+}
+
+pub fn assertEqual<T>(actual: T, expected: T, message: Text) -> () {
+    if actual != expected {
+        fail(message + " (got " + actual + ", want " + expected + ")");
+    }
+}
+
+pub fn assertNotEqual<T>(actual: T, expected: T, message: Text) -> () {
+    if actual == expected {
+        fail(message + " (both " + actual + ")");
+    }
+}

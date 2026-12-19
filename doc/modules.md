@@ -51,8 +51,8 @@ Status: **implemented v1** (2026-12-19). Keep [roadmap.md](roadmap.md) in sync.
 8. **Standard library namespace.** Bundled modules live under `std` and are imported
    explicitly, for example `use std.math.square;`. Compiler-owned core builtins (`print`,
    `len`, `panic`, `Err`, `channel`, `atomic`, `javaClass`, `reflect`) remain ambient.
-   The initial `std.math` module provides `double` and `square`; the full standard library
-   is the next roadmap slice.
+   The bundled standard library now covers `core`, `math`, `collections`, `text`, `io`,
+   `fs`, `os`, `time`, `sync`, and `testing`; see [stdlib.md](stdlib.md).
 9. **Packages and tooling.** `Jahfile` selects the entry file, and `jah run`, `jah check`,
    `rastac run`, `rastac check`, and LSP diagnostics share the same module loader and type
    checker. The module graph reachable from the entry is validated as a unit with source

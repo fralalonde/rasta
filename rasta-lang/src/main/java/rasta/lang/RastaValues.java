@@ -83,6 +83,9 @@ public final class RastaValues {
         if (value instanceof RastaTuple) {
             return "Tuple";
         }
+        if (value instanceof RastaBitset) {
+            return "Bitset";
+        }
         if (value instanceof RastaStructValue s) {
             return s.type().name();
         }

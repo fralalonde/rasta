@@ -178,6 +178,7 @@ public final class TypeChecker {
         Type returnType;
         boolean annotatedReturn;
         Type.FnType fnType;
+        List<Type.Var> declaredTypeVars = new ArrayList<>();
         Binding binding;
         boolean checked;
     }
@@ -653,7 +654,10 @@ public final class TypeChecker {
                     info = buildFunctionInfo(decl);
                     functionInfos.put(decl, info);
                 }
-                info.binding = new Binding(decl.name(), Scheme.mono(info.fnType), false);
+                Scheme scheme = info.declaredTypeVars.isEmpty()
+                        ? Scheme.mono(info.fnType)
+                        : new Scheme(info.declaredTypeVars, info.fnType);
+                info.binding = new Binding(decl.name(), scheme, false);
                 scope.define(decl.name(), info.binding);
             }
         }
@@ -662,6 +666,11 @@ public final class TypeChecker {
     private FunctionInfo buildFunctionInfo(FunctionDeclNode decl) {
         Map<String, Type> typeScope = functionTypeParams(decl);
         FunctionInfo info = new FunctionInfo();
+        for (Type type : typeScope.values()) {
+            if (type instanceof Type.Var var) {
+                info.declaredTypeVars.add(var);
+            }
+        }
         info.node = decl;
         info.name = decl.name();
         info.paramNames = decl.params();
@@ -953,6 +962,15 @@ public final class TypeChecker {
         if (a instanceof Type.RefType ra && b instanceof Type.RefType rb) {
             return sameTypeNoBind(ra.inner, rb.inner);
         }
+        if (a instanceof Type.BitsetType ba && b instanceof Type.BitsetType bb) {
+            if (ba.min != bb.min || ba.max != bb.max || ba.width != bb.width) {
+                return false;
+            }
+            if (ba.enumType == null || bb.enumType == null) {
+                return ba.enumType == null && bb.enumType == null;
+            }
+            return sameTypeNoBind(ba.enumType, bb.enumType);
+        }
         if (a instanceof Type.BuiltinType ba && b instanceof Type.BuiltinType bb) {
             return ba.name.equals(bb.name);
         }
@@ -1054,6 +1072,11 @@ public final class TypeChecker {
         }
         if (type instanceof Type.RefType ref) {
             return "ref " + format(ref.inner);
+        }
+        if (type instanceof Type.BitsetType bitset) {
+            return bitset.enumType != null
+                    ? "bitset of " + format(bitset.enumType)
+                    : "bitset of " + bitset.min + ".." + bitset.max;
         }
         if (type instanceof Type.BuiltinType builtin) {
             return "fn " + builtin.name;
@@ -1220,6 +1243,36 @@ public final class TypeChecker {
             }
             throw error(named, "unknown type: " + name
                     + "; use Int, Float, Bool, Text, (), Err<T>, a declared type, or a union A | B");
+        }
+        if (syntax instanceof TypeSyntax.Bitset bitset) {
+            if (bitset.range()) {
+                long min = bitset.min();
+                long max = bitset.max();
+                if (min < 0 || max < min) {
+                    throw error(bitset, "bitset range wants 0 <= min <= max, got "
+                            + min + ".." + max);
+                }
+                long width = max - min + 1;
+                if (width > 4096) {
+                    throw error(bitset, "bitset range width must be 1..4096, got " + width);
+                }
+                return new Type.BitsetType(null, min, max, (int) width);
+            }
+            Type domain = simplify(resolveType(bitset.enumDomain(), false, typeParams));
+            if (!(domain instanceof Type.Named named) || named.kind != Type.Kind.ENUM
+                    || !named.args.isEmpty()) {
+                throw error(bitset, "bitset domain must be an enum or non-negative range, got "
+                        + format(domain));
+            }
+            EnumInfo info = enums.get(named.name);
+            if (info == null) {
+                throw error(bitset, "unknown enum for bitset: " + named.name);
+            }
+            int width = info.variants.size();
+            if (width < 1 || width > 4096) {
+                throw error(bitset, "bitset enum domain wants 1..4096 variants, got " + width);
+            }
+            return new Type.BitsetType(named, 0, width - 1, width);
         }
         if (syntax instanceof TypeSyntax.Unit) {
             return Type.UNIT;
@@ -1992,16 +2045,29 @@ public final class TypeChecker {
             return;
         }
         if (expected instanceof Type.UnionType eu) {
+            for (Type member : eu.members) {
+                Type concrete = simplify(member);
+                if (!containsUnboundVar(concrete) && isSubtype(actual, concrete)) {
+                    return;
+                }
+            }
+            for (Type member : eu.members) {
+                Type generic = simplify(member);
+                if (!(generic instanceof Type.Var) && containsUnboundVar(generic)
+                        && shapeCompatible(actual, generic)) {
+                    checkSubtype(actual, generic, line, col, context);
+                    return;
+                }
+            }
+            for (Type member : eu.members) {
+                Type generic = simplify(member);
+                if (generic instanceof Type.Var && shapeCompatible(actual, generic)) {
+                    checkSubtype(actual, generic, line, col, context);
+                    return;
+                }
+            }
             if (isSubtype(actual, eu)) {
                 return;
-            }
-            if (containsUnboundVar(actual)) {
-                for (Type member : eu.members) {
-                    if (shapeCompatible(actual, member)) {
-                        checkSubtype(actual, member, line, col, context);
-                        return;
-                    }
-                }
             }
             throw mismatchError(actual, expected, line, col, context);
         }
@@ -2228,7 +2294,9 @@ public final class TypeChecker {
         if (decl.typeAnnotation() != null) {
             expected = resolveType(decl.typeAnnotation(), false);
         }
-        Type initType = inferExpr(decl.init(), scope, ctx);
+        Type initType = expected != null
+                ? inferExprExpecting(decl.init(), expected, scope, ctx)
+                : inferExpr(decl.init(), scope, ctx);
         Type bindingType;
         if (expected != null) {
             checkSubtype(initType, expected, decl.init().line(), decl.init().column(),
@@ -2253,10 +2321,10 @@ public final class TypeChecker {
             throw error(assign, assign.name()
                     + " is immutable (let); use mut " + assign.name() + " = ... to allow reassignment");
         }
-        Type valueType = inferExpr(assign.value(), scope, ctx);
         Type bindingType = binding.widenedType != null
                 ? simplify(binding.widenedType)
                 : simplify(instantiate(binding.scheme));
+        Type valueType = inferExprExpecting(assign.value(), bindingType, scope, ctx);
         checkSubtype(valueType, bindingType, assign.value().line(), assign.value().column(),
                 "assignment to " + assign.name());
         if (binding.widenedType != null) {
@@ -2352,7 +2420,10 @@ public final class TypeChecker {
         if (info == null) {
             info = buildFunctionInfo(decl);
             functionInfos.put(decl, info);
-            info.binding = new Binding(decl.name(), Scheme.mono(info.fnType), false);
+            Scheme scheme = info.declaredTypeVars.isEmpty()
+                    ? Scheme.mono(info.fnType)
+                    : new Scheme(info.declaredTypeVars, info.fnType);
+            info.binding = new Binding(decl.name(), scheme, false);
         }
         scope.define(decl.name(), info.binding);
         if (!info.checked) {
@@ -2369,6 +2440,7 @@ public final class TypeChecker {
 
     private void checkFunctionBody(FunctionInfo info, Env enclosing) {
         Env fnEnv = new Env(enclosing);
+        fnEnv.define(info.name, new Binding(info.name, Scheme.mono(info.fnType), false));
         for (int i = 0; i < info.paramNames.length; i++) {
             String name = info.paramNames[i];
             Type type = info.paramTypes.get(i);
@@ -2436,7 +2508,77 @@ public final class TypeChecker {
         return makeUnion(remaining);
     }
 
+    private Type inferExprExpecting(ExprNode expr, Type expected, Env env, FunctionContext ctx) {
+        expected = simplify(expected);
+        if (expr instanceof BitsetLitNode literal && expected instanceof Type.BitsetType bitset) {
+            return checkBitsetLiteral(literal, bitset, env, ctx);
+        }
+        return inferExpr(expr, env, ctx);
+    }
+
+    private Type checkBitsetLiteral(BitsetLitNode literal, Type.BitsetType expected,
+            Env env, FunctionContext ctx) {
+        ExprNode[] elements = literal.elements();
+        if (expected == null) {
+            if (elements.length == 0) {
+                throw error(literal,
+                        "bitset literal needs a type annotation or expected bitset type");
+            }
+            List<Type> elementTypes = new ArrayList<>();
+            for (ExprNode element : elements) {
+                elementTypes.add(simplify(inferExpr(element, env, ctx)));
+            }
+            Type first = simplify(elementTypes.get(0));
+            if (!(first instanceof Type.Named named) || named.kind != Type.Kind.ENUM
+                    || !named.args.isEmpty()) {
+                throw error(literal,
+                        "bitset literal needs a type annotation or expected bitset type: "
+                                + "use bitset of 0..N or an enum domain");
+            }
+            EnumInfo info = enums.get(named.name);
+            if (info == null) {
+                throw error(literal, "unknown enum for bitset: " + named.name);
+            }
+            for (int i = 0; i < elements.length; i++) {
+                checkSubtype(elementTypes.get(i), named, elements[i].line(),
+                        elements[i].column(), "element " + (i + 1) + " of bitset literal");
+            }
+            int width = info.variants.size();
+            literal.resolveEnumDomain(named.name, info.variants);
+            return new Type.BitsetType(named, 0, width - 1, width);
+        }
+        if (expected.enumType != null) {
+            EnumInfo info = enums.get(expected.enumType.name);
+            List<String> variants = info == null ? List.of() : info.variants;
+            for (int i = 0; i < elements.length; i++) {
+                ExprNode element = elements[i];
+                Type actual = inferExpr(element, env, ctx);
+                checkSubtype(actual, expected.enumType, element.line(), element.column(),
+                        "element " + (i + 1) + " of bitset literal");
+            }
+            literal.resolveEnumDomain(expected.enumType.name, variants);
+            return expected;
+        }
+        for (int i = 0; i < elements.length; i++) {
+            ExprNode element = elements[i];
+            Type actual = inferExpr(element, env, ctx);
+            checkSubtype(actual, Type.INT, element.line(), element.column(),
+                    "element " + (i + 1) + " of bitset literal");
+            if (element instanceof LiteralNode literalElement
+                    && literalElement.value() instanceof Long value
+                    && (value < expected.min || value > expected.max)) {
+                throw error(element, "bitset element out of range: " + value
+                        + " (want " + expected.min + ".." + expected.max + ")");
+            }
+        }
+        literal.resolveRangeDomain(expected.min, expected.max);
+        return expected;
+    }
+
     private Type inferExpr(ExprNode expr, Env env, FunctionContext ctx) {
+        if (expr instanceof BitsetLitNode literal) {
+            return checkBitsetLiteral(literal, null, env, ctx);
+        }
         if (expr instanceof LiteralNode literal) {
             Object value = literal.value();
             if (value instanceof Long) {
@@ -2563,7 +2705,9 @@ public final class TypeChecker {
             if (ctx == null) {
                 throw error(ret, "return outside fn");
             }
-            Type valueType = inferExpr(ret.value(), env, ctx);
+            Type valueType = ctx.annotated
+                    ? inferExprExpecting(ret.value(), ctx.returnType, env, ctx)
+                    : inferExpr(ret.value(), env, ctx);
             if (ctx.annotated) {
                 checkSubtype(valueType, ctx.returnType, ret.value().line(), ret.value().column(),
                         "return in fn " + ctx.name);
@@ -3197,8 +3341,48 @@ public final class TypeChecker {
 
     private Type inferBinary(BinaryNode binary, Env env, FunctionContext ctx) {
         String op = binary.op();
-        Type left = simplify(inferExpr(binary.left(), env, ctx));
-        Type right = simplify(inferExpr(binary.right(), env, ctx));
+        ExprNode leftNode = binary.left();
+        ExprNode rightNode = binary.right();
+        Type left;
+        Type right;
+        if (rightNode instanceof BitsetLitNode && !(leftNode instanceof BitsetLitNode)) {
+            left = simplify(inferExpr(leftNode, env, ctx));
+            right = simplify(left instanceof Type.BitsetType bitset
+                    ? inferExprExpecting(rightNode, bitset, env, ctx)
+                    : inferExpr(rightNode, env, ctx));
+        } else if (leftNode instanceof BitsetLitNode
+                && !(rightNode instanceof BitsetLitNode)) {
+            right = simplify(inferExpr(rightNode, env, ctx));
+            left = simplify(right instanceof Type.BitsetType bitset
+                    ? inferExprExpecting(leftNode, bitset, env, ctx)
+                    : inferExpr(leftNode, env, ctx));
+        } else {
+            left = simplify(inferExpr(leftNode, env, ctx));
+            right = simplify(inferExpr(rightNode, env, ctx));
+        }
+        if (op.equals("|") || op.equals("&") || op.equals("-")) {
+            if (left instanceof Type.BitsetType lb && right instanceof Type.BitsetType rb) {
+                if (!sameTypeNoBind(lb, rb)) {
+                    throw error(binary, op + ": bitset domains differ: " + format(lb)
+                            + " and " + format(rb));
+                }
+                return lb;
+            }
+            if (left instanceof Type.BitsetType lb && right instanceof Type.Var rv) {
+                unify(rv, lb, binary.line(), binary.column(), op);
+                return lb;
+            }
+            if (right instanceof Type.BitsetType rb && left instanceof Type.Var lv) {
+                unify(lv, rb, binary.line(), binary.column(), op);
+                return rb;
+            }
+            if (left instanceof Type.BitsetType || right instanceof Type.BitsetType) {
+                if (op.equals("|") || op.equals("&") || op.equals("-")) {
+                    throw error(binary, op + ": want two bitsets of the same domain, got "
+                            + format(left) + " and " + format(right));
+                }
+            }
+        }
         return switch (op) {
             case "+" -> {
                 if (left == Type.NEVER || right == Type.NEVER) {
@@ -3228,6 +3412,21 @@ public final class TypeChecker {
             case "==", "!=" -> {
                 inferEquality(op, left, right, binary);
                 yield Type.BOOL;
+            }
+            case "|", "&" -> throw error(binary, op
+                    + ": want two bitsets of the same domain, got " + format(left)
+                    + " and " + format(right));
+            case "in" -> {
+                if (right instanceof Type.BitsetType bitset) {
+                    Type elementType = bitset.enumType != null ? bitset.enumType : Type.INT;
+                    checkSubtype(left, elementType, binary.left().line(),
+                            binary.left().column(), "left operand of in");
+                    yield Type.BOOL;
+                }
+                if (right == Type.DYNAMIC || right == Type.NEVER) {
+                    yield Type.BOOL;
+                }
+                throw error(binary, "in: want a bitset on the right, got " + format(right));
             }
             case "&&", "||" -> {
                 checkSubtype(left, Type.BOOL, binary.left().line(), binary.left().column(),
@@ -3523,10 +3722,16 @@ public final class TypeChecker {
 
     private Type inferCall(CallNode call, Env env, FunctionContext ctx) {
         Type calleeType = simplify(inferExpr(call.callee(), env, ctx));
+        Type.FnType expectedFn = calleeType instanceof Type.FnType fn ? fn : null;
         ExprNode[] argNodes = call.args();
         List<Type> argTypes = new ArrayList<>();
-        for (ExprNode arg : argNodes) {
-            argTypes.add(inferExpr(arg, env, ctx));
+        for (int i = 0; i < argNodes.length; i++) {
+            ExprNode arg = argNodes[i];
+            Type expectedArg = expectedFn != null && i < expectedFn.params.size()
+                    ? simplify(expectedFn.params.get(i)) : null;
+            argTypes.add(expectedArg != null
+                    ? inferExprExpecting(arg, expectedArg, env, ctx)
+                    : inferExpr(arg, env, ctx));
         }
         String label = calleeLabel(call.callee());
         return applyCallable(calleeType, argTypes, argNodes, call, label);
@@ -3732,6 +3937,22 @@ public final class TypeChecker {
                 checkSubtype(fullArgs.get(0), Type.INT, pos[0], pos[1], "atomic");
                 return Type.ATOMIC;
             }
+            case "readln": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return makeUnion(List.of(Type.TEXT, Type.UNIT));
+            }
+            case "writeRaw":
+            case "writeErr":
+            case "writeErrLine": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                return Type.UNIT;
+            }
+            case "getenv": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "getenv");
+                return makeUnion(List.of(Type.TEXT, Type.UNIT));
+            }
             case "put":
             case "send": {
                 requireArity(name, 1, got, call);
@@ -3898,6 +4119,29 @@ public final class TypeChecker {
             if (named.kind == Type.Kind.TEXT) {
                 if ("length".equals(name)) {
                     return Type.INT;
+                }
+                switch (name) {
+                    case "trim", "upper", "lower" -> {
+                        return new Type.FnType(List.of(), Type.TEXT);
+                    }
+                    case "contains", "startsWith", "endsWith" -> {
+                        return new Type.FnType(List.of(Type.TEXT), Type.BOOL);
+                    }
+                    case "replace" -> {
+                        return new Type.FnType(List.of(Type.TEXT, Type.TEXT), Type.TEXT);
+                    }
+                    case "substring" -> {
+                        return new Type.FnType(List.of(Type.INT, Type.INT), Type.TEXT);
+                    }
+                    case "indexOf" -> {
+                        return new Type.FnType(List.of(Type.TEXT), Type.INT);
+                    }
+                    case "repeat" -> {
+                        return new Type.FnType(List.of(Type.INT), Type.TEXT);
+                    }
+                    default -> {
+                        // fall through to trait/bound methods
+                    }
                 }
                 TraitMethodInfo traitMethod = concreteTraitMethod(base, name, field);
                 if (traitMethod != null) {
@@ -4335,6 +4579,9 @@ public final class TypeChecker {
         if (iterable == Type.NEVER || iterable == Type.DYNAMIC) {
             return iterable;
         }
+        if (iterable instanceof Type.BitsetType bitset) {
+            return bitset.enumType != null ? bitset.enumType : Type.INT;
+        }
         if (iterable instanceof Type.TupleType tuple) {
             Type element = Type.NEVER;
             for (Type item : tuple.items) {
@@ -4648,6 +4895,27 @@ public final class TypeChecker {
         }
         if (pattern instanceof RastaPattern.Wildcard || pattern instanceof RastaPattern.Bind) {
             return Type.NEVER;
+        }
+        if (pattern instanceof RastaPattern.Literal literal) {
+            if (literal.literal() == RastaValues.UNIT) {
+                if (current instanceof Type.UnitType) {
+                    return Type.NEVER;
+                }
+                if (current instanceof Type.UnionType union) {
+                    List<Type> rest = new ArrayList<>();
+                    for (Type member : union.members) {
+                        Type simplified = simplify(member);
+                        if (!(simplified instanceof Type.UnitType)) {
+                            addUniqueType(rest, simplified);
+                        }
+                    }
+                    if (rest.isEmpty()) {
+                        return Type.NEVER;
+                    }
+                    return makeUnion(rest);
+                }
+            }
+            return current;
         }
         if (pattern instanceof RastaPattern.Path path) {
             if (path.parts().size() == 1 && "Err".equals(path.parts().get(0))) {

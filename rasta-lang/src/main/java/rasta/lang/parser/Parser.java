@@ -505,6 +505,22 @@ public final class Parser {
             TypeSyntax inner = parseTypeAtom();
             return new TypeSyntax.Ref(inner, t.line, t.col);
         }
+        if (check(Type.IDENT) && "bitset".equals(t.lexeme)
+                && peek(1).is(Type.IDENT) && "of".equals(peek(1).lexeme)) {
+            advance(); // bitset
+            advance(); // of
+            if (check(Type.INT)) {
+                Token lo = advance();
+                expect(Type.DOT, "bitset range wants '0..N'");
+                expect(Type.DOT, "bitset range wants '0..N'");
+                Token hi = expect(Type.INT, "bitset range needs an upper bound");
+                long min = (Long) lo.literal;
+                long max = (Long) hi.literal;
+                return new TypeSyntax.Bitset(null, min, max, true, t.line, t.col);
+            }
+            TypeSyntax domain = parseTypeAtom();
+            return new TypeSyntax.Bitset(domain, 0, 0, false, t.line, t.col);
+        }
         if (check(Type.IDENT)) {
             advance();
             StringBuilder name = new StringBuilder(t.lexeme);
@@ -538,10 +554,28 @@ public final class Parser {
     }
 
     private ExprNode parseAnd() {
-        ExprNode left = parseEquality();
+        ExprNode left = parseBitOr();
         while (match(Type.AMP_AMP)) {
             Token op = previous();
-            left = at(new BinaryNode("&&", left, parseEquality()), op);
+            left = at(new BinaryNode("&&", left, parseBitOr()), op);
+        }
+        return left;
+    }
+
+    private ExprNode parseBitOr() {
+        ExprNode left = parseBitAnd();
+        while (match(Type.PIPE)) {
+            Token op = previous();
+            left = at(new BinaryNode("|", left, parseBitAnd()), op);
+        }
+        return left;
+    }
+
+    private ExprNode parseBitAnd() {
+        ExprNode left = parseEquality();
+        while (match(Type.AMP)) {
+            Token op = previous();
+            left = at(new BinaryNode("&", left, parseEquality()), op);
         }
         return left;
     }
@@ -565,6 +599,9 @@ public final class Parser {
                 Token op = advance();
                 TypeSyntax type = parseType();
                 left = at(new IsNode(left, type), op);
+            } else if (check(Type.IDENT) && "in".equals(current().lexeme)) {
+                Token op = advance();
+                left = at(new BinaryNode("in", left, parseAdditive()), op);
             } else {
                 break;
             }
@@ -663,6 +700,20 @@ public final class Parser {
             case STRING -> {
                 advance();
                 return at(new LiteralNode(t.literal), t);
+            }
+            case LBRACKET -> {
+                advance();
+                List<ExprNode> items = new ArrayList<>();
+                if (!check(Type.RBRACKET)) {
+                    do {
+                        items.add(parseExpr());
+                        if (!match(Type.COMMA)) {
+                            break;
+                        }
+                    } while (!check(Type.RBRACKET) && !check(Type.EOF));
+                }
+                expect(Type.RBRACKET, "want ']' after bitset literal");
+                return at(new BitsetLitNode(items.toArray(new ExprNode[0])), t);
             }
             case KW_TRUE -> {
                 advance();

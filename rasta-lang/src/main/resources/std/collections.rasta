@@ -1,0 +1,180 @@
+// Persistent List, Map, and Set collections built on generic Rasta values.
+
+pub union List<T> {
+    Nil,
+    Cons(T, List<T>),
+}
+
+pub fn empty<T>() -> List<T> {
+    List.Nil
+}
+
+pub fn cons<T>(head: T, tail: List<T>) -> List<T> {
+    List.Cons(head, tail)
+}
+
+pub fn singleton<T>(value: T) -> List<T> {
+    List.Cons(value, List.Nil)
+}
+
+pub fn isEmpty<T>(list: List<T>) -> Bool {
+    match list {
+        List.Nil => true,
+        List.Cons(head, tail) => false,
+    }
+}
+
+pub fn len<T>(list: List<T>) -> Int {
+    match list {
+        List.Nil => 0,
+        List.Cons(head, tail) => 1 + len(tail),
+    }
+}
+
+pub fn head<T>(list: List<T>) -> T | () {
+    match list {
+        List.Nil => (),
+        List.Cons(value, tail) => value,
+    }
+}
+
+pub fn tail<T>(list: List<T>) -> List<T> | () {
+    match list {
+        List.Nil => (),
+        List.Cons(value, rest) => rest,
+    }
+}
+
+pub fn listGet<T>(list: List<T>, index: Int) -> T | () {
+    if index < 0 {
+        ()
+    } else {
+        match list {
+            List.Nil => (),
+            List.Cons(value, rest) => if index == 0 { value } else { listGet(rest, index - 1) },
+        }
+    }
+}
+
+pub fn append<T>(first: List<T>, second: List<T>) -> List<T> {
+    match first {
+        List.Nil => second,
+        List.Cons(head, tail) => List.Cons(head, append(tail, second)),
+    }
+}
+
+pub fn reverse<T>(list: List<T>) -> List<T> {
+    reverseOnto(list, List.Nil)
+}
+
+fn reverseOnto<T>(list: List<T>, target: List<T>) -> List<T> {
+    match list {
+        List.Nil => target,
+        List.Cons(head, tail) => reverseOnto(tail, List.Cons(head, target)),
+    }
+}
+
+pub fn contains<T>(list: List<T>, value: T) -> Bool {
+    match list {
+        List.Nil => false,
+        List.Cons(head, tail) => if head == value { true } else { contains(tail, value) },
+    }
+}
+
+pub fn map<T, U>(list: List<T>, f: T -> U) -> List<U> {
+    match list {
+        List.Nil => List.Nil,
+        List.Cons(head, tail) => List.Cons(f(head), map(tail, f)),
+    }
+}
+
+pub fn filter<T>(list: List<T>, keep: T -> Bool) -> List<T> {
+    match list {
+        List.Nil => List.Nil,
+        List.Cons(head, tail) => if keep(head) {
+            List.Cons(head, filter(tail, keep))
+        } else {
+            filter(tail, keep)
+        },
+    }
+}
+
+pub fn fold<T, A>(list: List<T>, initial: A, step: (A, T) -> A) -> A {
+    match list {
+        List.Nil => initial,
+        List.Cons(head, tail) => fold(tail, step((initial, head)), step),
+    }
+}
+
+pub struct Map<K, V> {
+    entries: List<(K, V)>,
+}
+
+fn setEntries<K, V>(entries: List<(K, V)>, key: K, value: V) -> List<(K, V)> {
+    match entries {
+        List.Nil => List.Cons((key, value), List.Nil),
+        List.Cons(entry, rest) => if entry.0 == key {
+            List.Cons((key, value), rest)
+        } else {
+            List.Cons(entry, setEntries(rest, key, value))
+        },
+    }
+}
+
+fn getEntry<K, V>(entries: List<(K, V)>, key: K) -> V | () {
+    match entries {
+        List.Nil => (),
+        List.Cons(entry, rest) => if entry.0 == key { entry.1 } else { getEntry(rest, key) },
+    }
+}
+
+fn hasEntry<K, V>(entries: List<(K, V)>, key: K) -> Bool {
+    match entries {
+        List.Nil => false,
+        List.Cons(entry, rest) => if entry.0 == key { true } else { hasEntry(rest, key) },
+    }
+}
+
+pub fn emptyMap<K, V>() -> Map<K, V> {
+    Map { entries: List.Nil }
+}
+
+pub fn mapSet<K, V>(map: Map<K, V>, key: K, value: V) -> Map<K, V> {
+    Map { entries: setEntries(map.entries, key, value) }
+}
+
+pub fn mapGet<K, V>(map: Map<K, V>, key: K) -> V | () {
+    getEntry(map.entries, key)
+}
+
+pub fn mapContainsKey<K, V>(map: Map<K, V>, key: K) -> Bool {
+    hasEntry(map.entries, key)
+}
+
+pub fn mapLen<K, V>(map: Map<K, V>) -> Int {
+    len(map.entries)
+}
+
+pub struct Set<T> {
+    items: List<T>,
+}
+
+pub fn emptySet<T>() -> Set<T> {
+    Set { items: List.Nil }
+}
+
+pub fn setAdd<T>(set: Set<T>, value: T) -> Set<T> {
+    if contains(set.items, value) {
+        set
+    } else {
+        Set { items: List.Cons(value, set.items) }
+    }
+}
+
+pub fn setHas<T>(set: Set<T>, value: T) -> Bool {
+    contains(set.items, value)
+}
+
+pub fn setLen<T>(set: Set<T>) -> Int {
+    len(set.items)
+}

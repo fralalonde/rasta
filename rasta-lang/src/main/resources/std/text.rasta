@@ -1,0 +1,84 @@
+// Text helpers wrapping native Text methods and explicit parsing errors.
+
+use std.collections.{ List, cons };
+
+pub fn isEmpty(text: Text) -> Bool {
+    text.length == 0
+}
+
+pub fn trim(text: Text) -> Text {
+    text.trim()
+}
+
+pub fn upper(text: Text) -> Text {
+    text.upper()
+}
+
+pub fn lower(text: Text) -> Text {
+    text.lower()
+}
+
+pub fn contains(text: Text, part: Text) -> Bool {
+    text.contains(part)
+}
+
+pub fn startsWith(text: Text, prefix: Text) -> Bool {
+    text.startsWith(prefix)
+}
+
+pub fn endsWith(text: Text, suffix: Text) -> Bool {
+    text.endsWith(suffix)
+}
+
+pub fn replace(text: Text, from: Text, to: Text) -> Text {
+    text.replace(from, to)
+}
+
+pub fn indexOf(text: Text, part: Text) -> Int {
+    text.indexOf(part)
+}
+
+pub fn substring(text: Text, start: Int, end: Int) -> Text | Err<Text> {
+    if start < 0 || end < start || end > text.length {
+        Err("substring out of bounds: " + start + ".." + end + " for length " + text.length)
+    } else {
+        text.substring(start, end)
+    }
+}
+
+pub fn repeat(text: Text, count: Int) -> Text {
+    if count <= 0 { "" } else { text.repeat(count) }
+}
+
+fn splitRemaining(remaining: Text, separator: Text) -> List<Text> {
+    let found = remaining.indexOf(separator);
+    if found < 0 {
+        cons(remaining, List.Nil)
+    } else {
+        let piece = remaining.substring(0, found);
+        let next = remaining.substring(found + separator.length, remaining.length);
+        cons(piece, splitRemaining(next, separator))
+    }
+}
+
+pub fn split(text: Text, separator: Text) -> List<Text> {
+    if separator.length == 0 {
+        cons(text, List.Nil)
+    } else {
+        splitRemaining(text, separator)
+    }
+}
+
+pub fn join(parts: List<Text>, separator: Text) -> Text {
+    match parts {
+        List.Nil => "",
+        List.Cons(head, tail) => match tail {
+            List.Nil => head,
+            List.Cons(rest, more) => head + separator + join(tail, separator),
+        },
+    }
+}
+
+pub fn parseInt(text: Text) -> Int | Err<RuntimeException> {
+    javaClass("java.lang.Integer").parseInt(text)?
+}

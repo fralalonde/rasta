@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import rasta.lang.Builtins;
+import rasta.lang.RastaBitset;
 import rasta.lang.RastaEnumType;
 import rasta.lang.RastaFunctionMetadata;
 import rasta.lang.RastaLanguage;
@@ -30,6 +31,9 @@ import rasta.lang.runtime.AddNodeGen;
 import rasta.lang.runtime.ArgumentsNode;
 import rasta.lang.runtime.AssignNode;
 import rasta.lang.runtime.BindPattern;
+import rasta.lang.runtime.BitsetBinaryNode;
+import rasta.lang.runtime.BitsetInNode;
+import rasta.lang.runtime.BitsetLitNode;
 import rasta.lang.runtime.CallNode;
 import rasta.lang.runtime.CallNodeGen;
 import rasta.lang.runtime.ClosureNode;
@@ -283,6 +287,13 @@ public final class Resolver {
     }
 
     private TypeSyntax runtimeTypeSyntax(TypeSyntax syntax) {
+        if (syntax instanceof TypeSyntax.Bitset bitset) {
+            if (bitset.range()) {
+                return bitset;
+            }
+            return new TypeSyntax.Bitset(runtimeTypeSyntax(bitset.enumDomain()),
+                    bitset.min(), bitset.max(), false, syntax.line(), syntax.column());
+        }
         if (syntax instanceof TypeSyntax.Named named) {
             String mapped = runtimeRefTypeName(named.name());
             List<TypeSyntax> args = new ArrayList<>();
@@ -374,7 +385,7 @@ public final class Resolver {
             modulePrefix = unit.prefix;
             currentTypeAliases = unit.typeAliases();
             currentTraitAliases = unit.traitAliases();
-            Scope moduleScope = new Scope(globalScope, rootLayout, false, -1);
+            Scope moduleScope = new Scope(globalScope, rootLayout, false, 0);
             BlockPlan plan = planBlock(unit.program, moduleScope);
             ModuleState state = new ModuleState(unit, moduleScope, plan);
             for (rasta.lang.nodes.ExprNode raw : unit.program.statements()) {
@@ -610,6 +621,20 @@ public final class Resolver {
         if (raw instanceof rasta.lang.nodes.LiteralNode literal) {
             return new LiteralNode(literal.value());
         }
+        if (raw instanceof rasta.lang.nodes.BitsetLitNode literal) {
+            if (!literal.resolved()) {
+                throw new RastaPanic("bitset literal was not type checked");
+            }
+            RastaBitset.Domain domain = literal.enumDomain()
+                    ? RastaBitset.Domain.enumDomain(literal.enumName(), literal.enumVariants())
+                    : RastaBitset.Domain.range(literal.min(), literal.max());
+            rasta.lang.nodes.ExprNode[] rawItems = literal.elements();
+            rasta.lang.runtime.RastaNode[] items = new rasta.lang.runtime.RastaNode[rawItems.length];
+            for (int i = 0; i < rawItems.length; i++) {
+                items[i] = compileExpr(rawItems[i], scope, position, plan);
+            }
+            return new BitsetLitNode(domain, items);
+        }
         if (raw instanceof rasta.lang.nodes.VarNode var) {
             Binding binding = scope.resolve(var.name(), position, false);
             if (binding == null) {
@@ -666,6 +691,8 @@ public final class Resolver {
                 case "==" -> EqualsNodeGen.create(left, right);
                 case "!=" -> new NotEqualsNode(EqualsNodeGen.create(left, right));
                 case "<", "<=", ">", ">=" -> CompareNodeGen.create(left, right, op);
+                case "|", "&" -> new BitsetBinaryNode(op, left, right);
+                case "in" -> new BitsetInNode(left, right);
                 default -> throw new RastaPanic("unknown operator: " + op);
             };
         }

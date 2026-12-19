@@ -70,10 +70,19 @@ RastaRootNode
   scopes in one root frame, aliases imported public bindings to dependency slots, compiles
   dependencies before the root, and qualifies runtime type/trait names by module prefix.
   Single-file programs bypass the multi-module path and preserve existing behavior.
-- Syntax: `fn`, `let`, `mut`; `use` imports and `pub` exports; unit literal `()`; `while
-  cond { body }` and `for name in iterable { body }` loops with `break`/`continue`;
-  enum/struct/union/tuple support; `match` expressions with guards, bindings,
-  literal/tuple/struct/union/enum/`Err` patterns.
+- Syntax: `fn`, `let`, `mut`; `use` imports and `pub` exports; unit literal `()`;
+  `bitset of Enum` / `bitset of 0..N` with `[elements]` literals, `|`/`&`/`-`/`in`; native
+  Text methods; `while cond { body }` and `for name in iterable { body }` loops with
+  `break`/`continue`; enum/struct/union/tuple support; `match` expressions with guards,
+  bindings, literal/tuple/struct/union/enum/`Err` patterns.
+- Bitsets: `Type.BitsetType` stores enum or range domain metadata. Literals compile to
+  `BitsetLitNode` over `RastaBitset` word masks (one 64-bit word per 64 domain elements);
+  `|`/`&` and `-` run word-wise, `in` tests a bit, equality compares domain + words, and
+  `ForNode` iterates set ordinals (enum variants or range integers). Enum bitsets bridge
+  directly with enum ordinals and companion union tag enums.
+- Text methods and core I/O: native `FieldNode` methods implement `trim`, case conversion,
+  search, replace, substring, index, and repeat on Text. Core builtins add `readln`,
+  `getenv`, and stderr/write helpers backed by the language context streams.
 - Loops: `WhileNode` and `ForNode` catch internal `BreakSignal`/`ContinueSignal`
   control-flow exceptions from `BreakNode`/`ContinueNode`. `ForNode` iterates tuples
   directly and otherwise resolves `next(self)` through `FieldNode` and the trait registry,
@@ -224,7 +233,8 @@ RastaRootNode
    capture and dynamic call-site workloads.
 7. No bytecode generation; `rastac` front-end only. The JVM backend lowers declared unions
    to sealed interfaces with one record per variant; bootstrap uses `RastaUnionValue`.
-8. No lists/maps/destructuring; recursion, loops, and file-based modules work.
+8. Lists, maps, and sets live in `std.collections`; destructuring beyond match patterns
+   remains ahead. Recursion, loops, modules, bitsets, and standard library v0 work.
 9. Closures shared across dreads can mutate captured `mut`; direct spawn assignments
    are snapshot-isolated. Share values across tasks.
 10. KDL subset: no raw strings, no slashdash, no field type checking yet.

@@ -9,7 +9,8 @@ public final class Builtins {
 
     private static final List<String> NAMES = List.of(
             "print", "panic", "Err", "len", "ord", "succ", "pred",
-            "discriminant", "reflect", "javaClass", "channel", "atomic");
+            "discriminant", "reflect", "javaClass", "channel", "atomic",
+            "readln", "getenv", "writeRaw", "writeErr", "writeErrLine");
 
     private Builtins() {
     }
@@ -90,6 +91,33 @@ public final class Builtins {
 
         functions.put("atomic", RastaFunction.builtin("atomic", 1,
                 (args) -> new RastaAtomic(RastaValues.asInt(args[1], "atomic"))));
+
+        functions.put("writeRaw", RastaFunction.builtin("writeRaw", 1, (args) -> {
+            context.out().print(RastaValues.display(args[1]));
+            return RastaValues.UNIT;
+        }));
+
+        functions.put("writeErr", RastaFunction.builtin("writeErr", 1, (args) -> {
+            context.err().print(RastaValues.display(args[1]));
+            return RastaValues.UNIT;
+        }));
+
+        functions.put("writeErrLine", RastaFunction.builtin("writeErrLine", 1, (args) -> {
+            context.err().println(RastaValues.display(args[1]));
+            return RastaValues.UNIT;
+        }));
+
+        functions.put("readln", RastaFunction.builtin("readln", 0,
+                (args) -> context.readLine()));
+
+        functions.put("getenv", RastaFunction.builtin("getenv", 1, (args) -> {
+            Object value = args[1];
+            if (!(value instanceof String name)) {
+                throw new RastaPanic("getenv: want Text, got " + RastaValues.typeName(value));
+            }
+            String found = System.getenv(name);
+            return found == null ? RastaValues.UNIT : found;
+        }));
 
         functions.put("javaClass", JavaFfi.javaClassFunction());
         return functions;

@@ -1,0 +1,41 @@
+// File-system helpers with explicit Err<IOException> results.
+
+pub fn exists(path: Text) -> Bool {
+    javaClass("java.io.File").new(path).exists()
+}
+
+pub fn isFile(path: Text) -> Bool {
+    javaClass("java.io.File").new(path).isFile()
+}
+
+pub fn isDirectory(path: Text) -> Bool {
+    javaClass("java.io.File").new(path).isDirectory()
+}
+
+pub fn mkdirs(path: Text) -> Bool {
+    javaClass("java.io.File").new(path).mkdirs()
+}
+
+pub fn delete(path: Text) -> Bool {
+    javaClass("java.io.File").new(path).delete()
+}
+
+pub fn readText(path: Text) -> Text | Err<IOException> {
+    let file = javaClass("java.io.File").new(path);
+    let target = file.toPath();
+    javaClass("java.nio.file.Files").readString(target)
+}
+
+pub fn writeText(path: Text, text: Text) -> () | Err<IOException> {
+    let writer = try javaClass("java.io.FileWriter").new(path);
+    try writer.write(text);
+    try writer.close();
+    ()
+}
+
+pub fn appendText(path: Text, text: Text) -> () | Err<IOException> {
+    let writer = try javaClass("java.io.FileWriter").new(path, true);
+    try writer.write(text);
+    try writer.close();
+    ()
+}

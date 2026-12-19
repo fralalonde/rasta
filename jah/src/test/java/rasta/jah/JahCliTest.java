@@ -159,6 +159,49 @@ class JahCliTest {
     }
 
     @Test
+    void testRunnerDiscoversTestsAndReportsFailures() throws Exception {
+        Path project = dir.resolve("testapp");
+        Path tests = project.resolve("tests");
+        Files.createDirectories(tests.resolve("nested"));
+        Files.writeString(tests.resolve("math_test.rasta"), """
+                use std.math.square;
+                use std.testing.assertEqual;
+                assertEqual(square(6), 36, "square");
+                print("math checked");
+                """);
+        Files.writeString(tests.resolve("nested").resolve("text_test.rasta"), """
+                use std.testing.assertTrue;
+                use std.text.upper;
+                assertTrue(upper("love") == "LOVE", "upper");
+                print("text checked");
+                """);
+        Result ok = run(dir, "test", "testapp");
+        assertEquals(0, ok.code(), ok.err());
+        assertTrue(ok.out().contains("ok: testapp/tests/math_test.rasta"), ok.out());
+        assertTrue(ok.out().contains("ok: testapp/tests/nested/text_test.rasta"), ok.out());
+        assertTrue(ok.out().contains("irie: 2 tests passed"), ok.out());
+
+        Files.writeString(tests.resolve("fail_test.rasta"), """
+                use std.testing.assertTrue;
+                assertTrue(false, "boom");
+                """);
+        Result fail = run(dir, "test", "testapp");
+        assertEquals(1, fail.code());
+        assertTrue(fail.err().contains("not ok: testapp/tests/fail_test.rasta"), fail.err());
+        assertTrue(fail.err().contains("assertion failed: boom"), fail.err());
+        assertTrue(fail.err().contains("jah: 1 of 3 tests failed"), fail.err());
+
+        Path direct = dir.resolve("direct_test.rasta");
+        Files.writeString(direct, """
+                use std.testing.assertEqual;
+                assertEqual(2 + 2, 4, "math");
+                """);
+        Result single = run(dir, "test", "direct_test.rasta");
+        assertEquals(0, single.code(), single.err());
+        assertTrue(single.out().contains("irie: 1 tests passed"), single.out());
+    }
+
+    @Test
     void helpAndVersionWork() {
         Result help = run(dir, "help");
         assertEquals(0, help.code());

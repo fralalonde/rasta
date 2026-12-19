@@ -192,6 +192,39 @@ for value in (3, 5, 7) {
 - Static diagnostics reject non-iterables, `next` methods with extra parameters or invalid
   return shapes, loop-variable reassignment, and loop control outside a loop.
 
+## Bitsets
+
+`bitset of Tide` or `bitset of 0..63` is a fixed-domain ordinal set backed by a compact
+word mask. Literals use square brackets; enum domains infer from enum elements, while
+range literals and empty literals take an expected type or annotation.
+
+```rasta
+enum Tide { Low, Slack, High }
+
+let rough: bitset of Tide = [Low, High];
+let active: bitset of 0..63 = [1, 3, 63];
+
+print(High in rough);       // true
+print(rough | [Slack]);     // [Tide.Low, Tide.Slack, Tide.High]
+print(rough & [High]);      // [Tide.High]
+print(rough - [Low]);       // [Tide.High]
+print(active - [1]);        // [3, 63]
+for tide in rough { print(tide); }
+```
+
+- Domains are either a closed enum (including companion union tag enums such as
+  `Shape.Tag`) or a non-negative literal range `min..max` with width `1..4096`.
+- Operators: `in` membership, `|` union, `&` intersection, `-` difference, `==`/`!=`.
+  Mixing domains is a static error.
+- A literal like `[Low, Slack]` infers its enum domain; `[1, 2]` and `[]` need an
+  expected bitset type (annotation, parameter, or matching operand).
+- `for` iterates set bits in ordinal order: enum variants for enum domains and `Int`
+  values for ranges.
+- Display renders enum bitsets with variant names and range bitsets with integers.
+- Text carries native methods: `.length`, `.trim()`, `.upper()`, `.lower()`,
+  `.contains(part)`, `.startsWith(prefix)`, `.endsWith(suffix)`, `.replace(from, to)`,
+  `.substring(start, end)`, `.indexOf(part)`, and `.repeat(count)`.
+
 ## Modules
 
 Each `.rasta` file is a module. Single-file programs keep top-level execution and `main`.
@@ -231,6 +264,9 @@ fn main() {
   located visibility errors.
 - Module types and traits carry qualified runtime identities, so private declarations in
   separate modules stay separate. See [modules.md](modules.md).
+- The bundled standard library modules (`std.core`, `std.math`, `std.collections`,
+  `std.text`, `std.io`, `std.fs`, `std.os`, `std.time`, `std.sync`, `std.testing`) are
+  imported the same way. See [stdlib.md](stdlib.md).
 
 ## Errors
 
@@ -419,6 +455,11 @@ print(p == Point { x: 1, y: 2 });   // true
 
 | Builtin | Type (spec) | Does |
 |---|---|---|
+| `readln()` | `() -> Text \| ()` | reads one stdin line, unit at end |
+| `getenv(name)` | `Text -> Text \| ()` | environment variable or unit |
+| `writeRaw(text)` | `a -> ()` | writes rendered text to stdout without newline |
+| `writeErr(text)` | `a -> ()` | writes rendered text to stderr without newline |
+| `writeErrLine(text)` | `a -> ()` | writes rendered text + newline to stderr |
 | `print(x)` | `a -> ()` | writes rendered `x` + newline, returns `()` |
 | `len(x)` | `Text -> Int` or `(a, b, ...) -> Int` | Text or Tuple length |
 | `ord(e)` | `Enum -> Int` | enum ordinal, 0-based |
@@ -440,7 +481,7 @@ and `give` are live declarations: see [traits.md](traits.md), [types.md](types.m
 
 ## Missing in v0 (blunt)
 
-Lists, maps, and destructuring wait for the standard library. The HM type checker is live
-for annotations, unions/`is`, patterns, generics, traits/interfaces, error flow, loops,
-and modules; Java FFI, `?`, postfix `!`, reflection, and pattern matching are live.
-Bytecode generation is still ahead.
+Destructuring beyond match patterns and bytecode generation are still ahead. The HM type
+checker is live for annotations, unions/`is`, patterns, generics, traits/interfaces,
+error flow, loops, modules, and bitsets; Java FFI, `?`, postfix `!`, reflection, pattern
+matching, and the standard library v0 modules are live. See [stdlib.md](stdlib.md).

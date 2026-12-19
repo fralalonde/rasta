@@ -3,6 +3,8 @@ package rasta.lang.runtime;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node.Child;
 import rasta.lang.BreakSignal;
+import rasta.lang.RastaBitset;
+import rasta.lang.RastaEnumType;
 import rasta.lang.ContinueSignal;
 import rasta.lang.RastaCallable;
 import rasta.lang.RastaFunction;
@@ -34,6 +36,25 @@ public final class ForNode extends RastaNode {
     @Override
     public Object execute(VirtualFrame frame) {
         Object source = iterable.execute(frame);
+        if (source instanceof RastaBitset bitset) {
+            RastaEnumType enumType = bitset.domain().enumDomain()
+                    ? new RastaEnumType(bitset.domain().enumName(), bitset.domain().variants())
+                    : null;
+            for (int ordinal : bitset.ordinals()) {
+                Object item = enumType != null
+                        ? enumType.variant(ordinal)
+                        : (Object) Long.valueOf(bitset.domain().min() + ordinal);
+                writeSlot(frame, 0, slot, item);
+                try {
+                    body.execute(frame);
+                } catch (ContinueSignal ignored) {
+                    continue;
+                } catch (BreakSignal ignored) {
+                    break;
+                }
+            }
+            return RastaValues.UNIT;
+        }
         if (source instanceof RastaTuple tuple) {
             for (Object item : tuple.items()) {
                 writeSlot(frame, 0, slot, item);

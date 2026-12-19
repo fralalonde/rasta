@@ -1,0 +1,21 @@
+// Operating-system environment helpers.
+
+pub fn env(name: Text) -> Text | () {
+    getenv(name)
+}
+
+pub fn cwd() -> Text {
+    javaClass("java.lang.System").getProperty("user.dir")
+}
+
+pub fn home() -> Text {
+    javaClass("java.lang.System").getProperty("user.home")
+}
+
+pub fn lineSeparator() -> Text {
+    javaClass("java.lang.System").lineSeparator()
+}
+
+pub fn cpuCount() -> Int {
+    javaClass("java.lang.Runtime").getRuntime().availableProcessors()
+}
