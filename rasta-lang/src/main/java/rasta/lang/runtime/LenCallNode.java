@@ -30,7 +30,8 @@ public final class LenCallNode extends RastaNode {
         if (value instanceof RastaTuple tuple) {
             return (long) tuple.items().size();
         }
-        Object callee = FieldNode.resolveValue(frame, value, "len", methodRef);
+        Object callee = FieldNode.resolveValue(frame, value, "len", methodRef,
+                new RastaTraitRegistry(), sourceLocation());
         Object[] callArgs = new Object[1];
         if (callee instanceof RastaFunction fn) {
             if (fn.isClosure()) {
@@ -42,6 +43,6 @@ public final class LenCallNode extends RastaNode {
         if (callee instanceof RastaCallable callable) {
             return callable.call(callArgs);
         }
-        throw new RastaPanic("not a fn: " + RastaValues.display(callee));
+        throw panic("not a fn: " + RastaValues.display(callee));
     }
 }

@@ -29,10 +29,10 @@ public final class AssignNode extends RastaNode {
     public Object execute(VirtualFrame frame) {
         Object evaluated = value.execute(frame);
         if (!resolved) {
-            throw new RastaPanic("assign to unbound: " + name);
+            throw panic("assign to unbound: " + name);
         }
         if (!mutable) {
-            throw new RastaPanic(name + " is immutable (let). Use mut to make it movable.");
+            throw panic(name + " is immutable (let). Use mut to make it movable.");
         }
         writeSlot(frame, depth, slot, evaluated);
         return RastaValues.UNIT;

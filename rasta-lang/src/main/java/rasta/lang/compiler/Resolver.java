@@ -12,8 +12,10 @@ import java.util.Map;
 import java.util.Set;
 import rasta.lang.Builtins;
 import rasta.lang.RastaEnumType;
+import rasta.lang.RastaFunctionMetadata;
 import rasta.lang.RastaLanguage;
 import rasta.lang.RastaPanic;
+import rasta.lang.RastaSourceLocation;
 import rasta.lang.RastaValues;
 import rasta.lang.patterns.RastaPattern;
 import rasta.lang.RastaUnionVariant;
@@ -250,14 +252,16 @@ public final class Resolver {
     }
 
     private final RastaLanguage language;
+    private final String sourceName;
     private final RastaTraitRegistry traitRegistry = new RastaTraitRegistry();
     private final Map<String, rasta.lang.nodes.TraitDeclNode> traitDecls = new LinkedHashMap<>();
     private boolean currentFunctionHasReturn;
     private boolean currentFunctionHasTry;
     private int spawnDepth;
 
-    public Resolver(RastaLanguage language) {
+    public Resolver(RastaLanguage language, String sourceName) {
         this.language = language;
+        this.sourceName = sourceName;
     }
 
     public CompiledProgram compileProgram(rasta.lang.nodes.BlockNode program) {
@@ -274,6 +278,7 @@ public final class Resolver {
 
         BlockPlan plan = planBlock(program, rootScope);
         RastaNode body = compileStatements(program.statements(), rootScope, plan);
+        rootLayout.builder.info(new RastaFunctionMetadata("<top-level>", List.of(), sourceName));
         FrameDescriptor descriptor = rootLayout.build();
         Binding main = rootScope.lastBinding("main");
         SlotRef mainRef = main == null
@@ -409,15 +414,31 @@ public final class Resolver {
             paramIndices[i] = capturedParams.get(i);
             paramSlots[i] = capturedParamSlots.get(i);
         }
+        layout.builder.info(new RastaFunctionMetadata(name, List.of(params), sourceName));
         FrameDescriptor descriptor = layout.build();
         rasta.lang.RastaFunctionRootNode root =
                 new rasta.lang.RastaFunctionRootNode(language, name, descriptor, params.length,
                         paramIndices, paramSlots, hasReturn, hasTry, bodyNode);
         CallTarget target = root.getCallTarget();
+        try {
+            target.call(rasta.lang.RastaFunctionRootNode.INITIALIZE);
+        } catch (Throwable ignored) {
+            // Eager initialization is an optimization; the first real call retries lazily.
+        }
         return new FunctionTemplate(name, params.length, target, layout.capturesParent);
     }
 
-    private RastaNode compileExpr(rasta.lang.nodes.ExprNode raw, Scope scope, int position, BlockPlan plan) {
+    private RastaNode compileExpr(rasta.lang.nodes.ExprNode raw, Scope scope, int position,
+            BlockPlan plan) {
+        RastaNode node = compileExprRaw(raw, scope, position, plan);
+        if (node != null && raw.line() > 0) {
+            node.locatedAt(new RastaSourceLocation(sourceName, raw.line(), raw.column()));
+        }
+        return node;
+    }
+
+    private RastaNode compileExprRaw(rasta.lang.nodes.ExprNode raw, Scope scope, int position,
+            BlockPlan plan) {
         if (raw instanceof rasta.lang.nodes.LiteralNode literal) {
             return new LiteralNode(literal.value());
         }
@@ -708,6 +729,16 @@ public final class Resolver {
 
     private PatternNode compilePattern(RastaPattern pattern, Scope armScope, Map<String, Binding> bindings,
             Scope outerScope, int position, Set<String> seenBindings) {
+        PatternNode node = compilePatternRaw(pattern, armScope, bindings, outerScope, position,
+                seenBindings);
+        if (node != null && pattern.line() > 0) {
+            node.locatedAt(new RastaSourceLocation(sourceName, pattern.line(), pattern.column()));
+        }
+        return node;
+    }
+
+    private PatternNode compilePatternRaw(RastaPattern pattern, Scope armScope,
+            Map<String, Binding> bindings, Scope outerScope, int position, Set<String> seenBindings) {
         if (pattern instanceof RastaPattern.Wildcard) {
             return new WildcardPattern();
         }

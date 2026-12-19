@@ -24,7 +24,7 @@ public abstract class TruthyNode extends RastaNode {
         if (value instanceof Boolean b) {
             return b;
         }
-        throw new RastaPanic(getContext() + ": want Bool, got " + RastaValues.typeName(value));
+        throw panic(getContext() + ": want Bool, got " + RastaValues.typeName(value));
     }
 
     @Override

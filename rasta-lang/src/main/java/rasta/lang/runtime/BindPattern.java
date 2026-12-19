@@ -18,7 +18,7 @@ public final class BindPattern extends PatternNode {
     @Override
     public boolean match(VirtualFrame frame, Object value) {
         if (duplicate) {
-            throw new RastaPanic("duplicate binding in pattern: " + name);
+            throw panic("duplicate binding in pattern: " + name);
         }
         RastaNode.writeSlot(frame, 0, slot, value);
         return true;

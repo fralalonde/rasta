@@ -15,6 +15,7 @@ import rasta.lang.RastaJavaObject;
 import rasta.lang.RastaPanic;
 import rasta.lang.RastaRef;
 import rasta.lang.RastaReflection;
+import rasta.lang.RastaSourceLocation;
 import rasta.lang.RastaStructValue;
 import rasta.lang.RastaTuple;
 import rasta.lang.RastaUnionTuple;
@@ -56,7 +57,7 @@ public final class FieldNode extends RastaNode {
         if (value instanceof RastaUnionType unionType) {
             return resolveUnionType(frame, unionType);
         }
-        return resolveValue(frame, value, field, methodRef, traitRegistry);
+        return resolveValue(frame, value, field, methodRef, traitRegistry, sourceLocation());
     }
 
     private Object resolveUnionType(VirtualFrame frame, RastaUnionType unionType) {
@@ -86,15 +87,20 @@ public final class FieldNode extends RastaNode {
         if (method != null) {
             return method;
         }
-        throw new RastaPanic("union " + unionType.name() + " has no variant " + field);
+        throw panic("union " + unionType.name() + " has no variant " + field);
     }
 
     static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef) {
-        return resolveValue(frame, value, field, methodRef, new RastaTraitRegistry());
+        return resolveValue(frame, value, field, methodRef, new RastaTraitRegistry(), null);
     }
 
     static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef,
             RastaTraitRegistry traitRegistry) {
+        return resolveValue(frame, value, field, methodRef, traitRegistry, null);
+    }
+
+    static Object resolveValue(VirtualFrame frame, Object value, String field, SlotRef methodRef,
+            RastaTraitRegistry traitRegistry, RastaSourceLocation location) {
         if (value instanceof RastaRef ref) {
             if ("get".equals(field)) {
                 return new RastaBoundMethod("get", RastaFunction.builtin("get", 1,
@@ -157,7 +163,8 @@ public final class FieldNode extends RastaNode {
             if (method != null) {
                 return method;
             }
-            throw new RastaPanic("enum " + enumType.name() + " has no variant " + field);
+            throw RastaPanic.at("enum " + enumType.name() + " has no variant " + field,
+                    location);
         }
         if (value instanceof RastaUnionType unionType) {
             if ("Tag".equals(field)) {
@@ -175,7 +182,8 @@ public final class FieldNode extends RastaNode {
             if (method != null) {
                 return method;
             }
-            throw new RastaPanic("union " + unionType.name() + " has no variant " + field);
+            throw RastaPanic.at("union " + unionType.name() + " has no variant " + field,
+                    location);
         }
         if (value instanceof RastaStructValue struct) {
             if (struct.hasField(field)) {
@@ -189,7 +197,8 @@ public final class FieldNode extends RastaNode {
             if (method != null) {
                 return method;
             }
-            throw new RastaPanic("struct " + struct.type().name() + " has no field ." + field);
+            throw RastaPanic.at("struct " + struct.type().name() + " has no field ." + field,
+                    location);
         }
         if (value instanceof RastaTuple tuple) {
             try {
@@ -208,8 +217,8 @@ public final class FieldNode extends RastaNode {
             if (method != null) {
                 return method;
             }
-            throw new RastaPanic("tuple has no index ." + field
-                    + " (size " + tuple.items().size() + ")");
+            throw RastaPanic.at("tuple has no index ." + field
+                    + " (size " + tuple.items().size() + ")", location);
         }
         Object traitMethod = traitBoundMethod(traitRegistry, field, value);
         if (traitMethod != null) {
@@ -219,7 +228,8 @@ public final class FieldNode extends RastaNode {
         if (method != null) {
             return method;
         }
-        throw new RastaPanic("no field ." + field + " on " + RastaValues.typeName(value));
+        throw RastaPanic.at("no field ." + field + " on " + RastaValues.typeName(value),
+                location);
     }
 
     private static Object traitBoundMethod(RastaTraitRegistry registry, String name, Object receiver) {

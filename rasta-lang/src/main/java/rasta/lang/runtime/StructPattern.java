@@ -33,7 +33,7 @@ public final class StructPattern extends PatternNode {
         for (int i = 0; i < fieldNames.length; i++) {
             String field = fieldNames[i];
             if (!struct.hasField(field)) {
-                throw new RastaPanic("struct " + typeName + " has no field " + field);
+                throw panic("struct " + typeName + " has no field " + field);
             }
             if (!patterns[i].match(frame, struct.get(field))) {
                 return false;

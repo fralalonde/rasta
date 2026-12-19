@@ -20,6 +20,6 @@ public abstract class NegateNode extends RastaNode {
 
     @Specialization
     protected Object negate(Object value) {
-        throw new RastaPanic("-: want number, got " + RastaValues.typeName(value));
+        throw panic("-: want number, got " + RastaValues.typeName(value));
     }
 }

@@ -1,17 +1,15 @@
 package rasta.lang;
 
-import com.oracle.truffle.api.exception.AbstractTruffleException;
-
 /**
  * Unchecked Java RuntimeException escaping a foreign call. Panics by default;
  * postfix `?` catches this and turns it into an Err value.
  */
-public final class RastaJavaRuntime extends AbstractTruffleException {
+public final class RastaJavaRuntime extends RastaPanic {
 
     private final Throwable throwable;
 
     public RastaJavaRuntime(Throwable throwable) {
-        super(throwable.toString());
+        super(throwable.toString(), null);
         this.throwable = throwable;
     }
 

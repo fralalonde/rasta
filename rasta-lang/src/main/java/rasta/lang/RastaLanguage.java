@@ -34,13 +34,18 @@ public final class RastaLanguage extends TruffleLanguage<RastaContext> {
     }
 
     @Override
+    protected boolean isThreadAccessAllowed(Thread thread, boolean singleThread) {
+        return true;
+    }
+
+    @Override
     protected CallTarget parse(ParsingRequest request) throws Exception {
         Source source = request.getSource();
         CharSequence chars = source.getCharacters();
         Parser parser = new Parser(new Lexer(chars, source.getName()).tokenize(), source.getName());
         BlockNode program = parser.parseProgram();
         TypeChecker.check(program, source.getName());
-        Resolver.CompiledProgram compiled = new Resolver(this).compileProgram(program);
+        Resolver.CompiledProgram compiled = new Resolver(this, source.getName()).compileProgram(program);
         return new RastaRootNode(this, source.getName(), compiled).getCallTarget();
     }
 }

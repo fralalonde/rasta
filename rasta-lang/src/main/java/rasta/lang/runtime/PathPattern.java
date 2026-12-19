@@ -46,7 +46,7 @@ public final class PathPattern extends PatternNode {
                     return value instanceof RastaErr;
                 }
                 if (args.length != 1) {
-                    throw new RastaPanic("Err pattern wants 1 pattern, got " + args.length);
+                    throw panic("Err pattern wants 1 pattern, got " + args.length);
                 }
                 if (!(value instanceof RastaErr err)) {
                     return false;
@@ -54,14 +54,14 @@ public final class PathPattern extends PatternNode {
                 return args[0].match(frame, err.value());
             }
             if (args != null) {
-                throw new RastaPanic("unknown pattern constructor: " + name);
+                throw panic("unknown pattern constructor: " + name);
             }
             if (constantRef == null || !constantRef.resolved()) {
-                throw new RastaPanic("unbound pattern name: " + name);
+                throw panic("unbound pattern name: " + name);
             }
             Object constant = RastaNode.readSlot(frame, constantRef.depth(), constantRef.slot());
             if (constant == RastaValues.UNBOUND) {
-                throw new RastaPanic("unbound pattern name: " + name);
+                throw panic("unbound pattern name: " + name);
             }
             return Objects.equals(constant, value);
         }
@@ -79,7 +79,7 @@ public final class PathPattern extends PatternNode {
                     }
                     int variantArity = variant.arity();
                     if (patternArity != variantArity) {
-                        throw new RastaPanic("pattern " + typeName + "." + variantName
+                        throw panic("pattern " + typeName + "." + variantName
                                 + " wants " + variantArity + " payloads, got " + patternArity);
                     }
                     CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -109,13 +109,13 @@ public final class PathPattern extends PatternNode {
                     return false;
                 }
                 if (args != null && args.length > 0) {
-                    throw new RastaPanic("enum variant pattern " + typeName + "." + variantName
+                    throw panic("enum variant pattern " + typeName + "." + variantName
                             + " takes no payload");
                 }
                 return true;
             }
             return false;
         }
-        throw new RastaPanic("unsupported pattern path: " + String.join(".", parts));
+        throw panic("unsupported pattern path: " + String.join(".", parts));
     }
 }

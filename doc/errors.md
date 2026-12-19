@@ -78,13 +78,24 @@ nested patterns before accessing it.
 not appear in union types, and returns bottom (`Never`) to the type checker.
 
 - It unwinds to the current thread/dread's default panic handler.
-- The handler receives the panic message, location, and cause/backtrace when available.
+- Every panic carries a structured `RastaPanic`: original `reason()`, panic-site
+  `location()`, and innermost-first `frames()` of `RastaStackFrame` entries with function
+  name, call-site location, and captured `locals`. `stackTraceText()` renders the message
+  plus `at function (file:line:col)` lines.
 - The handler logs, cleans up, restarts a task, or decides process fate. Execution does
   not resume.
 - With no handler installed, the host uncaught path takes over. The CLI prints
-  `panic: ...` and exits 1.
-- Panics in a `dread` child go to that child thread's handler; the structured scope still
-  joins the remaining children before the panic reaches its caller.
+  `panic: reason` followed by the located call frames and exits 1.
+- Panics in a `dread` child capture the child's frames and go to that child thread's
+  handler; the structured scope still joins the remaining children before the panic
+  reaches its caller.
+- Embedders and tooling can inspect `PolyglotException.getGuestObject()` members:
+  `reason`, `location`, `source`, `line`, `column`, `stack_trace`, and `frames`. Each frame
+  exposes `function`, `location`, `source`, `line`, `column`, and `locals`; Java API
+  callers can use `RastaPanic.reason()`, `location()`, `frames()`, `stackTraceText()`, and
+  each frame's `locals()` map directly. Frame locals include user bindings and parameters
+  visible at the panic site; interop exposes primitive/text values directly and renders
+  richer values for inspection.
 
 Panic is for defects: broken invariants, impossible states, and unwrap-style failures.
 Runtime guard examples: divide/modulo by zero, bad enum `succ`/`pred` at the edge, bad
@@ -207,5 +218,5 @@ handler policy, while recoverable failures live in the type.
 ## CLI wording
 
 - Parse/checker diagnostics: `error: file:line:col: reason`
-- Uncaught panic: `panic: reason`
+- Uncaught panic: `panic: reason` followed by `  at function (file:line:col)` frames
 - Process exit code: 1 on either

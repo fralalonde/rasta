@@ -59,7 +59,7 @@ public final class DreadNode extends RastaNode {
         }
         if (interrupted) {
             Thread.currentThread().interrupt();
-            throw new RastaPanic("dread interrupted");
+            throw panic("dread interrupted");
         }
         for (Throwable failure : failures) {
             if (failure == null) {
@@ -71,7 +71,7 @@ public final class DreadNode extends RastaNode {
             if (failure instanceof RuntimeException runtime) {
                 throw runtime;
             }
-            throw new RastaPanic("dread failed: " + failure);
+            throw panic("dread failed: " + failure);
         }
         return RastaValues.UNIT;
     }

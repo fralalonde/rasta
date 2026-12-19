@@ -19,7 +19,7 @@ public abstract class NotNode extends RastaNode {
         if (value instanceof Boolean b) {
             return !b;
         }
-        throw new RastaPanic("!: want Bool, got " + RastaValues.typeName(value));
+        throw panic("!: want Bool, got " + RastaValues.typeName(value));
     }
 
     @Override

@@ -11,7 +11,7 @@ public abstract class DivNode extends RastaNode {
     @Specialization
     protected long div(long left, long right) {
         if (right == 0L) {
-            throw new RastaPanic("divide by zero");
+            throw panic("divide by zero");
         }
         return left / right;
     }

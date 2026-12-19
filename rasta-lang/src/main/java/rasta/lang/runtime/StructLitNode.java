@@ -36,13 +36,13 @@ public final class StructLitNode extends RastaNode {
     public Object execute(VirtualFrame frame) {
         Object typeValue = typeLookup.execute(frame);
         if (!(typeValue instanceof RastaStructType type)) {
-            throw new RastaPanic(typeName + " is not a struct");
+            throw panic(typeName + " is not a struct");
         }
         Map<String, Object> fields = new LinkedHashMap<>();
         for (int i = 0; i < fieldNames.length; i++) {
             String field = fieldNames[i];
             if (!type.hasField(field)) {
-                throw new RastaPanic("struct " + type.name() + " has no field " + field);
+                throw panic("struct " + type.name() + " has no field " + field);
             }
             fields.put(field, values[i].execute(frame));
         }
@@ -53,7 +53,7 @@ public final class StructLitNode extends RastaNode {
             }
         }
         if (!missing.isEmpty()) {
-            throw new RastaPanic("struct " + type.name() + " misses fields: " + String.join(", ", missing));
+            throw panic("struct " + type.name() + " misses fields: " + String.join(", ", missing));
         }
         return new RastaStructValue(type, fields);
     }

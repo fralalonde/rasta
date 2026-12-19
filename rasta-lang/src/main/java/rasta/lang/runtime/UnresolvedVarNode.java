@@ -13,6 +13,6 @@ public final class UnresolvedVarNode extends RastaNode {
 
     @Override
     public Object execute(VirtualFrame frame) {
-        throw new RastaPanic("unbound: " + name);
+        throw panic("unbound: " + name);
     }
 }

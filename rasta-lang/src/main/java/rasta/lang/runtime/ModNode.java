@@ -11,7 +11,7 @@ public abstract class ModNode extends RastaNode {
     @Specialization
     protected long mod(long left, long right) {
         if (right == 0L) {
-            throw new RastaPanic("modulo by zero");
+            throw panic("modulo by zero");
         }
         return left % right;
     }

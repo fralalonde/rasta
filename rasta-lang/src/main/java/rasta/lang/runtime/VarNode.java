@@ -24,7 +24,7 @@ public final class VarNode extends RastaNode {
     public Object execute(VirtualFrame frame) {
         Object value = readSlot(frame, depth, slot);
         if (value == RastaValues.UNBOUND) {
-            throw new RastaPanic("unbound: " + name);
+            throw panic("unbound: " + name);
         }
         return value;
     }
@@ -43,7 +43,7 @@ public final class VarNode extends RastaNode {
         }
         Object value = readSlot(frame, depth, slot);
         if (value == RastaValues.UNBOUND) {
-            throw new RastaPanic("unbound: " + name);
+            throw panic("unbound: " + name);
         }
         if (value instanceof Long l) {
             return l;
@@ -65,7 +65,7 @@ public final class VarNode extends RastaNode {
         }
         Object value = readSlot(frame, depth, slot);
         if (value == RastaValues.UNBOUND) {
-            throw new RastaPanic("unbound: " + name);
+            throw panic("unbound: " + name);
         }
         if (value instanceof Double d) {
             return d;
@@ -87,7 +87,7 @@ public final class VarNode extends RastaNode {
         }
         Object value = readSlot(frame, depth, slot);
         if (value == RastaValues.UNBOUND) {
-            throw new RastaPanic("unbound: " + name);
+            throw panic("unbound: " + name);
         }
         if (value instanceof Boolean b) {
             return b;

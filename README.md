@@ -374,6 +374,9 @@ Bootstrap v0 is alive and tested:
   dynamic method dispatch, and `is` checks.
 - Explicit `ref T` cells (`ref expr`, `.get()`, `.set(value)`) with invariant reference
   types, identity equality, closure sharing, and shared-handle dread snapshots.
+- Structured runtime panics with source locations, call frames, and inspectable frame
+  locals (`RastaPanic` plus interop members); CLI diagnostics print
+  `at function (file:line:col)` frames.
 - `try` error propagation, postfix `!` unwrap and `?` RuntimeException-catching call suffixes,
   and static checked-exception unions for known Java FFI calls.
 - Pattern matching with guards, bindings, declaration patterns, tuples, structs, and `Err`,
@@ -417,9 +420,10 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Runtime call stacks and diagnostic spans plus loop/iteration ergonomics
+1. Loop control and iteration ergonomics (`break`/`continue`, iterator protocol) plus
+   finalizing the [modules design](doc/modules.md)
    ([doc/roadmap.md](doc/roadmap.md)); error flow, traits, interfaces, generic type
-   declarations, and `ref T` cells are live.
+   declarations, `ref T` cells, and runtime call stacks are live.
 2. Finalize the [modules design](doc/modules.md), then implement modules, visibility, and
    imports.
 3. Standard library v0 (collections, text, IO/time, errors, testing helpers).

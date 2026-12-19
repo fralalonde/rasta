@@ -5,12 +5,28 @@ import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.nodes.UnexpectedResultException;
 import rasta.lang.RastaPanic;
+import rasta.lang.RastaSourceLocation;
 import rasta.lang.RastaValues;
 
 /** Base of compiled Rasta nodes. Primitive helpers keep hot paths unboxed. */
 public abstract class RastaNode extends Node {
 
+    private RastaSourceLocation sourceLocation;
+
     public abstract Object execute(VirtualFrame frame);
+
+    public final RastaNode locatedAt(RastaSourceLocation location) {
+        this.sourceLocation = location;
+        return this;
+    }
+
+    public final RastaSourceLocation sourceLocation() {
+        return sourceLocation;
+    }
+
+    protected final RastaPanic panic(String message) {
+        return new RastaPanic(message, sourceLocation);
+    }
 
     public long executeLong(VirtualFrame frame) throws UnexpectedResultException {
         Object value = execute(frame);

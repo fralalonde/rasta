@@ -41,6 +41,10 @@ RastaRootNode
   parameters copy into frame slots using a compile-time `paramMask`. `CallNode` uses DSL
   specializations with a compilation-final monomorphic `DirectCallNode` cache and an
   `IndirectCallNode` fallback. Calls catch internal `ReturnSignal` (not a language error).
+- Source locations: `Resolver` attaches `RastaSourceLocation` to compiled runtime nodes
+  and `RastaFunctionMetadata` (function name, parameter names, source) to each
+  `FrameDescriptor`. Diagnostics and panic-site lookup stay attached to the syntax that
+  produced the node.
 - `org.graalvm.truffle:truffle-runtime` supplies the optimizing HotSpot/JVMCI Truffle
   runtime for JVM runs (`-XX:+UseJVMCICompiler` on GraalVM); Native Image builds exclude
   the HotSpot runtime/compiler jars and use GraalVM's own Truffle support. `@ExplodeLoop`
@@ -63,13 +67,24 @@ RastaRootNode
   function/builtin as a method with the receiver prepended (`shape.kind()` -> `kind(shape)`).
   Bound methods use lightweight `RastaBoundMethod` objects; postfix `.len()` on `Text` and
   tuples has a direct fast path with the general field lookup as fallback.
-- Errors: `RastaPanic extends AbstractTruffleException` carries panic messages;
-  `panic(msg)` builtin throws it. `Err(value)` builtin returns `RastaErr` with `.value`.
-  Runtime mistakes (type, arity, unbound, divide by zero, bad field/index) also throw
-  `RastaPanic`. Postfix `!` (`UnwrapNode`) returns success values and turns `Err` payloads
-  (including Java exceptions) into `RastaPanic`. Postfix `?` (`QuestionNode`) catches
-  `RastaJavaRuntime` from foreign calls and returns `RastaErr(RastaJavaObject(throwable))`.
-  Panics are delivered to the caller or thread handler; CLI prints `panic: ...`.
+- Errors: `RastaPanic extends AbstractTruffleException` carries the panic reason plus
+  structured `location()`, `frames()` (`RastaStackFrame` function/location/locals), and
+  `stackTraceText()`; `panic(msg)` builtin throws it. `Err(value)` builtin returns
+  `RastaErr` with `.value`. Runtime mistakes (type, arity, unbound, divide by zero, bad
+  field/index) also throw located `RastaPanic`. Postfix `!` (`UnwrapNode`) returns success
+  values and turns `Err` payloads (including Java exceptions) into `RastaPanic`. Postfix
+  `?` (`QuestionNode`) catches `RastaJavaRuntime` from foreign calls and returns
+  `RastaErr(RastaJavaObject(throwable))`; uncaught Java runtime exceptions are
+  `RastaPanic` subclasses with the same stack metadata. Panics are delivered to the caller
+  or thread handler; CLI prints `panic: reason` then `at function (file:line:col)` frames.
+- Runtime stack capture happens only on the panic path: `RastaCallStack` walks active
+  `Truffle` frames with `iterateFrames`, reads `FrameDescriptor` metadata for function
+  names and parameters, resolves caller call sites through call-node parents, and snapshots
+  inspectable locals. `RastaPanic` exports interop members (`reason`, `location`, `source`,
+  `line`, `column`, `stack_trace`, `frames`) so polyglot tooling reads structured frames.
+  `DreadNode` enters the `TruffleContext` on each virtual thread and `RastaLanguage` allows
+  that thread access, so child tasks execute function call targets normally and keep child
+  frames in panic diagnostics.
 - `RastaSyntaxException` carries source/line/column/reason; CLI formats `file:line:col: reason`,
   LSP converts to diagnostics; CLI prints `error: ...` for syntax.
 - Enums: `RastaEnumType` + `RastaEnumValue`; parser `enum Name { ... }`; variants bound in
@@ -86,9 +101,10 @@ RastaRootNode
   functions (`Shape.Point`, `Shape.Circle(1.5)`). `discriminant(value)` builtin returns a
   `RastaEnumValue` of companion `Name.Tag` enum; union values compare structurally and
   print `Shape.Circle(1.5)`.
-- `DreadNode` snapshots frame chains per spawn via `FrameSnapshot`, starts each `SpawnNode`
-  directly on a named virtual thread (`Thread.ofVirtual().name(...).start(...)`), joins all
-  threads, and rethrows panics from the shared failure array.
+- `DreadNode` snapshots frame chains per spawn via `FrameSnapshot`, enters the current
+  `TruffleContext` while each `SpawnNode` runs on a named virtual thread
+  (`Thread.ofVirtual().name(...).start(...)`), joins all threads, and rethrows panics from
+  the shared failure array without losing their captured frames.
 - Parser errors and panics are guest exceptions; CLI catches `PolyglotException` through
   `RastaErrors.format` and prints `error:` for syntax, `panic:` for runtime panics.
 - Match expressions: parsed with `rasta.lang.patterns.RastaPattern` (wildcard, bind,

@@ -4,9 +4,9 @@ Last updated: 2026-12-18
 
 **Current focus:** language core. Pattern coverage, generic types (`Option<T>`, `Box<T>`,
 recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow, static foreign-call error
-unions, exhaustive `Err` handling, and explicit `ref T` cells are live. Next are runtime
-call stacks/diagnostic spans and loop/iteration ergonomics. Modules design is drafted in
-[modules.md](modules.md) for review.
+unions, exhaustive `Err` handling, explicit `ref T` cells, and structured runtime call
+stacks/source spans are live. Next is loop control and iteration ergonomics. Modules
+design is drafted in [modules.md](modules.md) for review.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -56,8 +56,9 @@ pattern typing, and located expected/got diagnostics.
 - [x] Explicit `ref T` cells (`ref expr`, `.get()`, `.set(value)`), invariant reference
   types, identity equality, closure capture sharing, and documented dread snapshot vs.
   explicit shared-cell mutability rules.
-- [ ] Runtime call stacks and richer diagnostic spans; keep panic locations and frames
-  inspectable by tooling.
+- [x] Runtime call stacks and richer diagnostic spans: sourced runtime nodes, structured
+  `RastaPanic` locations/frames/locals, Truffle frame capture, CLI stack output, interop
+  members for tooling, and dread child frame preservation.
 - [ ] Loop control and iteration ergonomics (`break`/`continue`, iterator protocol) once
   generic types and traits are available.
 

@@ -28,6 +28,6 @@ public final class MatchNode extends RastaNode {
                 return arm.body().execute(frame);
             }
         }
-        throw new RastaPanic("match: no arm matched");
+        throw panic("match: no arm matched");
     }
 }

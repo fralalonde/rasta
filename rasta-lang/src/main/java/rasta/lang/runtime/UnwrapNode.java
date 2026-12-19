@@ -29,7 +29,7 @@ public final class UnwrapNode extends RastaNode {
             } else {
                 message = RastaValues.display(payload);
             }
-            throw new RastaPanic(message);
+            throw panic(message);
         }
         return value;
     }

@@ -10,6 +10,9 @@ import rasta.lang.runtime.RastaNode;
 /** Root of one user function or lambda. Arguments: [capturedFrame, arg0, ...]. */
 public final class RastaFunctionRootNode extends RootNode {
 
+    /** Call argument that warms CallTarget initialization without running the body. */
+    public static final Object INITIALIZE = new Object();
+
     private final String name;
     private final int arity;
     private final int[] paramIndices;
@@ -42,6 +45,11 @@ public final class RastaFunctionRootNode extends RootNode {
 
     @Override
     public Object execute(VirtualFrame frame) {
+        Object[] initialArgs = frame.getArguments();
+        if (initialArgs != null && initialArgs.length == 1
+                && initialArgs[0] == INITIALIZE) {
+            return RastaValues.UNIT;
+        }
         if (paramSlots.length != 0) {
             Object[] callArgs = frame.getArguments();
             for (int i = 0; i < paramSlots.length; i++) {

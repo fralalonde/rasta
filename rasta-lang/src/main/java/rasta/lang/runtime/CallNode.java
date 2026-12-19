@@ -30,7 +30,10 @@ public abstract class CallNode extends RastaNode {
     @Specialization(guards = "fn.isClosure()")
     protected Object callClosure(RastaFunction fn, Object arguments) {
         Object[] callArgs = (Object[]) arguments;
-        fn.checkArity(callArgs.length - 1);
+        int got = callArgs.length - 1;
+        if (got != fn.arity()) {
+            throw panic(fn.name() + " wants " + fn.arity() + " args, got " + got);
+        }
         CallTarget target = fn.callTarget();
         if (cachedTarget == null) {
             atomic(() -> {
@@ -58,16 +61,26 @@ public abstract class CallNode extends RastaNode {
 
     @Specialization(guards = "fn.isBuiltin()")
     protected Object callBuiltin(RastaFunction fn, Object arguments) {
-        return fn.callBuiltin((Object[]) arguments);
+        try {
+            return fn.callBuiltin((Object[]) arguments);
+        } catch (RastaPanic panic) {
+            panic.attachLocation(sourceLocation());
+            throw panic;
+        }
     }
 
     @Specialization
     protected Object callCallable(RastaCallable callable, Object arguments) {
-        return callable.call((Object[]) arguments);
+        try {
+            return callable.call((Object[]) arguments);
+        } catch (RastaPanic panic) {
+            panic.attachLocation(sourceLocation());
+            throw panic;
+        }
     }
 
     @Fallback
     protected Object notCallable(Object callee, Object arguments) {
-        throw new RastaPanic("not a fn: " + RastaValues.display(callee));
+        throw panic("not a fn: " + RastaValues.display(callee));
     }
 }
