@@ -73,6 +73,26 @@ code --install-extension dist/rasta-vscode-X.Y.Z.vsix
 The extension has no npm dependencies; the packaging script produces the standard VSIX
 layout directly.
 
+## Debugging
+
+Press F5 with a `.rasta` file active, or use **Run and Debug** and choose **Rasta
+Debugger**. The default launch configuration uses `${file}` and sets `stopOnEntry` and
+`stopOnPanic`; `stopOnErr` is available for pausing when an `Err(...)` value is created.
+Breakpoints work across imported modules, and the debug sidebar shows stack frames,
+locals, captured closure values, and expression evaluation.
+
+```json
+{
+  "type": "rasta",
+  "request": "launch",
+  "name": "Debug Rasta File",
+  "program": "${file}",
+  "stopOnEntry": true,
+  "stopOnPanic": true,
+  "stopOnErr": false
+}
+```
+
 ## Settings
 
 | Setting | Default | Purpose |

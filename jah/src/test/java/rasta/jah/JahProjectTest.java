@@ -30,6 +30,10 @@ class JahProjectTest {
                     properties {
                         flavor "ital"
                     }
+                    native {
+                        rust "native/counter"
+                    }
+                    rust-ffi "native/text"
                 }
                 """);
         JahProject p = JahProject.fromKdl(doc, dir);
@@ -43,6 +47,7 @@ class JahProjectTest {
         assertEquals(List.of(
                 new JahProject.Dependency("org.example", "lib", "1.2.3", "compile"),
                 new JahProject.Dependency("org.example", "tools", "4.5.6", "test")), p.dependencies());
+        assertEquals(List.of("native/counter", "native/text"), p.rustFfi());
     }
 
     @Test

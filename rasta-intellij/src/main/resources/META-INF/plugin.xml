@@ -1,0 +1,55 @@
+<idea-plugin>
+    <id>org.rasta.intellij</id>
+    <name>Rasta</name>
+    <version>0.0.0</version>
+    <vendor email="releases@rasta.invalid" url="https://github.com/fralalonde/rasta">Rasta</vendor>
+
+    <description><![CDATA[
+        Rasta language support for IntelliJ IDEA: syntax highlighting, comments,
+        LSP diagnostics/completion/hover/Ctrl-click definition/semantic tokens via
+        <code>jah serve</code>, a Run action for <code>jah run</code>, and native
+        DAP debugging through <code>jah debug</code> with source breakpoints,
+        stepping, stack frames, locals, expression evaluation, and panic/Err filters.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.lang</depends>
+
+    <idea-version since-build="243" until-build="263.*"/>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Rasta" language="rasta"
+                  implementationClass="rasta.intellij.RastaFileType"
+                  fieldName="INSTANCE" extensions="rasta"/>
+        <lang.syntaxHighlighterFactory language="rasta"
+                  implementationClass="rasta.intellij.RastaSyntaxHighlighterFactory"/>
+        <lang.commenter language="rasta"
+                  implementationClass="rasta.intellij.RastaCommenter"/>
+
+        <applicationService serviceImplementation="rasta.intellij.RastaSettings"/>
+        <applicationConfigurable parentId="tools" instance="rasta.intellij.RastaSettingsConfigurable"
+                  id="rasta.settings" displayName="Rasta"/>
+
+        <platform.lsp.serverSupportProvider
+                  implementation="rasta.intellij.RastaLspSupportProvider"/>
+        <platform.dap.debugAdapterSupportProvider
+                  implementation="rasta.intellij.RastaDapSupportProvider"/>
+
+        <configurationType implementation="rasta.intellij.RastaRunConfigurationType"/>
+        <xdebugger.breakpointType implementation="rasta.intellij.RastaLineBreakpointType"/>
+        <xdebugger.breakpointType implementation="rasta.intellij.RastaExceptionBreakpointType"/>
+
+        <action id="Rasta.RunFile" class="rasta.intellij.RastaRunAction"
+                text="Run Rasta File" description="Run the current Rasta file with jah">
+            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+        <action id="Rasta.DebugFile" class="rasta.intellij.RastaDebugAction"
+                text="Debug Rasta File" description="Debug the current Rasta file with jah debug">
+            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </extensions>
+</idea-plugin>

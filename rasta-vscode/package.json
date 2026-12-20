@@ -180,7 +180,8 @@
             "name": "Debug Rasta File",
             "program": "${file}",
             "stopOnEntry": true,
-            "stopOnPanic": true
+            "stopOnPanic": true,
+            "stopOnErr": false
           }
         ],
         "configurationSnippets": [
@@ -191,9 +192,10 @@
               "type": "rasta",
               "request": "launch",
               "name": "Debug Rasta File",
-              "program": "^\"\\${file}\"",
+              "program": "${file}",
               "stopOnEntry": true,
-              "stopOnPanic": true
+              "stopOnPanic": true,
+              "stopOnErr": false
             }
           }
         ]

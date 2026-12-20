@@ -93,6 +93,15 @@ public record RastaReflection(
         if (value instanceof RastaJavaCallable callable) {
             return simple("foreign_fn", callable.name());
         }
+        if (value instanceof RastaRustLibrary library) {
+            return simple("rust_library", library.path().getFileName().toString());
+        }
+        if (value instanceof RastaRustFunction fn) {
+            return simple("rust_fn", fn.name());
+        }
+        if (value instanceof RastaRustHandle handle) {
+            return simple("rust_handle", "rustHandle#" + handle.id());
+        }
         return simple("unknown", "Unknown");
     }
 

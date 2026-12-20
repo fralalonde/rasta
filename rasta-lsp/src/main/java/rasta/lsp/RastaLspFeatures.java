@@ -17,7 +17,7 @@ final class RastaLspFeatures {
             "dread", "spawn", "return", "enum", "struct", "union", "match", "is",
             "try", "trait", "interface", "give", "ref");
 
-    static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "channel", "atomic", "javaClass");
+    static final List<String> BUILTINS = List.of("print", "len", "ord", "succ", "pred", "panic", "Err", "discriminant", "reflect", "channel", "atomic", "javaClass", "rustLibrary");
 
     private static final Map<String, String> HOVER = new LinkedHashMap<>();
 
@@ -52,6 +52,7 @@ final class RastaLspFeatures {
         HOVER.put("channel", "**channel()** — native unbounded blocking mailbox. Methods: `put`/`send`, `take`/`recv`.");
         HOVER.put("atomic", "**atomic(initial)** — native shared integer counter. Methods: `get`, `incrementAndGet`, `addAndGet`.");
         HOVER.put("javaClass", "**javaClass(name)** — Java FFI class handle. `.new(args)` constructs; static methods and fields work on the handle; instances use postfix method calls. Checked exceptions become `Err`, RuntimeExceptions panic unless the call ends with `?`.");
+        HOVER.put("rustLibrary", "**rustLibrary** — loads a Rust cdylib through the stable Rust FFI ABI v1. `rustLibrary(path)` resolves a library file or crate directory with `target/release`. Calls return values or `Err(payload)`; Rust panics become `Panic`; returned handles use `.release()`.");
     }
 
     private RastaLspFeatures() {

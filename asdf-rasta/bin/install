@@ -1,0 +1,48 @@
+#!/usr/bin/env sh
+set -eu
+version="${ASDF_INSTALL_VERSION:?ASDF_INSTALL_VERSION is required}"
+version="${version#v}"
+tag="v$version"
+download_path="${ASDF_DOWNLOAD_PATH:?ASDF_DOWNLOAD_PATH is required}"
+install_path="${ASDF_INSTALL_PATH:?ASDF_INSTALL_PATH is required}"
+
+case "$(uname -s)" in
+  Linux) os_name=linux ;;
+  Darwin) os_name=macos ;;
+  *) echo "asdf-rasta: unsupported OS $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=x86_64 ;;
+  arm64|aarch64) arch=arm64 ;;
+  *) echo "asdf-rasta: unsupported architecture $(uname -m)" >&2; exit 1 ;;
+esac
+platform="$os_name-$arch"
+archive="$download_path/rasta-$tag-$platform.zip"
+root_name="rasta-$tag-$platform"
+[ -f "$archive" ] || { echo "asdf-rasta: missing archive $archive" >&2; exit 1; }
+
+tmp="$(mktemp -d)"
+cleanup() { rm -rf "$tmp"; }
+trap cleanup EXIT
+if command -v unzip >/dev/null 2>&1; then
+  unzip -q "$archive" -d "$tmp"
+elif command -v python3 >/dev/null 2>&1; then
+  python3 -m zipfile -e "$archive" "$tmp"
+else
+  echo "asdf-rasta: unzip or python3 is required" >&2
+  exit 1
+fi
+source_dir="$tmp/$root_name"
+[ -d "$source_dir" ] || { echo "asdf-rasta: archive is missing $root_name" >&2; exit 1; }
+
+rm -rf "$install_path"
+mkdir -p "$install_path"
+cp -R "$source_dir"/. "$install_path"/
+chmod +x "$install_path"/bin/* 2>/dev/null || true
+
+for required in bin/jah bin/rastac bin/rasta-lsp VERSION; do
+  [ -f "$install_path/$required" ] || {
+    echo "asdf-rasta: installed tree is missing $required" >&2
+    exit 1
+  }
+done

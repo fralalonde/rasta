@@ -26,14 +26,14 @@ Comments (`//`, `/* */`), strings, numbers, keywords, declared names (`fn`, `str
 ## Completion
 
 Keywords: `fn let mut if else while break continue use pub true false dread spawn return enum struct union match`.
-Builtins: `print len ord succ pred panic Err discriminant reflect channel atomic javaClass`. Plus identifiers already in the buffer.
+Builtins: `print len ord succ pred panic Err discriminant reflect channel atomic javaClass rustLibrary`. Plus identifiers already in the buffer.
 Kind: keyword 14, builtin 3, identifier 6. Prefix under cursor filters; trigger char `.`.
 
 ## Hover
 
 Returns markdown for live keywords and builtins (`fn`, `let`, `mut`, `if`, `while`, `dread`,
 `spawn`, `return`, `enum`, `struct`, `union`, `match`, `discriminant`, `reflect`, `channel`,
-`atomic`, `javaClass`, `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, etc.) with the word
+`atomic`, `javaClass`, `rustLibrary`, `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, etc.) with the word
 range. Unknown words → null.
 
 ## Architecture
@@ -92,3 +92,10 @@ Build a local package from the repository root with:
 python3 scripts/package_vsix.py vX.Y.Z dist
 code --install-extension dist/rasta-vscode-X.Y.Z.vsix
 ```
+
+The extension also contributes a Rasta debug adapter descriptor that starts `jah debug`
+and launch attributes for `program`, `stopOnEntry`, `stopOnPanic`, and `stopOnErr`. The
+IntelliJ plugin in `rasta-intellij/` consumes the same `jah serve` and `jah debug`
+protocols through IntelliJ's platform LSP and DAP APIs; both editors offer completion,
+hover, Ctrl-click definition, semantic tokens, diagnostics, Run, and DAP breakpoints with
+stepping, locals, closure state, expression evaluation, and panic/`Err` stops.

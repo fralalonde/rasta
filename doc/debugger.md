@@ -13,7 +13,8 @@ jah debug [file.rasta | dir]
 `jah debug` accepts an explicit source file or project directory, or serves a program
 supplied later in a DAP `launch` request. VS Code starts `jah debug` through the Rasta
 debug adapter descriptor and launches the active file or `program` from the debug
-configuration:
+configuration. The IntelliJ plugin connects its platform DAP UI and launch provider to
+the same `jah debug` process. A VS Code launch configuration looks like:
 
 ```json
 {
@@ -61,6 +62,16 @@ configuration:
 - `rasta.jah.DapServer` implements initialize/launch/configurationDone, breakpoints,
   exception filters, stack/scopes/variables/evaluate, continue/next/stepIn/stepOut,
   output events, and termination.
+
+## Editor integration
+
+- VS Code registers a Rasta debug configuration provider, debug adapter descriptor
+  (`jah debug`), launch attributes (`program`, `stopOnEntry`, `stopOnPanic`,
+  `stopOnErr`), and the `rasta.debug.command` setting.
+- IntelliJ registers a `platform.dap.debugAdapterSupportProvider`, line and exception
+  breakpoint types, a `Rasta` run configuration implementing/using the platform DAP
+  launch API, and Debug/Run actions. Settings under **Settings | Tools | Rasta** configure
+  the commands and default stop options.
 
 ## Tests
 

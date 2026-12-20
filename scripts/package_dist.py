@@ -7,7 +7,9 @@ Creates one versioned archive:
   <outdir>/rasta-<safe-version>-<os>-<arch>.zip
 
 The archive contains every native executable, support files, documentation,
-examples, the packaged VS Code extension (.vsix and sources), and library jars.
+examples (including buildable Rust FFI sources and the host cdylib), the packaged VS Code
+extension (.vsix and sources), the IntelliJ plugin zip when built, the asdf plugin, and
+library jars.
 """
 from __future__ import annotations
 
@@ -146,6 +148,19 @@ def main() -> int:
         shutil.copy2(ROOT / "README.md", root / "README.md")
         shutil.copy2(ROOT / "Jahfile", root / "Jahfile")
         shutil.copy2(vsix, root / vsix.name)
+        for extra in sorted(outdir.glob("rasta-intellij-*.zip")):
+            if extra.is_file():
+                shutil.copy2(extra, root / extra.name)
+        asdf_dir = ROOT / "asdf-rasta"
+        if asdf_dir.is_dir():
+            for path in sorted(asdf_dir.rglob("*")):
+                if path.is_file():
+                    relative = path.relative_to(asdf_dir)
+                    destination = root / "asdf-rasta" / relative
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(path, destination)
+                    if relative.parts and relative.parts[0] == "bin":
+                        destination.chmod(0o755)
         for doc in sorted((ROOT / "doc").glob("*.md")):
             shutil.copy2(doc, root / "doc" / doc.name)
         for example in sorted((ROOT / "examples").rglob("*.rasta")):
@@ -153,6 +168,20 @@ def main() -> int:
             destination = root / "examples" / relative_example
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(example, destination)
+        rust_source = ROOT / "examples" / "rust-ffi" / "native"
+        for relative in ("Cargo.toml", "src/lib.rs", "include/rasta_ffi.h"):
+            source = rust_source / relative
+            if source.is_file():
+                destination = root / "examples" / "rust-ffi" / "native" / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+        rust_release = ROOT / "examples" / "rust-ffi" / "native" / "target" / "release"
+        if rust_release.is_dir():
+            for library in sorted(rust_release.iterdir()):
+                if library.is_file() and library.suffix in (".so", ".dylib", ".dll"):
+                    destination = root / "examples" / "rust-ffi" / "native" / "target" / "release" / library.name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(library, destination)
         for relative in VSCODE_FILES:
             source = ROOT / "rasta-vscode" / relative
             destination = root / "rasta-vscode" / relative

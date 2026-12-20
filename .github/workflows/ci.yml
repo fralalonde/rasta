@@ -28,7 +28,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git gzip nodejs python3 tar build-essential zlib1g-dev
+            ca-certificates curl git gzip nodejs python3 tar build-essential zlib1g-dev cargo
           curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz \
             | tar -xz -C /opt
           ln -s /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn
@@ -60,12 +60,16 @@ jobs:
         id: release
         run: java -jar jah/target/jah.jar release ci prepare
 
+      - name: Build Rust FFI example
+        run: python3 scripts/build_rust_ffi.py
+
       - name: Test and verify
         run: mvn -B -ntp verify
 
       - name: Check VS Code extension sources
         run: |
           node --check rasta-vscode/extension.js
+          node scripts/check_vsix_debug.js
           node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/package.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/syntaxes/rasta.tmLanguage.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('rasta-vscode/language-configuration.json', 'utf8'))"
@@ -74,6 +78,9 @@ jobs:
         run: |
           sh -n scripts/install.sh
           sh -n scripts/install-dev.sh
+          sh -n scripts/install_asdf_plugin.sh
+          for script in asdf-rasta/bin/*; do sh -n "$script"; done
+          python3 -m py_compile scripts/build_intellij.py scripts/build_rust_ffi.py scripts/fetch_intellij_sdk.py scripts/package_asdf.py scripts/package_dist.py scripts/package_vsix.py scripts/smoke_native.py
 
       - name: Smoke run examples with bootstrap CLI
         run: |
@@ -102,6 +109,27 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: python3 scripts/package_vsix.py "$VERSION" dist
 
+      - name: Cache IntelliJ SDK
+        id: idea-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/ideaIC-2026.2.3
+          key: ideaIC-2026.2.3-lib-v1
+
+      - name: Fetch IntelliJ SDK
+        if: steps.idea-cache.outputs.cache-hit != 'true'
+        run: python3 scripts/fetch_intellij_sdk.py 2026.2.3 /opt/ideaIC-2026.2.3
+
+      - name: Package IntelliJ plugin
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: INTELLIJ_HOME=/opt/ideaIC-2026.2.3 python3 scripts/build_intellij.py "$VERSION" dist
+
+      - name: Package asdf plugin
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: python3 scripts/package_asdf.py "$VERSION" dist
+
       - name: Package platform archive
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -114,9 +142,31 @@ jobs:
           HOME="$(mktemp -d)"
           export HOME
           unset RSDK_HOME RASTA_HOME
-          ARCHIVE="$(ls dist/rasta-*.zip | head -n1)"
+          ARCHIVE="$(ls dist/rasta-v*.zip | head -n1)"
           sh scripts/install.sh --version "$VERSION" --archive "$ARCHIVE" --no-modify-shell
           "$HOME/.rsdk/tools/rasta/current/bin/jah" version
+
+      - name: Smoke asdf plugin
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          ASDF_DATA_DIR="$(mktemp -d)"
+          export ASDF_DATA_DIR
+          sh scripts/install_asdf_plugin.sh
+          RELEASES="$(mktemp)"
+          printf '[{"tag_name":"v0.0.7"},{"tag_name":"%s"}]' "$VERSION" > "$RELEASES"
+          RASTA_RELEASES_URL="file://$RELEASES" "$ASDF_DATA_DIR/plugins/rasta/bin/list-all" | grep -q "${VERSION#v}"
+          RASTA_RELEASES_URL="file://$RELEASES" "$ASDF_DATA_DIR/plugins/rasta/bin/latest-stable" | grep -q .
+          DOWNLOAD="$(mktemp -d)"
+          INSTALL="$(mktemp -d)/rasta"
+          export DOWNLOAD INSTALL
+          ASDF_INSTALL_VERSION="$VERSION" ASDF_DOWNLOAD_PATH="$DOWNLOAD" \
+            RASTA_DOWNLOAD_BASE_URL="file://$PWD/dist" \
+            "$ASDF_DATA_DIR/plugins/rasta/bin/download"
+          ASDF_INSTALL_VERSION="$VERSION" ASDF_DOWNLOAD_PATH="$DOWNLOAD" \
+            ASDF_INSTALL_PATH="$INSTALL" \
+            "$ASDF_DATA_DIR/plugins/rasta/bin/install"
+          "$INSTALL/bin/jah" version
 
       - name: Upload platform artifact
         uses: actions/upload-artifact@v4
@@ -160,6 +210,9 @@ jobs:
       - name: Synchronize tags and prepare version
         id: release
         run: java -jar jah/target/jah.jar release ci prepare
+
+      - name: Build Rust FFI example
+        run: python scripts/build_rust_ffi.py
 
       - name: Build native executables
         run: python scripts/build_native.py
@@ -218,6 +271,9 @@ jobs:
         with:
           arch: x64
 
+      - name: Build Rust FFI example
+        run: python scripts/build_rust_ffi.py
+
       - name: Build native executables
         run: python scripts/build_native.py
 
@@ -244,7 +300,7 @@ jobs:
             }
           }
           $env:RASTA_HOME = Join-Path $env:RUNNER_TEMP ("rasta-home-" + [guid]::NewGuid())
-          $archive = (Get-ChildItem dist/rasta-*.zip | Select-Object -First 1).FullName
+          $archive = (Get-ChildItem dist/rasta-v*.zip | Select-Object -First 1).FullName
           & ./scripts/install.ps1 -Version $env:VERSION -Archive $archive -NoModifyShell
           if (-not $?) { throw 'install.ps1 failed' }
           & (Join-Path (Join-Path $env:RASTA_HOME 'current') 'bin\jah.exe') version

@@ -1,7 +1,9 @@
-# Java FFI
+# Java and Rust FFI
 
 Java classes, constructors, methods, and public fields are reachable from Rasta at
-runtime through the `javaClass` bridge and normal postfix method notation.
+runtime through the `javaClass` bridge and normal postfix method notation. Rust cdylibs
+load through `rustLibrary(path)` and the explicit stable ABI described in
+[rust-ffi.md](rust-ffi.md).
 
 ```rasta
 let sb = javaClass("java.lang.StringBuilder").new("one");
@@ -84,3 +86,5 @@ are reflected from the exception class.
 - Values crossing the bridge are converted as above; unsupported Rasta values (structs,
   tuples, unions) are passed as Java `Object` only through an explicit bridge wrapper later.
 - Exception-union static rules and `try`/`?`/`!` composition are in [errors.md](errors.md).
+- Rust native FFI v1 (`rustLibrary`, handles, `Err`/panic mapping, and `Jahfile` cargo build
+  integration) is documented in [rust-ffi.md](rust-ffi.md).

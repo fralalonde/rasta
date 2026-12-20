@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+set -eu
+query="${1:-}"
+dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+for version in $("$dir/list-all"); do
+  case "$version" in
+    *-*) continue ;;
+  esac
+  if [ -n "$query" ]; then
+    case "$version" in
+      "$query"*) ;;
+      *) continue ;;
+    esac
+  fi
+  printf '%s\n' "$version" | sort -V | tail -n 1
+done | sort -V | tail -n 1

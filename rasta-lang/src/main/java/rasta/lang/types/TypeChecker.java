@@ -3927,6 +3927,12 @@ public final class TypeChecker {
                 }
                 return Type.JAVA_CLASS;
             }
+            case "rustLibrary": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "rustLibrary");
+                return Type.DYNAMIC;
+            }
             case "channel": {
                 requireArity(name, 0 - (bound ? 1 : 0), got, call);
                 return Type.CHANNEL;

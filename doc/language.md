@@ -357,6 +357,10 @@ match bad { Err(e) => print(e.getMessage()), ok => print(ok) }
   `try expr` propagates `Err` values from the enclosing function instead.
 - Java null maps to `()` and `()` passes as null to reference parameters.
 - Details and conversion table: [ffi.md](ffi.md). Exception rules: [errors.md](errors.md).
+- Rust libraries load through `rustLibrary("path-or-crate")` and the stable C ABI v1. Calls
+  return values or `Err(payload)`, Rust panics become Rasta panics, and opaque handles
+  expose `.release()` after explicit ownership transfer. `Jahfile` `native { rust "..." }`
+  builds crates during `jah build`. See [rust-ffi.md](rust-ffi.md).
 
 ## Dreads (structured concurrency)
 
@@ -472,12 +476,14 @@ print(p == Point { x: 1, y: 2 });   // true
 | `channel()` | `() -> Channel` | native unbounded blocking mailbox with `put`/`send` and `take`/`recv` |
 | `atomic(initial)` | `Int -> Atomic` | native integer counter with `get`, `incrementAndGet`, `addAndGet` |
 | `javaClass(name)` | `Text -> JavaClass` | Java class handle for FFI |
+| `rustLibrary(path)` | `Text -> RustLibrary` | load a Rust cdylib or crate directory over ABI v1 |
 
 ## Reserved words
 
 `is` outside expressions stays reserved with doc pointers. `ref`, `trait`, `interface`,
 and `give` are live declarations: see [traits.md](traits.md), [types.md](types.md), and
-[unions.md](unions.md).
+[unions.md](unions.md). Rust FFI boundary types, handles, and build rules live in
+[rust-ffi.md](rust-ffi.md).
 
 ## Missing in v0 (blunt)
 

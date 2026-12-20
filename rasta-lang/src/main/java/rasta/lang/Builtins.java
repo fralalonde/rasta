@@ -10,7 +10,7 @@ public final class Builtins {
 
     private static final List<String> NAMES = List.of(
             "print", "panic", "Err", "len", "ord", "succ", "pred",
-            "discriminant", "reflect", "javaClass", "channel", "atomic",
+            "discriminant", "reflect", "javaClass", "rustLibrary", "channel", "atomic",
             "readln", "getenv", "writeRaw", "writeErr", "writeErrLine");
 
     private Builtins() {
@@ -124,6 +124,13 @@ public final class Builtins {
         }));
 
         functions.put("javaClass", JavaFfi.javaClassFunction());
+        functions.put("rustLibrary", RastaFunction.builtin("rustLibrary", 1, (args) -> {
+            Object value = args[1];
+            if (!(value instanceof String path)) {
+                throw new RastaPanic("rustLibrary: want Text, got " + RastaValues.typeName(value));
+            }
+            return RastaRustLibrary.load(path);
+        }));
         return functions;
     }
 }

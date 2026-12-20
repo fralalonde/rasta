@@ -6,4 +6,7 @@ project {
     artifact-id "rasta"
     description "Rasta — Truffle language for the JVM. Blunt. One love."
     entry "examples/hello.rasta"
+    native {
+        rust "examples/rust-ffi/native"
+    }
 }

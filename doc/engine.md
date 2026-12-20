@@ -4,7 +4,7 @@ What runs today. Blunt.
 
 ## Stack
 
-- JDK 25 target (release 21 bytecode for libs; built/tested on JDK 25)
+- JDK 25 target (release 25 bytecode; Foreign Function & Memory API is final)
 - GraalVM Truffle `truffle-api` 25.0.5.1 (language provider plus node DSL specializations)
 - `org.graalvm.polyglot.Context` host embed. Plain shaded jars for CLIs.
 - Maven 4.0.0-rc-7 inside `jah` (embedded via `MavenCling`)
@@ -149,6 +149,15 @@ RastaRootNode
 - Reflection: `RastaReflection` record built by `reflect(value)`; exposes `kind`, `name`,
   `arity`, field and variant metadata as fields; `FieldNode` reads them. Covers Rasta
   values and type handles, tuples, `Err`, functions, reflection itself, and Java wrappers.
+- Rust native FFI: `Builtins.rustLibrary` calls `RastaRustLibrary.load`, which resolves a
+  library file or crate directory (`target/release`, then `target/debug`), loads it with
+  the Foreign Function & Memory API, checks optional ABI version `1`, and caches downcall
+  handles. It marshals the 24-byte tagged `RastaValue` struct, borrows UTF-8 input text,
+  copies returned text and calls `rasta_ffi_release`, maps status `0` to a value, `1` to
+  `RastaErr(payload)`, and `2` to `RastaPanic`. Handles are `RastaRustHandle` values with
+  explicit `.release()` calling `rasta_ffi_drop_handle`; released handles fail before
+  crossing the boundary. `RastaRustFunction` implements `RastaCallable`, and `FieldNode`
+  handles library member lookup and handle `.release()`/`.id`. See [rust-ffi.md](rust-ffi.md).
 - Java FFI: `javaClass(name)` -> `RastaJavaClass`; class handles expose `.new` and static
   members, instances `RastaJavaObject` expose fields and instance methods. `JavaFfi` +
   `RastaJavaCallable` cache resolved overloads and invoke through `MethodHandle`s with
@@ -175,6 +184,8 @@ RastaRootNode
 - `RastaDiagnostics`: syntax and static type diagnostics over the module graph via
   `RastaModules.checkSource`, converting `RastaSyntaxException` spans to LSP ranges.
 - `RastaDefinitions`: token/module-graph symbol definitions for `textDocument/definition`.
+- Editor integrations: VS Code (LSP + DAP), IntelliJ IDEA (platform LSP + platform DAP),
+  and asdf release installs.
 - VS Code registers completion, hover, definition, semantic tokens, and the debug
   adapter descriptor for `jah debug`.
 - `RastaSemanticTokens`: stateless scanner for comments, strings, numbers, keywords, names,
@@ -195,6 +206,14 @@ RastaRootNode
 - `language-configuration.json`, `syntaxes/rasta.tmLanguage.json`: editor fallback coloring
   and comment/bracket behavior.
 - Packaged as a standard `.vsix` by `scripts/package_vsix.py`; included in release assets and platform archives.
+- IntelliJ plugin: `rasta-intellij/` (built by `scripts/build_intellij.py`) uses platform LSP
+  (`com.intellij.platform.lsp.api`) and DAP (`com.intellij.platform.dap`) APIs. It provides
+  a language/file type, lexer/highlighter/commenter, LSP server descriptor, run
+  configuration/actions, DAP provider/descriptor, breakpoint types, and settings. Source
+  variants support both 2024.3 and 2026.2+ DAP launch APIs.
+- asdf plugin: `asdf-rasta/bin/{list-all,latest-stable,download,install}` resolves releases,
+  verifies `SHA256SUMS`, and installs official platform archives; packaged by
+  `scripts/package_asdf.py`.
 - `scripts/install.sh`, `scripts/install.ps1`, `scripts/install-dev.sh`, and
   `scripts/install-dev.ps1`: versioned release
   installers and the local `dev` deploy script. Installs live under

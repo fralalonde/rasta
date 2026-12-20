@@ -80,6 +80,15 @@ public final class RastaValues {
         if (value instanceof RastaJavaCallable) {
             return "Fn";
         }
+        if (value instanceof RastaRustFunction) {
+            return "Fn";
+        }
+        if (value instanceof RastaRustLibrary) {
+            return "RustLibrary";
+        }
+        if (value instanceof RastaRustHandle) {
+            return "RustHandle";
+        }
         if (value instanceof RastaTuple) {
             return "Tuple";
         }
@@ -107,6 +116,12 @@ public final class RastaValues {
         }
         if (value instanceof RastaJavaCallable c) {
             return "<fn " + c.name() + ">";
+        }
+        if (value instanceof RastaRustFunction f) {
+            return "<rust fn " + f.name() + ">";
+        }
+        if (value instanceof RastaRustLibrary library) {
+            return "<rust library " + library.path().getFileName() + ">";
         }
         return String.valueOf(value);
     }

@@ -1,13 +1,16 @@
 package rasta.jah;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.maven.cling.MavenCling;
 import org.graalvm.polyglot.PolyglotException;
 import rasta.jah.kdl.KdlException;
@@ -41,6 +44,12 @@ public final class Jah {
 
     /** Testable entry point. Returns process exit code. */
     public static int run(String[] args, PrintStream out, PrintStream err, Path cwd) {
+        return run(args, out, err, cwd, System.getenv());
+    }
+
+    /** Testable entry point with an explicit environment for build integrations. */
+    public static int run(String[] args, PrintStream out, PrintStream err, Path cwd,
+            Map<String, String> env) {
         if (args.length == 0 || "help".equals(args[0]) || "-h".equals(args[0]) || "--help".equals(args[0])) {
             printUsage(out);
             return 0;
@@ -54,7 +63,7 @@ public final class Jah {
             case "check" -> cmdCheck(args, out, err, cwd);
             case "test" -> cmdTest(args, out, err, cwd);
             case "new", "init" -> cmdNew(args, out, err, cwd);
-            case "build" -> cmdBuild(args, out, err, cwd);
+            case "build" -> cmdBuild(args, out, err, cwd, env);
             case "serve" -> cmdServe(err);
             case "debug" -> cmdDebug(args, out, err, cwd);
             case "release" -> ReleaseCli.run(java.util.Arrays.copyOfRange(args, 1, args.length),
@@ -263,7 +272,11 @@ public final class Jah {
         }
     }
 
-    private static int cmdBuild(String[] args, PrintStream out, PrintStream err, Path cwd) {
+    private static int cmdBuild(String[] args, PrintStream out, PrintStream err, Path cwd,
+            Map<String, String> env) {
+        if (!buildRustFfi(cwd, env, out, err)) {
+            return 1;
+        }
         List<String> mavenArgs = new ArrayList<>();
         mavenArgs.add("-B");
         if (args.length >= 2) {
@@ -283,6 +296,62 @@ public final class Jah {
             err.println("jah: Maven 4 wobbled: " + e.getMessage());
             return 1;
         }
+    }
+
+    /** Builds every Rust cdylib listed under native { rust "..." } in the Jahfile. */
+    static boolean buildRustFfi(Path dir, Map<String, String> env, PrintStream out, PrintStream err) {
+        if (JahProject.findManifest(dir) == null) {
+            return true;
+        }
+        JahProject project;
+        try {
+            project = JahProject.load(dir);
+        } catch (IOException | RuntimeException e) {
+            err.println("jah: " + e.getMessage());
+            return false;
+        }
+        if (project.rustFfi().isEmpty()) {
+            return true;
+        }
+        String cargo = env.getOrDefault("CARGO", "cargo");
+        for (String relative : project.rustFfi()) {
+            Path crateDir = dir.resolve(relative).normalize();
+            Path manifest = crateDir.resolve("Cargo.toml");
+            if (!Files.isRegularFile(manifest)) {
+                err.println("jah: rust crate not found: " + crateDir);
+                return false;
+            }
+            out.println("jah: cargo build --release " + relative);
+            ProcessBuilder builder = new ProcessBuilder(
+                    cargo, "build", "--release", "--manifest-path", manifest.toString());
+            builder.directory(crateDir.toFile());
+            builder.redirectErrorStream(true);
+            Map<String, String> childEnv = builder.environment();
+            childEnv.putAll(env);
+            try {
+                Process process = builder.start();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        process.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        out.println(line);
+                    }
+                }
+                int status = process.waitFor();
+                if (status != 0) {
+                    err.println("jah: cargo build failed for " + relative + " (exit " + status + ")");
+                    return false;
+                }
+            } catch (IOException e) {
+                err.println("jah: cannot run cargo for " + relative + ": " + e.getMessage());
+                return false;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                err.println("jah: cargo build interrupted for " + relative);
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int cmdServe(PrintStream err) {

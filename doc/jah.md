@@ -44,7 +44,8 @@ on success. Assertions come from `std.test`. See [stdlib.md](stdlib.md).
 `jah debug` starts the DAP debugger on stdin/stdout. It supports source breakpoints across
 imported modules, `stopOnEntry`, `next`/`stepIn`/`stepOut`/`continue`, stack traces,
 locals and captured closure state, expression evaluation, and panic/`Err` exception
-filters. See [debugger.md](debugger.md).
+filters. Both the VS Code extension and the IntelliJ plugin connect their native debugger
+UI to `jah debug`. See [debugger.md](debugger.md).
 
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
 completion, hover, and definitions. See [lsp.md](lsp.md).
@@ -92,6 +93,7 @@ Keys:
 | `description` | empty | Maven description |
 | `properties { key "value" }` | — | extra Maven properties |
 | `dependencies { dependency "g:a:v" }` | — | Maven deps; `version=`/`scope=` props |
+| `native { rust "path" }` | — | Rust cdylib crates built with `cargo build --release` by `jah build` |
 
 `entry` maps to Maven property `rasta.entry`. `.mvn/` directory marks project root for
 Maven 4 (`jah new` creates it).
@@ -115,6 +117,10 @@ KDL support = Maven 4 **`ModelParser` SPI** extension:
 So `jah build validate`, `jah build help:effective-pom`, `jah build package` all run on
 Maven 4 reading KDL. `jah build` default = `package`. Args after `build` pass straight to
 Maven 4. First plugin-using build may download Maven plugins from Central; `validate` is instant.
+When the KDL `project` block declares `native { rust "path" }` (or top-level `rust "path"`),
+`jah build` runs `cargo build --release --manifest-path <crate>/Cargo.toml` for each crate
+before starting embedded Maven. Failures stop the build with the cargo status. The
+`CARGO` environment variable selects the cargo executable. See [rust-ffi.md](rust-ffi.md).
 
 Maven 3.9 only **bootstraps jah itself** from source (`mvn package`). That is the bootstrap
 exception. Runtime build tool is Maven 4.
@@ -141,7 +147,9 @@ Release = tag. No version edits in POMs or Jahfiles. No version in artifact file
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
 | `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah; also built as native `rasta-lsp`. |
-| `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve`. |
+| `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve` and DAP to `jah debug`. |
+| `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.py`. |
+| `asdf-rasta` | plugin | asdf plugin scripts; packaged by `scripts/package_asdf.py`. |
 | `rastac` | yes | compiler front-end CLI: `check`, `run`; native executable via `scripts/build_native.py` |
 | `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
 

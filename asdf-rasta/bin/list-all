@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+set -eu
+repo="${RASTA_REPOSITORY:-fralalonde/rasta}"
+url="${RASTA_RELEASES_URL:-https://api.github.com/repos/$repo/releases?per_page=100}"
+curl -fsSL "$url" \
+  | tr -d '\r' \
+  | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | sed -n 's/.*"v\{0,1\}\([^"]*\)"$/\1/p' \
+  | sort -V \
+  | tr '\n' ' ' \
+  | sed 's/ $//'

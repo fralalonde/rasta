@@ -89,6 +89,10 @@ fn main() {
   `arity`, field names/types, and variant names/arities/types. It covers Rasta values,
   type handles, and foreign wrappers, and uses the same descriptor model planned for
   compile-time reflection in compiler plugins.
+- **Rust FFI.** `rustLibrary("examples/rust-ffi/native")` loads a real Rust `cdylib` over an
+  explicit C ABI v1: boundary primitives/text, owned opaque handles with `.release()`,
+  recoverable `Err`, and Rust panics mapped to Rasta panics. `Jahfile` `native { rust ... }`
+  entries build through `jah build` and cargo. See [rust-ffi.md](doc/rust-ffi.md).
 - **Java FFI.** `javaClass("java.lang.StringBuilder").new("one")` opens a Java class handle;
   constructors, static methods, fields, and instance methods use postfix calls.
   [Java reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/package-summary.html)
@@ -103,9 +107,11 @@ fn main() {
   describes a project, `jah run` runs the app, and `jah build` embeds
   [Maven 4](https://maven.apache.org/) internally. `jah serve` starts the `rasta-lsp`
   [language server](https://microsoft.github.io/language-server-protocol/) with
-  diagnostics, syntax coloring, completion, and hover. `rastac` offers `check` and `run`
-  for the compiler front end. The [VS Code](https://code.visualstudio.com/) extension in
-  `rasta-vscode/` connects the editor to `jah serve`.
+  diagnostics, syntax coloring, completion, hover, and definition navigation. `rastac`
+  offers `check` and `run` for the compiler front end. The
+  [VS Code](https://code.visualstudio.com/) extension in `rasta-vscode/` and the native
+  IntelliJ plugin in `rasta-intellij/` connect editors to `jah serve` and `jah debug`.
+  The `asdf-rasta/` plugin installs official release archives through asdf.
 
 ## Lore
 
@@ -196,10 +202,12 @@ executables:
 
 | Archive | Contents |
 |---|---|
-| `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `README.md`, `Jahfile`, and `VERSION` |
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples with Rust FFI sources and host cdylib, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
 | `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
-| `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package, installable with `code --install-extension` |
-| `SHA256SUMS` | [SHA-256](https://en.wikipedia.org/wiki/SHA-2) checksums for every platform archive and the VS Code extension package |
+| `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package with LSP features and DAP debugging, installable with `code --install-extension` |
+| `rasta-intellij-<X.Y.Z>.zip` | IntelliJ IDEA plugin with syntax, LSP diagnostics/completion/hover/definition/semantic tokens, Run action, and native DAP debugging |
+| `asdf-rasta-<X.Y.Z>.zip` | asdf plugin scripts for installing official Rasta releases |
+| `SHA256SUMS` | [SHA-256](https://en.wikipedia.org/wiki/SHA-2) checksums for every platform archive and editor/tooling package |
 
 Platform labels use the operating system and architecture, such as `linux-x86_64`,
 `macos-arm64`, and `windows-x86_64`. Snapshot archives replace `+` in the version with
@@ -290,8 +298,11 @@ documentation, and language configuration, and suggests a Run action on Rasta fi
 
 Every [GitHub Release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
 attaches `rasta-vscode-<X.Y.Z>.vsix`, and each platform archive contains the same package.
-First install `jah` on your `PATH` as shown above. Then install the extension with the
-standard VS Code command:
+The extension provides syntax and type diagnostics, semantic tokens, completion, hover,
+Ctrl-click definition, a Run action, and DAP debugging through `jah debug` with source
+breakpoints across modules, stepping, locals, captured closure state, expression
+evaluation, and panic/`Err` stops. First install `jah` on your `PATH` as shown above. Then
+install the extension with the standard VS Code command:
 
 ```sh
 code --install-extension rasta-vscode-X.Y.Z.vsix
@@ -327,6 +338,38 @@ For extension development, open `rasta-vscode/` in VS Code and press F5 to launc
 [Extension Development Host](https://code.visualstudio.com/api/get-started/your-first-extension),
 then open a `.rasta` file or a folder containing a `Jahfile`. More detail lives in
 [rasta-vscode/README.md](rasta-vscode/README.md).
+
+### IntelliJ IDEA plugin
+
+`rasta-intellij/` packages the native IntelliJ plugin with the platform LSP and DAP APIs.
+It provides `.rasta` syntax highlighting and comments, LSP diagnostics, completion, hover,
+Ctrl-click definition, semantic tokens, a Run Rasta File action and Run configuration, and
+DAP debugging with breakpoints, stepping, stack frames, locals, evaluation, and panic/`Err`
+filters. Settings under **Settings | Tools | Rasta** configure `jah` commands and stop
+defaults. Download `rasta-intellij-<X.Y.Z>.zip` from a release or build locally:
+
+```sh
+python3 scripts/build_intellij.py vX.Y.Z dist
+```
+
+Install the zip with **Settings | Plugins | Install Plugin from Disk...**. See
+[rasta-intellij/README.md](rasta-intellij/README.md).
+
+### asdf
+
+`asdf-rasta/` is an asdf plugin package for official Rasta releases. Install it from a
+checkout or from the release asset and manage Rasta versions with asdf:
+
+```sh
+sh scripts/install_asdf_plugin.sh
+asdf list all rasta
+asdf install rasta latest
+asdf global rasta X.Y.Z
+jah version
+```
+
+Release assets include `asdf-rasta-<X.Y.Z>.zip`; unpack it into your asdf plugin directory
+or use `scripts/install_asdf_plugin.sh`.
 
 ## Quick start
 
@@ -365,7 +408,9 @@ embedded model directly.
 |---|---|---|
 | `rasta-lang/` | [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/) language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
 | `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar`, native `rasta-lsp` executable |
-| `rasta-vscode/` | VS Code extension using the LSP server | packaged `.vsix`, archive support files |
+| `rasta-vscode/` | VS Code extension using the LSP server and DAP debugger | packaged `.vsix`, archive support files |
+| `rasta-intellij/` | IntelliJ IDEA plugin using platform LSP and DAP APIs | packaged `.zip`, archive support files |
+| `asdf-rasta/` | asdf plugin for installing Rasta releases | packaged `asdf-rasta-<version>.zip`, archive support files |
 | `rastac/` | Compiler front-end CLI | `rastac/target/rastac.jar`, native `rastac` executable |
 | `jah/` | Build tool CLI | `jah/target/jah.jar`, native `jah` executable |
 | `examples/` | Runnable programs, from small to substantial | — |
@@ -475,10 +520,23 @@ Bootstrap v0 is alive and tested:
   [semantic tokens](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_semanticTokens),
   completion, and hover.
 - `rasta-vscode` extension launching `jah serve` with syntax and type diagnostics,
-  semantic tokens, completion, hover, syntax configuration, [KDL](https://kdl.dev/)
-  `Jahfile` association, KDL dependency
+  semantic tokens, completion, hover, definition navigation, syntax configuration,
+  [KDL](https://kdl.dev/) `Jahfile` association, KDL dependency
   [`kdl-org.kdl`](https://marketplace.visualstudio.com/items?itemName=kdl-org.kdl) 2.1.3,
-  and a Run action for files with `fn main()`.
+  a Run action for files with `fn main()`, and DAP debugging through `jah debug`.
+- `rasta-intellij` plugin with syntax highlighting, comments, platform LSP diagnostics,
+  completion, hover, definition, semantic tokens, Run configuration/action, and platform
+  DAP debugging through `jah debug`.
+- `asdf-rasta` plugin with version listing, latest-stable selection, checksum-verified
+  download, and installation of official release archives.
+- Rust native FFI v1 with explicit boundary values, owned opaque handles, recoverable
+  `Err`, panic mapping, a real example cdylib, `Jahfile` `native { rust ... }` cargo build
+  integration, and archive packaging.
+- `jah debug` DAP debugger with source breakpoints across modules, stepping, stack frames,
+  locals including captured closures, expression evaluation, and panic/`Err` filters,
+  connected to both VS Code and IntelliJ IDEA.
+- Standard-library examples for every module under `examples/stdlib/` and Ctrl-click
+  definition navigation in the LSP server.
 - `rastac check` and `rastac run`.
 - [GitHub Actions](https://docs.github.com/en/actions) CI covering the Maven build, tests,
   example runs, extension syntax check, native executable builds on Linux, macOS, and
@@ -489,14 +547,13 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. [Rust](https://www.rust-lang.org/) native
-   [FFI](https://en.wikipedia.org/wiki/Foreign_function_interface): stable ABI, handle
-   ownership, error/panic mapping, and `Jahfile` integration.
-2. Local actors and supervision, distribution, and versioned modules with hot swap.
+1. Local actors and supervision, with typed actor references, mailboxes, supervision
+   trees, and deterministic tests.
+2. Distribution and versioned modules with hot swap.
 3. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
    tuning, feeding static types into lowered nodes,
-   [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend, and `jah
-   test`/dependency management.
+   [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend, Rust FFI generators,
+   and `jah test`/dependency management.
 
 ## Docs
 
@@ -504,7 +561,7 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 - [Roadmap](doc/roadmap.md) · [Modules](doc/modules.md) · [Standard library](doc/stdlib.md) · [Debugger](doc/debugger.md)
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
-- [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)
+- [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Rust FFI](doc/rust-ffi.md) · [Inference](doc/inference.md)
 - [jah](doc/jah.md) · [Release](doc/release.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
 - [Performance](doc/performance.md)
 

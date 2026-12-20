@@ -676,8 +676,33 @@ function registerDebugSupport(context, log) {
           config.program = editor.document.uri.fsPath;
         }
       }
+      if (!config.type) {
+        config.type = 'rasta';
+      }
+      if (!config.request) {
+        config.request = 'launch';
+      }
+      if (!config.name) {
+        config.name = 'Debug Rasta File';
+      }
+      if (config.stopOnEntry === undefined) {
+        config.stopOnEntry = true;
+      }
+      if (config.stopOnPanic === undefined) {
+        config.stopOnPanic = true;
+      }
+      if (config.stopOnErr === undefined) {
+        config.stopOnErr = false;
+      }
       if (!config.program) {
         vscode.window.showWarningMessage('Rasta: set "program" to a .rasta file to debug.');
+        return undefined;
+      }
+      return config;
+    },
+    resolveDebugConfigurationWithSubstitutedVariables(folder, config) {
+      if (!config.program || config.program === '${file}') {
+        vscode.window.showWarningMessage('Rasta: save the active file and set "program" to a .rasta file to debug.');
         return undefined;
       }
       return config;
@@ -757,6 +782,7 @@ module.exports = {
   hasMainMethod,
   findMain,
   requireKdlExtension,
+  registerDebugSupport,
   KDL_EXTENSION_ID,
   KDL_EXTENSION_VERSION
 };
