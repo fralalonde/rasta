@@ -41,7 +41,7 @@ launch `build/native/<os>-<arch>/bin/...` first; release archives and
 measured fresh-process times are roughly **2-4 ms** for native `rasta`/`jah` versus
 **0.4-0.55 s** for the JVM launcher because the JVM must initialize and load Truffle.
 
-From a source checkout:
+For a source checkout, see [build.md](build.md):
 
 ```sh
 mvn -q package                     # jars plus JVM launchers

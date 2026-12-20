@@ -17,7 +17,7 @@ extension. It uses the platform's built-in LSP and DAP support and packages dire
 
 ## Install
 
-Download `rasta-intellij-<version>.zip` from the Rasta release and use
+Download `rasta-intellij-<version>.zip` from the latest Rasta release and use
 **Settings | Plugins | Install Plugin from Disk...**. The release package targets
 IntelliJ IDEA Ultimate 2026.2 or newer (`since-build 262`) and uses the current platform DAP
 launch API. Build against an IntelliJ IDEA Ultimate 2024.3 SDK to produce the legacy variant
@@ -26,10 +26,16 @@ launch API. Build against an IntelliJ IDEA Ultimate 2024.3 SDK to produce the le
 Build the plugin locally from the repository root:
 
 ```sh
-python3 scripts/build_intellij.py 0.0.0 dist
+python3 scripts/build_intellij.py vX.Y.Z dist
 ```
 
 Set `INTELLIJ_HOME` (or `IDEA_HOME`) to an IntelliJ installation when the SDK sits outside
 a standard local path. The build script compiles `rasta-intellij/src/main/java` against
 the IDE libraries, packages `META-INF/plugin.xml` and classes into
 `rasta-intellij.jar`, and produces the installable plugin zip.
+
+## Documentation and license
+
+Full editor setup and debugging notes live in [doc/editors.md](../doc/editors.md).
+Rasta is distributed under the GNU General Public License v3.0 or later; see the
+repository's [LICENSE](../LICENSE).

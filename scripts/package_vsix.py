@@ -72,6 +72,9 @@ def extension_files(version: str) -> dict[str, bytes]:
         else:
             data = path.read_bytes()
         files[f"extension/{relative}"] = data
+    license_path = ROOT / "LICENSE"
+    if license_path.is_file():
+        files["extension/LICENSE"] = license_path.read_bytes()
     return files
 
 

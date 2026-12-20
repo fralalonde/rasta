@@ -12,12 +12,14 @@ From a checkout:
 sh scripts/install_asdf_plugin.sh
 ```
 
-Or install a release plugin package directly:
+Or install the `asdf-rasta-<version>.zip` asset from the latest release directly:
 
 ```sh
 mkdir -p "${ASDF_DATA_DIR:-$HOME/.asdf}/plugins/rasta"
 unzip asdf-rasta-<version>.zip -d "${ASDF_DATA_DIR:-$HOME/.asdf}/plugins/rasta"
 ```
+
+Complete plugin documentation lives in [doc/asdf.md](../doc/asdf.md).
 
 ## Use
 
@@ -34,3 +36,8 @@ Installed binaries live under `$ASDF_DATA_DIR/installs/rasta/<version>/bin`, and
 shims expose `jah`, `rastac`, and `rasta-lsp`. The plugin downloads
 `rasta-v<version>-<os>-<arch>.zip` from the official GitHub release and supports
 `RASTA_DOWNLOAD_BASE_URL` for mirrors and local tests.
+
+## License
+
+Rasta is distributed under the GNU General Public License v3.0 or later. See the
+repository's [LICENSE](../LICENSE).

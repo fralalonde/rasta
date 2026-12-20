@@ -130,6 +130,10 @@ def build_plugin(version: str, outdir: Path) -> Path:
         classes.mkdir()
         resources = build / "resources"
         shutil.copytree(PLUGIN_DIR / "src" / "main" / "resources", resources)
+        license_path = ROOT / "LICENSE"
+        if license_path.is_file():
+            (resources / "META-INF").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(license_path, resources / "META-INF" / "LICENSE")
         modern_dap = sdk_major_build(sdk) >= 262
         (resources / "META-INF" / "plugin.xml").write_bytes(stamp_plugin_xml(version, modern_dap))
         variant = "java26" if modern_dap else "java24"
@@ -160,6 +164,12 @@ def build_plugin(version: str, outdir: Path) -> Path:
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             archive.writestr(info, jar_path.read_bytes())
+            license_path = ROOT / "LICENSE"
+            if license_path.is_file():
+                info = zipfile.ZipInfo(f"{PLUGIN_NAME}/LICENSE", date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                archive.writestr(info, license_path.read_bytes())
     return output
 
 

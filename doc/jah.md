@@ -160,7 +160,7 @@ using GraalVM installed with `rsdk` (or `GRAALVM_HOME`/`JAVA_HOME`).
 
 ## Roadmap
 
-- `jah test` (run Rasta tests + engine tests)
-- `jah add` / dependency editing in KDL; lockfile (`Jahfile.lock`)
-- `jah publish` to a package registry
-- compiled app jar via `rastac` bytecode backend
+The living plan is [roadmap.md](roadmap.md). Near-term tooling work includes dependency
+editing in KDL (`jah add` with a lockfile), publishing to a package registry, and the
+`rastac` bytecode backend for compiled application jars. `jah test`, release management,
+the LSP server, the DAP debugger, and native executables are implemented.

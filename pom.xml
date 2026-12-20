@@ -12,6 +12,14 @@
   <name>Rasta</name>
   <description>Rasta — Truffle language for the JVM. Blunt. One love.</description>
 
+  <licenses>
+    <license>
+      <name>GNU General Public License v3.0 or later</name>
+      <url>https://www.gnu.org/licenses/gpl-3.0.html</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
   <modules>
     <module>rasta-lang</module>
     <module>rasta-cli</module>

@@ -7,8 +7,8 @@ Creates one versioned archive:
   <outdir>/rasta-<safe-version>-<os>-<arch>.zip
 
 The archive contains every native executable, support files, documentation,
-examples, the packaged VS Code extension (.vsix and sources), the IntelliJ plugin zip when
-built, the asdf plugin, and library jars.
+examples, the Rasta Handbook, the packaged VS Code extension (.vsix and sources), the
+IntelliJ plugin zip when built, the asdf plugin, library jars, and the GPL license.
 """
 from __future__ import annotations
 
@@ -146,6 +146,7 @@ def main() -> int:
         for jar in LIBRARY_JARS:
             shutil.copy2(ROOT / jar, root / "lib" / jar.name)
         shutil.copy2(ROOT / "README.md", root / "README.md")
+        shutil.copy2(ROOT / "LICENSE", root / "LICENSE")
         shutil.copy2(ROOT / "Jahfile", root / "Jahfile")
         shutil.copy2(vsix, root / vsix.name)
         for extra in sorted(outdir.glob("rasta-intellij-*.zip")):
@@ -163,6 +164,17 @@ def main() -> int:
                         destination.chmod(0o755)
         for doc in sorted((ROOT / "doc").glob("*.md")):
             shutil.copy2(doc, root / "doc" / doc.name)
+        handbook = ROOT / "handbook"
+        if handbook.is_dir():
+            for path in sorted(handbook.rglob("*")):
+                if not path.is_file():
+                    continue
+                relative_handbook = path.relative_to(handbook)
+                if relative_handbook.parts and relative_handbook.parts[0] == "book":
+                    continue
+                destination = root / "handbook" / relative_handbook
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, destination)
         for example in sorted((ROOT / "examples").rglob("*.rasta")):
             relative_example = example.relative_to(ROOT / "examples")
             destination = root / "examples" / relative_example

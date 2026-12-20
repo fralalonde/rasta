@@ -76,6 +76,32 @@ jah release ci cleanup
 - `ci prepare` treats both `main` and `master` as default branches.
 - Requires Git; `--push` and CI `publish` also require authenticated GitHub CLI (`gh`).
 
+## Release assets
+
+Every [GitHub Release](https://github.com/fralalonde/rasta/releases) attaches one
+versioned archive per platform along with editor and tooling packages:
+
+| Asset | Contents |
+|---|---|
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/rasta`, `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, `doc/`, `handbook/`, `examples/`, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `LICENSE`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
+| `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
+| `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package with LSP features and DAP debugging, installable with `code --install-extension` |
+| `rasta-intellij-<X.Y.Z>.zip` | IntelliJ IDEA plugin with syntax, LSP diagnostics/completion/hover/definition/semantic tokens, Run action, and native DAP debugging |
+| `asdf-rasta-<X.Y.Z>.zip` | asdf plugin scripts for installing official Rasta releases |
+| `SHA256SUMS` | [SHA-256](https://en.wikipedia.org/wiki/SHA-2) checksums for every platform archive and editor/tooling package |
+
+Platform labels use the operating system and architecture, such as `linux-x86_64`,
+`macos-arm64`, and `windows-x86_64`. Snapshot archives replace `+` in the version with
+`-` for the filename. The `VERSION` file inside each archive records the full version.
+Verify downloads with:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+Rasta is distributed under the GNU General Public License v3.0 or later; see
+[LICENSE](../LICENSE). The platform archives include the same license file.
+
 ## CI pipeline and release assets
 
 `.github/workflows/ci.yml` is complementary to local releases and follows the same
@@ -98,7 +124,9 @@ release-plan protocol as the local flow:
   `python3 scripts/package_vsix.py "$VERSION" dist`, `scripts/build_intellij.py` against
   the cached/downloaded IntelliJ SDK, and `scripts/package_asdf.py`, producing
   `rasta-vscode-<X.Y.Z>.vsix`, `rasta-intellij-<X.Y.Z>.zip`, and
-  `asdf-rasta-<X.Y.Z>.zip`; `scripts/package_dist.py` embeds copies in each platform zip.
+  `asdf-rasta-<X.Y.Z>.zip`; `scripts/package_dist.py` builds the VSIX for every platform
+  archive and embeds the IntelliJ plugin zip in the Linux archive. The macOS and Windows
+  jobs package their platform archives directly.
 - `publish` runs on Ubuntu after all platform builds succeed. It builds the bootstrap
   CLI, runs `jah release ci prepare`, verifies every platform job reported the same
   version, downloads all platform zips, writes one shared `SHA256SUMS`, and then:
@@ -142,31 +170,11 @@ regular release installs. The toolchain manager sees `dev` like any other versio
 
 ### Native executables
 
-`scripts/build_native.py` builds `rasta`, `jah`, `rastac`, and `rasta-lsp` for the host platform
-with GraalVM `native-image`. It resolves GraalVM from `GRAALVM_HOME`, the Java selected by
-`rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
-system and architecture under `build/native/<os>-<arch>/bin/`:
-
-```sh
-rsdk install java 25.0.5.1-graal
-rsdk default java 25.0.5.1-graal
-mvn -q package
-python3 scripts/build_native.py
-python3 scripts/smoke_native.py
-```
-
-The build uses the unshaded runtime classpath so GraalVM's module-path metadata stays
-intact, initializes the generated Truffle language provider at build time, and includes
-reachability metadata under `META-INF/native-image/`:
-
-- `jah/`: reflection and resource metadata for embedded Maven 4, Guice/Sisu, JLine, and
-  Gson, traced from `jah build validate` with Guice bytecode generation disabled so the
-  reflective path matches Native Image.
-- `rasta-lang/`: public reflection metadata for the documented Java FFI classes and
-  `System.nanoTime()`.
-
-Windows outputs use the `.exe` suffix. Native executables are built on their target
-platform because GraalVM Native Image links against the host OS toolchain.
+`scripts/build_native.py` builds `rasta`, `jah`, `rastac`, and `rasta-lsp` for the host
+platform with GraalVM `native-image`. Release jobs build those executables on their target
+platform before packaging because Native Image links against the host toolchain. See
+[build.md](build.md#native-executables) for local requirements, commands, and the
+reachability metadata carried by the build.
 
 ### Archives
 
@@ -177,16 +185,16 @@ updates `outdir/SHA256SUMS`:
 
 | Archive | Layout |
 |---|---|
-| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{rasta,jah,rastac,rasta-lsp}` (`.exe` on Windows), `lib/{rasta,jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `examples/`, `rasta-vscode/`, `README.md`, `Jahfile`, `VERSION` |
-| `SHA256SUMS` | SHA-256 checksums for the platform archives in the output directory |
+| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{rasta,jah,rastac,rasta-lsp}` (`.exe` on Windows), `lib/{rasta,jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `handbook/`, `examples/`, `rasta-vscode/`, `rasta-vscode-<X.Y.Z>.vsix`, `asdf-rasta/`, `README.md`, `LICENSE`, `Jahfile`, `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
+| `SHA256SUMS` | SHA-256 checksums for the platform archives and editor/tooling packages in the output directory |
 
 Platform labels are `linux`/`macos`/`windows` plus `x86_64`/`arm64`, for example
 `linux-x86_64` or `macos-arm64`. Version labels are included in filenames; `+` becomes `-`
 for snapshot versions. Each archive carries the version of every tool plus the library
-jars, documentation, examples, VS Code extension sources and `.vsix`, the IntelliJ plugin
-zip, and the asdf plugin tree.
-CI combines the three platform archives and the VSIX from its split jobs and regenerates
-one shared `SHA256SUMS` before attaching them to the GitHub Release.
+jars, documentation, the handbook, examples, VS Code extension sources and `.vsix`, the
+IntelliJ plugin zip when built, the asdf plugin tree, and the GPL license.
+CI combines the platform archives and editor/tooling packages from its split jobs and
+regenerates one shared `SHA256SUMS` before attaching them to the GitHub Release.
 
 ## Implementation
 

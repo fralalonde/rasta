@@ -1,0 +1,8 @@
+[book]
+title = "The Rasta Handbook"
+authors = ["Rasta contributors"]
+description = "A guide to the Rasta programming language and toolchain"
+language = "en"
+src = "src"
+
+[output.html]

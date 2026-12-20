@@ -3,6 +3,7 @@
   "displayName": "Rasta",
   "description": "Rasta language support using the Rasta LSP server (jah serve).",
   "version": "0.0.1",
+  "license": "GPL-3.0-or-later",
   "publisher": "rasta",
   "repository": {
     "type": "git",

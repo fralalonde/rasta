@@ -27,13 +27,13 @@ Features:
 - VS Code 1.90 or newer.
 - KDL extension `kdl-org.kdl` version `2.1.3` (declared as a VSIX dependency;
   VS Code installs it with the Rasta extension).
-- `jah` available on `PATH`, or set `rasta.languageServer.command` to the
-  absolute path of `bin/jah` from the Rasta checkout.
-- The Rasta repository built once with Maven so `jah/target/jah.jar` exists:
+- Rasta installed from the latest release, with `jah` available on `PATH`, or the
+  `rasta.languageServer.command`, `rasta.run.command`, and `rasta.debug.command`
+  settings pointed at the installed `jah` executable.
 
-```sh
-mvn -q package
-```
+For a source checkout, build once with `mvn -q package` so `jah/target/jah.jar` exists
+and use the checkout's `bin/jah` in the command settings. Complete setup and debugging
+documentation lives in [doc/editors.md](../doc/editors.md).
 
 ## Run from source
 
@@ -101,3 +101,8 @@ locals, captured closure values, and expression evaluation.
 | `rasta.languageServer.args` | `["serve"]` | Arguments passed to the command. |
 | `rasta.run.command` | `jah` | Executable used by the Run action. |
 | `rasta.debug.command` | `jah` | Executable that starts the DAP debug adapter (`jah debug`). |
+
+## License
+
+Rasta is distributed under the GNU General Public License v3.0 or later. See the
+repository's [LICENSE](../LICENSE).

@@ -35,6 +35,12 @@ def build_asdf(version: str, outdir: Path) -> Path:
             executable = path.parent.name == "bin" or path.suffix == ".sh"
             info.external_attr = ((0o755 if executable else 0o644) << 16)
             archive.writestr(info, path.read_bytes())
+        license_path = ROOT / "LICENSE"
+        if license_path.is_file():
+            info = zipfile.ZipInfo("LICENSE", date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, license_path.read_bytes())
     return output
 
 
