@@ -3,7 +3,8 @@
 This guide covers building Rasta from a git checkout, deploying a local `dev` version,
 building native executables, and packaging a local platform archive. For installing an
 official release, see the latest-release instructions in [README.md](../README.md#installation).
-Release publishing and CI are documented in [release.md](release.md).
+Versioning and `jah release` are documented in [jah-release.md](jah-release.md); Rasta's
+published artifacts and CI pipeline are documented in [release.md](release.md).
 
 ## Requirements
 

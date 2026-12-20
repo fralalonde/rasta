@@ -139,8 +139,10 @@ A release prepares the version tag, updates the release plan, and can push the b
 tag. CI builds native executables for Linux, macOS, and Windows, packages platform
 archives and editor packages, and publishes a GitHub Release with checksums and
 installers. Release installation always uses the latest published release assets rather
-than a source checkout. Full commands, tag rules, CI protocol, and archive layouts are in
-the [release reference](https://github.com/fralalonde/rasta/blob/main/doc/release.md).
+than a source checkout. The command mechanics, Git-derived version rules, release plan,
+and CI protocol live in the [`jah` versioning and release reference](https://github.com/fralalonde/rasta/blob/main/doc/jah-release.md);
+downloadable assets, archive layouts, installers, and CI packaging live in the
+[Rasta releases and artifacts reference](https://github.com/fralalonde/rasta/blob/main/doc/release.md).
 
 ## Installing and building
 
@@ -167,7 +169,9 @@ Maven builds use versionless jars and derive the version from git tags through
 `qoomon/maven-git-versioning-extension`: a `vX.Y.Z` tag produces `X.Y.Z`, other commits
 use a short commit id (with `-SNAPSHOT` on a dirty tree), and a repository before its
 first commit uses `0.0.0-SNAPSHOT`. POM files and project `Jahfile` versions stay
-versionless, and release tagging sets the published version.
+versionless, and release tagging sets the published version. The
+[`jah` versioning and release reference](https://github.com/fralalonde/rasta/blob/main/doc/jah-release.md)
+documents the rules and commands in full.
 
 ## Summary
 

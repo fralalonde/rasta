@@ -73,7 +73,8 @@ jah version
 rastac version
 ```
 
-Release archives, checksums, installers, and publishing details live in
+Versioning and `jah release` commands live in [doc/jah-release.md](doc/jah-release.md).
+Release artifacts, archives, checksums, installers, and the CI pipeline live in
 [doc/release.md](doc/release.md). The asdf plugin is documented in [doc/asdf.md](doc/asdf.md).
 Building from source and local development installs live in [doc/build.md](doc/build.md).
 
@@ -181,7 +182,8 @@ and examples.
 - [Modules](doc/modules.md) · [Standard library](doc/stdlib.md) · [Enums](doc/enums.md) · [Unions](doc/unions.md)
 - [Dreads](doc/dreads.md) · [Java FFI](doc/ffi.md) · [Reflection](doc/reflection.md) · [Rust FFI plan](doc/rust-ffi.md)
 - [`rasta` CLI](doc/rasta.md) · [`jah`](doc/jah.md) · [LSP](doc/lsp.md) · [Debugger](doc/debugger.md) · [Engine](doc/engine.md)
-- [Building from source](doc/build.md) · [Release details](doc/release.md) · [Current build](doc/current-build.md)
+- [Building from source](doc/build.md) · [Rasta releases and artifacts](doc/release.md) · [jah versioning and release](doc/jah-release.md)
+- [Current build](doc/current-build.md)
 - [Editors and debugging](doc/editors.md) · [asdf plugin](doc/asdf.md) · [Roadmap](doc/roadmap.md) · [Performance](doc/performance.md)
 
 ## License

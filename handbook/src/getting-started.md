@@ -34,8 +34,8 @@ rastac version
 ```
 
 Release manager metadata, archives, and installer options are documented in
-[Release details](https://github.com/fralalonde/rasta/blob/main/doc/release.md). To build
-from a source checkout, see
+[Rasta releases and artifacts](https://github.com/fralalonde/rasta/blob/main/doc/release.md).
+To build from a source checkout, see
 [Building from source](https://github.com/fralalonde/rasta/blob/main/doc/build.md).
 
 ## Your first program

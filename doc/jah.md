@@ -53,11 +53,12 @@ UI to `jah debug`. See [debugger.md](debugger.md).
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
 completion, hover, and definitions. See [lsp.md](lsp.md).
 
-`jah release` mirrors the release script: local `major`/`minor`/`patch` with prompts,
-`version`/`list`, and noninteractive `ci major|minor|patch|prepare|publish|cleanup`.
-Releases publish one versioned `.zip` archive per platform (native `rasta`, `jah`,
-`rastac`, and `rasta-lsp` executables plus library jars, docs, examples, and extension
-files) to GitHub Releases through CI. See [release.md](release.md).
+`jah release` prepares and publishes semantic releases: local `major`/`minor`/`patch`
+with prompts, `version`/`list`, and noninteractive
+`ci major|minor|patch|prepare|publish|cleanup`. The command mechanics, Git-derived
+version rules, tag metadata, and CI protocol are documented in
+[jah-release.md](jah-release.md). Rasta's own GitHub Release assets, platform archives,
+installers, and artifact layouts are documented in [release.md](release.md).
 
 ## Jahfile — KDL
 
@@ -138,6 +139,7 @@ configured in `.mvn/extensions.xml` + `.mvn/maven-git-versioning-extension.xml`:
 
 Rasta app KDL `version` key, when omitted, uses the same git rule (tag → short commit → placeholder).
 Release = tag. No version edits in POMs or Jahfiles. No version in artifact filenames.
+See [jah-release.md](jah-release.md#versioning) for the versioning and release protocol.
 
 ## Modules (bootstrap, Maven 3)
 

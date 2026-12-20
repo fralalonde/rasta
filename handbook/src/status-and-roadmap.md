@@ -98,8 +98,9 @@ The bootstrap v0 release has deliberate limits:
 
 The repository keeps working code, tests, and documentation together. Before sending a
 change, run the test suite with `mvn test`, check examples with `rasta check`, and update
-the living roadmap when a tracked slice lands. Release details live in `doc/release.md`,
-and build instructions live in `doc/build.md`.
+the living roadmap when a tracked slice lands. `jah` versioning and release mechanics live
+in `doc/jah-release.md`, Rasta's published releases and artifacts live in
+`doc/release.md`, and build instructions live in `doc/build.md`.
 
 ## License
 
