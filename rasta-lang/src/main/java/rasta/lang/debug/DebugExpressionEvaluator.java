@@ -11,7 +11,6 @@ import rasta.lang.RastaEnumValue;
 import rasta.lang.RastaErr;
 import rasta.lang.RastaFunction;
 import rasta.lang.RastaJavaCallable;
-import rasta.lang.RastaRustLibrary;
 import rasta.lang.RastaPanic;
 import rasta.lang.RastaRef;
 import rasta.lang.RastaStructValue;
@@ -361,9 +360,6 @@ public final class DebugExpressionEvaluator {
                 throw new IllegalArgumentException("union payload constructor needs runtime call");
             }
             throw new IllegalArgumentException("union has no variant " + field);
-        }
-        if (base instanceof RastaRustLibrary library) {
-            return library.member(field);
         }
         if (base instanceof RastaRef) {
             throw new IllegalArgumentException("ref uses .get()/.set(value)");

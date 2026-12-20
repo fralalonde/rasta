@@ -9,7 +9,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -211,37 +210,5 @@ class JahCliTest {
         assertEquals(0, v.code());
         assertTrue(v.out().startsWith("jah "), v.out());
         assertTrue(v.out().contains("Maven 4 inside"), v.out());
-    }
-
-    @Test
-    void buildRunsRustFfiCratesFromJahfile() throws Exception {
-        Path app = dir.resolve("rustapp");
-        Path crate = app.resolve("native").resolve("thing");
-        Path marker = dir.resolve("cargo-ran.txt");
-        Files.createDirectories(crate);
-        Files.writeString(app.resolve("Jahfile"), """
-                project {
-                    name "rustapp"
-                    entry "src/main.rasta"
-                    native {
-                        rust "native/thing"
-                    }
-                }
-                """);
-        Files.writeString(crate.resolve("Cargo.toml"), "[package]\nname = \"thing\"\n");
-        Path fakeCargo = dir.resolve("fake-cargo");
-        Files.writeString(fakeCargo, "#!/bin/sh\necho \"$@\" > \"" + marker + "\"\n");
-        fakeCargo.toFile().setExecutable(true);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        boolean ok = Jah.buildRustFfi(app, Map.of("CARGO", fakeCargo.toString()),
-                new PrintStream(out, true, StandardCharsets.UTF_8),
-                new PrintStream(err, true, StandardCharsets.UTF_8));
-        assertTrue(ok, err.toString(StandardCharsets.UTF_8));
-        String command = Files.readString(marker);
-        assertTrue(command.contains("build --release"), command);
-        assertTrue(command.contains("Cargo.toml"), command);
-        assertTrue(out.toString(StandardCharsets.UTF_8).contains("cargo build --release native/thing"),
-                out.toString(StandardCharsets.UTF_8));
     }
 }

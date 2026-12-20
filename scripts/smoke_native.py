@@ -134,15 +134,6 @@ def main() -> int:
         raise SystemExit(f"smoke-native: unexpected stdlib output: {stdlib_demo!r}")
     for example in sorted((ROOT / "examples" / "stdlib").glob("*.rasta")):
         run([str(jah), "run", str(example)])
-    rust_example = ROOT / "examples" / "rust-ffi.rasta"
-    rust_release = ROOT / "examples" / "rust-ffi" / "native" / "target" / "release"
-    if rust_example.is_file() and rust_release.is_dir() and any(
-            path.suffix in (".so", ".dylib", ".dll") for path in rust_release.iterdir() if path.is_file()):
-        rust_demo = run([str(jah), "run", str(rust_example)])
-        if "add = 42" not in rust_demo or "One love, Rasta" not in rust_demo:
-            raise SystemExit(f"smoke-native: unexpected Rust FFI output: {rust_demo!r}")
-        if "recovered = divide by zero" not in rust_demo:
-            raise SystemExit(f"smoke-native: Rust Err mapping missing: {rust_demo!r}")
     checked = run([str(rastac), "check", str(ROOT / "examples" / "hello.rasta")]).strip()
     if checked != "irie: hello.rasta":
         raise SystemExit(f"smoke-native: unexpected rastac check output: {checked!r}")

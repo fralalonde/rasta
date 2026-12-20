@@ -11,8 +11,8 @@ spans, loop control/iteration, file-based modules with `use`/`pub` visibility, i
 validation, enum/range bitsets with companion tag bridging, bundled `std` modules (`core`,
 `math`, `collections`, `text`, `io`, `fs`, `os`, `time`, `sync`, `test`), `jah test`,
 Ctrl-click definitions, and `jah debug` DAP debugging in VS Code and IntelliJ are live.
-Next is local actors and supervision. The initial Rust native FFI v1 bridge is kept in
-place and parked for offline review; its plan stays documented below.
+Next is local actors and supervision. The Rust native FFI plan is parked for offline review
+and remains documented below as proposed work.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -143,22 +143,21 @@ Start with local, typed actors on the existing virtual-thread/dread/channel runt
 Exit criterion: a supervised multi-actor service survives child crashes/restarts and can
 be tested deterministically.
 
-## 6. Rust native FFI — parked for review
+## 6. Rust native FFI — planned, parked for offline review
 
-The initial v1 bridge below stays in the tree for offline review. Further ABI design,
-handles/ownership refinements, callbacks, and bindings generation are parked until that
-review is complete. Keep the current plan for reference.
+The earlier implementation was rolled back to this plan for offline review. No FFI
+runtime code is active in the tree; the proposed ABI and steps are documented here and
+in [rust-ffi.md](rust-ffi.md).
 
-- [x] ABI specification for stable Rust exports and an explicit boundary type set.
-- [x] Handle/ownership model and threading rules; explicit native ownership with `.release()`.
-- [x] Rust `Result`/panic mapping into Rasta `Err`/`Panic`.
-- [x] Library loading, symbol lookup, and build integration through `Jahfile`.
-- [x] Pure functions and opaque handles (`examples/rust-ffi/native`); callbacks stay ahead.
-- [x] Bindings/generator experiment deliberately deferred until the ABI proves stable.
+- [ ] ABI specification for stable Rust exports and an explicit boundary type set.
+- [ ] Handle/ownership model and threading rules; explicit native ownership.
+- [ ] Rust `Result`/panic mapping into Rasta `Err`/`Panic`.
+- [ ] Library loading, symbol lookup, and build integration through `Jahfile`.
+- [ ] Start with pure functions and opaque handles; callbacks after ownership is settled.
+- [ ] Bindings/generator experiment once the ABI is stable.
 
-Exit criterion met: a real Rust cdylib crate with functions, handles, recoverable errors,
-and panic mapping is importable, tested, and packaged in platform archives. Details:
-[rust-ffi.md](rust-ffi.md).
+Exit criterion: a real Rust cdylib crate with functions, handles, and recoverable errors
+is importable, testable, and packaged predictably.
 
 ## 7. Distribution
 

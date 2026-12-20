@@ -14,9 +14,6 @@ import rasta.lang.RastaJavaClass;
 import rasta.lang.RastaJavaObject;
 import rasta.lang.RastaRef;
 import rasta.lang.RastaReflection;
-import rasta.lang.RastaRustFunction;
-import rasta.lang.RastaRustHandle;
-import rasta.lang.RastaRustLibrary;
 import rasta.lang.RastaStructType;
 import rasta.lang.RastaStructValue;
 import rasta.lang.RastaTuple;
@@ -68,7 +65,7 @@ public final class RuntimeTypeTest {
         }
         if (syntax instanceof TypeSyntax.Function) {
             return value instanceof RastaFunction || value instanceof RastaCallable
-                    || value instanceof RastaJavaCallable || value instanceof RastaRustFunction;
+                    || value instanceof RastaJavaCallable;
         }
         if (syntax instanceof TypeSyntax.Bitset bitset) {
             if (!(value instanceof RastaBitset actual)) {
@@ -101,7 +98,7 @@ public final class RuntimeTypeTest {
                     return false;
                 case "Fn":
                     return value instanceof RastaFunction || value instanceof RastaCallable
-                            || value instanceof RastaJavaCallable || value instanceof RastaRustFunction;
+                            || value instanceof RastaJavaCallable;
                 case "Err":
                     if (!(value instanceof RastaErr err)) {
                         return false;
@@ -121,10 +118,6 @@ public final class RuntimeTypeTest {
                 case "JavaObject":
                 case "Foreign":
                     return value instanceof RastaJavaObject;
-                case "RustLibrary":
-                    return value instanceof RastaRustLibrary;
-                case "RustHandle":
-                    return value instanceof RastaRustHandle;
                 default:
                     return matchesNamed(value, name, registry);
             }

@@ -15,8 +15,6 @@ import rasta.lang.RastaJavaObject;
 import rasta.lang.RastaPanic;
 import rasta.lang.RastaRef;
 import rasta.lang.RastaReflection;
-import rasta.lang.RastaRustHandle;
-import rasta.lang.RastaRustLibrary;
 import rasta.lang.RastaSourceLocation;
 import rasta.lang.RastaStructValue;
 import rasta.lang.RastaTuple;
@@ -133,19 +131,6 @@ public final class FieldNode extends RastaNode {
             if (member != null) {
                 return member;
             }
-        }
-        if (value instanceof RastaRustLibrary rustLibrary) {
-            return rustLibrary.member(field);
-        }
-        if (value instanceof RastaRustHandle rustHandle) {
-            if ("release".equals(field)) {
-                return new RastaBoundMethod("release", RastaFunction.builtin("release", 1,
-                        (args) -> rustHandle.release()), value);
-            }
-            if ("id".equals(field)) {
-                return rustHandle.id();
-            }
-            throw RastaPanic.at("rust handle has no field ." + field, location);
         }
         if (value instanceof RastaChannel channel) {
             Object method = channel.method(field);

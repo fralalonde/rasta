@@ -28,7 +28,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git gzip nodejs python3 tar build-essential zlib1g-dev cargo
+            ca-certificates curl git gzip nodejs python3 tar build-essential zlib1g-dev
           curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz \
             | tar -xz -C /opt
           ln -s /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn
@@ -60,9 +60,6 @@ jobs:
         id: release
         run: java -jar jah/target/jah.jar release ci prepare
 
-      - name: Build Rust FFI example
-        run: python3 scripts/build_rust_ffi.py
-
       - name: Test and verify
         run: mvn -B -ntp verify
 
@@ -81,7 +78,7 @@ jobs:
           sh -n scripts/install_asdf_plugin.sh
           sh -n bin/rasta
           for script in asdf-rasta/bin/*; do sh -n "$script"; done
-          python3 -m py_compile scripts/build_intellij.py scripts/build_rust_ffi.py scripts/fetch_intellij_sdk.py scripts/package_asdf.py scripts/package_dist.py scripts/package_vsix.py scripts/smoke_native.py
+          python3 -m py_compile scripts/build_intellij.py scripts/fetch_intellij_sdk.py scripts/package_asdf.py scripts/package_dist.py scripts/package_vsix.py scripts/smoke_native.py
 
       - name: Smoke run examples with bootstrap CLI
         run: |
@@ -217,9 +214,6 @@ jobs:
         id: release
         run: java -jar jah/target/jah.jar release ci prepare
 
-      - name: Build Rust FFI example
-        run: python scripts/build_rust_ffi.py
-
       - name: Build native executables
         run: python scripts/build_native.py
 
@@ -276,16 +270,6 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-
-      - name: Build Rust FFI example
-        shell: pwsh
-        run: |
-          $linker = Get-ChildItem (Join-Path $env:VCToolsInstallDir 'bin') -Recurse -Filter link.exe |
-            Where-Object { $_.FullName -match '\\x64\\link\.exe$' -and $_.FullName -notmatch 'Git' } |
-            Select-Object -First 1 -ExpandProperty FullName
-          if (-not $linker) { throw 'MSVC x64 link.exe was not found' }
-          $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $linker
-          python scripts/build_rust_ffi.py
 
       - name: Build native executables
         run: python scripts/build_native.py

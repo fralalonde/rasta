@@ -89,12 +89,6 @@ fn main() {
   `arity`, field names/types, and variant names/arities/types. It covers Rasta values,
   type handles, and foreign wrappers, and uses the same descriptor model planned for
   compile-time reflection in compiler plugins.
-- **Rust FFI.** `rustLibrary("examples/rust-ffi/native")` loads a real Rust `cdylib` over an
-  explicit C ABI v1: boundary primitives/text, owned opaque handles with `.release()`,
-  recoverable `Err`, and Rust panics mapped to Rasta panics. `Jahfile` `native { rust ... }`
-  entries build through `jah build` and cargo. The initial bridge and its plan stay in
-  place for offline review and are parked while local actors take priority. See
-  [rust-ffi.md](doc/rust-ffi.md).
 - **Java FFI.** `javaClass("java.lang.StringBuilder").new("one")` opens a Java class handle;
   constructors, static methods, fields, and instance methods use postfix calls.
   [Java reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/package-summary.html)
@@ -206,7 +200,7 @@ executables:
 
 | Archive | Contents |
 |---|---|
-| `rasta-<version>-<os>-<arch>.zip` | Native `bin/rasta`, `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples with Rust FFI sources and host cdylib, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/rasta`, `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
 | `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
 | `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package with LSP features and DAP debugging, installable with `code --install-extension` |
 | `rasta-intellij-<X.Y.Z>.zip` | IntelliJ IDEA plugin with syntax, LSP diagnostics/completion/hover/definition/semantic tokens, Run action, and native DAP debugging |
@@ -543,9 +537,6 @@ Bootstrap v0 is alive and tested:
   DAP debugging through `jah debug`.
 - `asdf-rasta` plugin with version listing, latest-stable selection, checksum-verified
   download, and installation of official release archives.
-- Rust native FFI v1 with explicit boundary values, owned opaque handles, recoverable
-  `Err`, panic mapping, a real example cdylib, `Jahfile` `native { rust ... }` cargo build
-  integration, and archive packaging, kept in the tree and parked for offline review.
 - `jah debug` DAP debugger with source breakpoints across modules, stepping, stack frames,
   locals including captured closures, expression evaluation, and panic/`Err` filters,
   connected to both VS Code and IntelliJ IDEA.
@@ -569,7 +560,7 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 3. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
    tuning, feeding static types into lowered nodes,
    [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend and `jah
-   test`/dependency management. Rust FFI follow-up waits on the offline review.
+   test`/dependency management.
 
 ## Docs
 
@@ -577,7 +568,7 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 - [Roadmap](doc/roadmap.md) · [Modules](doc/modules.md) · [Standard library](doc/stdlib.md) · [Debugger](doc/debugger.md)
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
-- [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Rust FFI](doc/rust-ffi.md) · [Inference](doc/inference.md)
+- [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md) · [Rust FFI plan](doc/rust-ffi.md)
 - [`rasta`](doc/rasta.md) · [jah](doc/jah.md) · [Release](doc/release.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
 - [Performance](doc/performance.md)
 

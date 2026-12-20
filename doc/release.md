@@ -99,9 +99,6 @@ release-plan protocol as the local flow:
   the cached/downloaded IntelliJ SDK, and `scripts/package_asdf.py`, producing
   `rasta-vscode-<X.Y.Z>.vsix`, `rasta-intellij-<X.Y.Z>.zip`, and
   `asdf-rasta-<X.Y.Z>.zip`; `scripts/package_dist.py` embeds copies in each platform zip.
-  Linux and macOS/Windows jobs build the Rust FFI example cdylib with
-  `scripts/build_rust_ffi.py` and smoke-run `examples/rust-ffi.rasta` through the native
-  `jah` executables.
 - `publish` runs on Ubuntu after all platform builds succeed. It builds the bootstrap
   CLI, runs `jah release ci prepare`, verifies every platform job reported the same
   version, downloads all platform zips, writes one shared `SHA256SUMS`, and then:
@@ -186,8 +183,8 @@ updates `outdir/SHA256SUMS`:
 Platform labels are `linux`/`macos`/`windows` plus `x86_64`/`arm64`, for example
 `linux-x86_64` or `macos-arm64`. Version labels are included in filenames; `+` becomes `-`
 for snapshot versions. Each archive carries the version of every tool plus the library
-jars, documentation, examples including Rust FFI sources and the host cdylib, VS Code
-extension sources and `.vsix`, the IntelliJ plugin zip, and the asdf plugin tree.
+jars, documentation, examples, VS Code extension sources and `.vsix`, the IntelliJ plugin
+zip, and the asdf plugin tree.
 CI combines the three platform archives and the VSIX from its split jobs and regenerates
 one shared `SHA256SUMS` before attaching them to the GitHub Release.
 
@@ -205,7 +202,6 @@ one shared `SHA256SUMS` before attaching them to the GitHub Release.
 - `scripts/build_intellij.py` / `scripts/fetch_intellij_sdk.py` — compile the IntelliJ
   plugin against platform libraries and package the installable zip without Gradle.
 - `scripts/package_asdf.py` — package the asdf plugin scripts as a release asset.
-- `scripts/build_rust_ffi.py` — build the example Rust cdylib used by tests and smoke.
 - `scripts/package_dist.py` / `scripts/package-dist.sh` — one versioned platform zip,
   support files, libraries, embedded VSIX, and checksums.
 - `.github/workflows/ci.yml` — release-aware CI pipeline with split Linux/macOS/Windows

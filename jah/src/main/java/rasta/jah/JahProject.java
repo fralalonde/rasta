@@ -22,8 +22,7 @@ public record JahProject(
         String entry,
         String description,
         List<Dependency> dependencies,
-        Map<String, String> properties,
-        List<String> rustFfi) {
+        Map<String, String> properties) {
 
     public record Dependency(String groupId, String artifactId, String version, String scope) {
     }
@@ -86,25 +85,7 @@ public record JahProject(
                 properties.put(prop.name, prop.argString(0, ""));
             }
         }
-        List<String> rustFfi = new ArrayList<>();
-        for (KdlNode nativeNode : project.childrenNamed("native")) {
-            for (KdlNode rust : nativeNode.childrenNamed("rust")) {
-                String path = rust.argString(0, "");
-                if (!path.isBlank() && !rustFfi.contains(path)) {
-                    rustFfi.add(path);
-                }
-            }
-        }
-        for (String nodeName : List.of("rust", "rust-ffi")) {
-            for (KdlNode rust : project.childrenNamed(nodeName)) {
-                String path = rust.argString(0, "");
-                if (!path.isBlank() && !rustFfi.contains(path)) {
-                    rustFfi.add(path);
-                }
-            }
-        }
         return new JahProject(name, groupId, artifactId, version, packaging,
-                entry, description, List.copyOf(dependencies), Map.copyOf(properties),
-                List.copyOf(rustFfi));
+                entry, description, List.copyOf(dependencies), Map.copyOf(properties));
     }
 }

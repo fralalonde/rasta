@@ -279,42 +279,5 @@
     {
       "glob": "std/**/*.rasta"
     }
-  ],
-  "foreign": {
-    "downcalls": [
-      {
-        "returnType": "int",
-        "parameterTypes": []
-      },
-      {
-        "returnType": "int",
-        "parameterTypes": [
-          "long"
-        ]
-      },
-      {
-        "returnType": "int",
-        "parameterTypes": [
-          "long",
-          "long"
-        ]
-      },
-      {
-        "returnType": "int",
-        "parameterTypes": [
-          "long",
-          "int",
-          "long"
-        ]
-      },
-      {
-        "returnType": "int",
-        "parameterTypes": [
-          "long",
-          "long",
-          "long"
-        ]
-      }
-    ]
-  }
+  ]
 }

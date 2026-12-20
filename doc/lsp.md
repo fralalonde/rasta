@@ -26,14 +26,14 @@ Comments (`//`, `/* */`), strings, numbers, keywords, declared names (`fn`, `str
 ## Completion
 
 Keywords: `fn let mut if else while break continue use pub true false dread spawn return enum struct union match`.
-Builtins: `print len ord succ pred panic Err discriminant reflect channel atomic javaClass rustLibrary`. Plus identifiers already in the buffer.
+Builtins: `print len ord succ pred panic Err discriminant reflect channel atomic javaClass`. Plus identifiers already in the buffer.
 Kind: keyword 14, builtin 3, identifier 6. Prefix under cursor filters; trigger char `.`.
 
 ## Hover
 
 Returns markdown for live keywords and builtins (`fn`, `let`, `mut`, `if`, `while`, `dread`,
 `spawn`, `return`, `enum`, `struct`, `union`, `match`, `discriminant`, `reflect`, `channel`,
-`atomic`, `javaClass`, `rustLibrary`, `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, etc.) with the word
+`atomic`, `javaClass`, `print`, `len`, `ord`, `succ`, `pred`, `panic`, `Err`, etc.) with the word
 range. Unknown words → null.
 
 ## Architecture

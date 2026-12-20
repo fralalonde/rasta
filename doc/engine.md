@@ -4,7 +4,7 @@ What runs today. Blunt.
 
 ## Stack
 
-- JDK 25 target (release 25 bytecode; Foreign Function & Memory API is final)
+- JDK 25 target (release 21 bytecode for libs; built/tested on JDK 25)
 - GraalVM Truffle `truffle-api` 25.0.5.1 (language provider plus node DSL specializations)
 - `org.graalvm.polyglot.Context` host embed. Plain shaded jars for CLIs.
 - Maven 4.0.0-rc-7 inside `jah` (embedded via `MavenCling`)
@@ -149,15 +149,6 @@ RastaRootNode
 - Reflection: `RastaReflection` record built by `reflect(value)`; exposes `kind`, `name`,
   `arity`, field and variant metadata as fields; `FieldNode` reads them. Covers Rasta
   values and type handles, tuples, `Err`, functions, reflection itself, and Java wrappers.
-- Rust native FFI: `Builtins.rustLibrary` calls `RastaRustLibrary.load`, which resolves a
-  library file or crate directory (`target/release`, then `target/debug`), loads it with
-  the Foreign Function & Memory API, checks optional ABI version `1`, and caches downcall
-  handles. It marshals the 24-byte tagged `RastaValue` struct, borrows UTF-8 input text,
-  copies returned text and calls `rasta_ffi_release`, maps status `0` to a value, `1` to
-  `RastaErr(payload)`, and `2` to `RastaPanic`. Handles are `RastaRustHandle` values with
-  explicit `.release()` calling `rasta_ffi_drop_handle`; released handles fail before
-  crossing the boundary. `RastaRustFunction` implements `RastaCallable`, and `FieldNode`
-  handles library member lookup and handle `.release()`/`.id`. See [rust-ffi.md](rust-ffi.md).
 - Java FFI: `javaClass(name)` -> `RastaJavaClass`; class handles expose `.new` and static
   members, instances `RastaJavaObject` expose fields and instance methods. `JavaFfi` +
   `RastaJavaCallable` cache resolved overloads and invoke through `MethodHandle`s with
@@ -248,9 +239,9 @@ RastaRootNode
   `rasta-lang/target/rasta-lang.jar`.
 - Native Image builds use the unshaded runtime classpath, initialize the generated Truffle
   language provider at build time, and carry reachability metadata under each module's
-  `META-INF/native-image/` for Java FFI/Rust FFM and embedded Maven 4. Host-platform
-  executables (`rasta`, `jah`, `rastac`, `rasta-lsp`) land in
-  `build/native/<os>-<arch>/bin/`; native `rasta` starts in a few milliseconds.
+  `META-INF/native-image/` for Java FFI and embedded Maven 4. Host-platform executables
+  (`rasta`, `jah`, `rastac`, `rasta-lsp`) land in `build/native/<os>-<arch>/bin/`; native
+  `rasta` starts in a few milliseconds.
 - `rasta-cli` is the primary interpreter CLI (`rasta.cli.RastaCli`) with direct file run,
   `run`, `check`, `test`, `eval`, and `version`; `rastac` stays the compiler front end.
 

@@ -96,7 +96,6 @@ Keys:
 | `description` | empty | Maven description |
 | `properties { key "value" }` | — | extra Maven properties |
 | `dependencies { dependency "g:a:v" }` | — | Maven deps; `version=`/`scope=` props |
-| `native { rust "path" }` | — | Rust cdylib crates built with `cargo build --release` by `jah build` |
 
 `entry` maps to Maven property `rasta.entry`. `.mvn/` directory marks project root for
 Maven 4 (`jah new` creates it).
@@ -120,10 +119,6 @@ KDL support = Maven 4 **`ModelParser` SPI** extension:
 So `jah build validate`, `jah build help:effective-pom`, `jah build package` all run on
 Maven 4 reading KDL. `jah build` default = `package`. Args after `build` pass straight to
 Maven 4. First plugin-using build may download Maven plugins from Central; `validate` is instant.
-When the KDL `project` block declares `native { rust "path" }` (or top-level `rust "path"`),
-`jah build` runs `cargo build --release --manifest-path <crate>/Cargo.toml` for each crate
-before starting embedded Maven. Failures stop the build with the cargo status. The
-`CARGO` environment variable selects the cargo executable. See [rust-ffi.md](rust-ffi.md).
 
 Maven 3.9 only **bootstraps jah itself** from source (`mvn package`). That is the bootstrap
 exception. Runtime build tool is Maven 4.
