@@ -105,6 +105,11 @@ public final class RastaLspServer {
                     sendResult(id, hover(params));
                 }
             }
+            case "textDocument/definition" -> {
+                if (isRequest) {
+                    sendResult(id, definition(params));
+                }
+            }
             case "$/cancelRequest", "$/setTrace" -> {
                 // fine to ignore
             }
@@ -143,6 +148,7 @@ public final class RastaLspServer {
         capabilities.addProperty("textDocumentSync", 1);
         capabilities.add("completionProvider", completion);
         capabilities.addProperty("hoverProvider", true);
+        capabilities.addProperty("definitionProvider", true);
         capabilities.add("semanticTokensProvider", semantic);
 
         JsonObject serverInfo = new JsonObject();
@@ -240,6 +246,18 @@ public final class RastaLspServer {
         int line = position == null ? 0 : position.get("line").getAsInt();
         int character = position == null ? 0 : position.get("character").getAsInt();
         JsonObject result = RastaLspFeatures.hover(doc.text(), line, character);
+        return result == null ? JsonNull.INSTANCE : result;
+    }
+
+    private JsonElement definition(JsonObject params) {
+        Doc doc = docFor(params);
+        if (doc == null) {
+            return JsonNull.INSTANCE;
+        }
+        JsonObject position = params.getAsJsonObject("position");
+        int line = position == null ? 0 : position.get("line").getAsInt();
+        int character = position == null ? 0 : position.get("character").getAsInt();
+        JsonObject result = RastaDefinitions.find(doc.text(), doc.uri(), line, character);
         return result == null ? JsonNull.INSTANCE : result;
     }
 

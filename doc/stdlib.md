@@ -2,12 +2,13 @@
 
 Bundled modules live under the `std` namespace and are imported explicitly. The standard
 library is written in Rasta on top of documented core builtins, native Text methods, and
-the Java FFI bridge.
+the Java FFI bridge. Each module has a runnable example under `examples/stdlib/`, and the
+combined tour is [examples/stdlib.rasta](../examples/stdlib.rasta).
 
 ```rasta
 use std.collections.{ List, cons, len };
 use std.text.upper;
-use std.testing.assertEqual;
+use std.test.assertEqual;
 
 let words = cons("one", cons("love", List.Nil));
 assertEqual(len(words), 2, "two words");
@@ -17,6 +18,8 @@ print(upper("rasta"));
 ## Modules
 
 ### `std.core`
+
+Example: [examples/stdlib/core.rasta](../examples/stdlib/core.rasta)
 
 Optional and error helpers plus small generic utilities:
 
@@ -29,10 +32,14 @@ Optional and error helpers plus small generic utilities:
 
 ### `std.math`
 
+Example: [examples/stdlib/math.rasta](../examples/stdlib/math.rasta)
+
 Integer math helpers: `double`, `square`, `abs`, `min`, `max`, `clamp`, `isEven`,
 `isOdd`, `pow`.
 
 ### `std.collections`
+
+Example: [examples/stdlib/collections.rasta](../examples/stdlib/collections.rasta)
 
 Persistent generic collections:
 
@@ -47,6 +54,8 @@ Persistent generic collections:
 
 ### `std.text`
 
+Example: [examples/stdlib/text.rasta](../examples/stdlib/text.rasta)
+
 Text helpers over native Text methods:
 
 - `isEmpty`, `trim`, `upper`, `lower`
@@ -57,10 +66,14 @@ Text helpers over native Text methods:
 
 ### `std.io`
 
+Example: [examples/stdlib/io.rasta](../examples/stdlib/io.rasta)
+
 - `println`, `printRaw`, `eprintln`, `eprint`
 - `readLine() -> Text | ()` reading from the language context stdin
 
 ### `std.fs`
+
+Example: [examples/stdlib/fs.rasta](../examples/stdlib/fs.rasta)
 
 Explicit `Err`-typed file helpers:
 
@@ -71,20 +84,28 @@ Explicit `Err`-typed file helpers:
 
 ### `std.os`
 
+Example: [examples/stdlib/os.rasta](../examples/stdlib/os.rasta)
+
 - `env(name) -> Text | ()`, `cwd()`, `home()`, `lineSeparator()`, `cpuCount()`
 
 ### `std.time`
 
+Example: [examples/stdlib/time.rasta](../examples/stdlib/time.rasta)
+
 - `nowMillis()`, `nanoTime()`, `sleep(millis) -> () | Err<InterruptedException>`
 
 ### `std.sync`
+
+Example: [examples/stdlib/sync.rasta](../examples/stdlib/sync.rasta)
 
 Layered on the native channel and atomic runtime:
 
 - `newChannel`, `send`, `receive`
 - `newAtomic`, `atomicValue`, `atomicAdd`, `atomicIncrement`
 
-### `std.testing`
+### `std.test`
+
+Example: [examples/stdlib/test.rasta](../examples/stdlib/test.rasta)
 
 - `fail(message)`, `assertTrue`, `assertFalse`, `assertEqual`, `assertNotEqual`
 

@@ -105,7 +105,21 @@ public final class RastaCallStack {
                     locals.put(params.get(i), args[argIndex]);
                 }
             }
+            if (args.length > 0 && args[0] instanceof Frame captured) {
+                collectCapturedLocals(captured, locals);
+            }
         }
         return Collections.unmodifiableMap(locals);
+    }
+
+    private static void collectCapturedLocals(Frame captured, Map<String, Object> locals) {
+        FrameDescriptor descriptor = captured.getFrameDescriptor();
+        Object info = descriptor.getInfo();
+        List<String> params = info instanceof RastaFunctionMetadata metadata
+                ? metadata.params() : NO_PARAMS;
+        Map<String, Object> parent = collectLocals(captured, descriptor, params);
+        for (Map.Entry<String, Object> entry : parent.entrySet()) {
+            locals.putIfAbsent(entry.getKey(), entry.getValue());
+        }
     }
 }

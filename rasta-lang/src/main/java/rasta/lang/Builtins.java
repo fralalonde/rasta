@@ -3,6 +3,7 @@ package rasta.lang;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import rasta.lang.debug.RastaDebugger;
 
 /** Builtin functions. Tiny on purpose. Stdlib grows later. */
 public final class Builtins {
@@ -30,8 +31,11 @@ public final class Builtins {
             throw new RastaPanic(RastaValues.display(args[1]));
         }));
 
-        functions.put("Err", RastaFunction.builtin("Err", 1,
-                (args) -> new RastaErr(args[1])));
+        functions.put("Err", RastaFunction.builtin("Err", 1, (args) -> {
+            RastaErr error = new RastaErr(args[1]);
+            RastaDebugger.error(error);
+            return error;
+        }));
 
         functions.put("len", RastaFunction.builtin("len", 1, (args) -> {
             Object value = args[1];

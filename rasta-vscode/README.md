@@ -15,6 +15,11 @@ Features:
   strings, numbers, comments, operators, and booleans.
 - Completion for live keywords, builtins, and identifiers in the document.
 - Hover documentation for keywords and builtins.
+- Ctrl-click go to definition for locals, parameters, types, enum variants, and
+  symbols imported from user modules.
+- Debugging through `jah debug`: launch configurations, breakpoints across modules,
+  step in/over/out, locals and captured closure values, expression evaluation, and
+  panic/`Err` stop filters.
 - TextMate grammar and language configuration as a lightweight fallback.
 
 ## Requirements
@@ -75,3 +80,4 @@ layout directly.
 | `rasta.languageServer.command` | `jah` | Executable that starts the LSP server. |
 | `rasta.languageServer.args` | `["serve"]` | Arguments passed to the command. |
 | `rasta.run.command` | `jah` | Executable used by the Run action. |
+| `rasta.debug.command` | `jah` | Executable that starts the DAP debug adapter (`jah debug`). |

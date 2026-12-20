@@ -1,0 +1,13 @@
+// std.os: environment and process metadata.
+use std.os.{ env, cwd, home, lineSeparator, cpuCount };
+
+fn main() {
+    print("cwd = " + (cwd().length > 0));
+    print("home = " + (home().length > 0));
+    print("separator = " + (lineSeparator().length > 0));
+    print("cpus = " + (cpuCount() >= 1));
+    match env("RASTA_STDLIB_EXAMPLE_MISSING") {
+        () => print("missing env = true"),
+        value => print("missing env = false"),
+    }
+}

@@ -8,6 +8,7 @@ import com.oracle.truffle.api.library.ExportMessage;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import rasta.lang.debug.RastaDebugger;
 
 /**
  * A panic. Rasta errors are values ({@code Err}); defects and unchecked host
@@ -33,6 +34,9 @@ public class RastaPanic extends AbstractTruffleException {
         this.reason = message;
         this.location = location;
         this.frames = new ArrayList<>(RastaCallStack.capture(location));
+        if (location != null) {
+            RastaDebugger.panic(this);
+        }
     }
 
     public static RastaPanic at(String message, RastaSourceLocation location) {
@@ -61,6 +65,7 @@ public class RastaPanic extends AbstractTruffleException {
         if (!frames.isEmpty() && frames.get(0).location() == null) {
             frames.set(0, frames.get(0).withLocation(candidate));
         }
+        RastaDebugger.panic(this);
     }
 
     public String stackTraceText() {

@@ -1,0 +1,14 @@
+// std.math: integer helpers.
+use std.math.{ double, square, abs, min, max, clamp, isEven, isOdd, pow };
+
+fn main() {
+    print(double(6));
+    print(square(7));
+    print(abs(-8));
+    print(min(9, 4));
+    print(max(9, 4));
+    print(clamp(12, 0, 10));
+    print(isEven(10));
+    print(isOdd(10));
+    print(pow(2, 10));
+}

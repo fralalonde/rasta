@@ -7,12 +7,13 @@ Point any LSP client at `jah serve` with `.rasta` files. Zero execution, zero co
 
 | LSP method | What |
 |---|---|
-| `initialize` | sync kind 1 (full), completion, hover, semantic tokens |
+| `initialize` | sync kind 1 (full), completion, hover, definition, semantic tokens |
 | `textDocument/didOpen` / `didChange` / `didClose` | store text; publish diagnostics |
 | `textDocument/publishDiagnostics` | module-graph syntax/type diagnostics with `file:line:col` reason; empty clears |
 | `textDocument/semanticTokens/full` | syntax coloring tokens |
 | `textDocument/completion` | live keywords, builtins, identifiers in document; filters by prefix |
 | `textDocument/hover` | markdown help for keywords, builtins, types |
+| `textDocument/definition` | Ctrl-click go to definition for functions, types, locals, params, enum variants, and imported symbols |
 | `shutdown` / `exit` | clean stop |
 
 ## Semantic token types
@@ -41,6 +42,10 @@ range. Unknown words → null.
 - `RastaLspServer` — message loop, document map, handlers. `stdio` only.
 - `RastaDiagnostics` — validates the module graph via `RastaModules.checkSource`, converts
   `RastaSyntaxException` line/column/reason to an LSP diagnostic (severity 1, source `rasta`).
+- `RastaDefinitions` — resolves `textDocument/definition` by tokenizing the source,
+  loading the module graph, matching local declarations/params/loop bindings and
+  `use` imports, and searching imported modules for public symbols, enum variants, and
+  fields. Returns a file URI and name-token range for VS Code Ctrl-click navigation.
 - `RastaSemanticTokens` — stateless scanner for comments/strings/numbers/idents/operators.
 - `RastaLspFeatures` — completion items and hover table.
 - `jah serve` delegates to `RastaLspServer.run(System.in, System.out, err)`; no logs on stdout.

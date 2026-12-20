@@ -8,6 +8,7 @@ Built-in build tool. Maven 4 engine. KDL manifest. No Gradle. Ever.
 jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry.
 jah check [file.rasta | dir]  # parse and type check the module graph. No run.
 jah test [file.rasta | dir]   # run tests (tests/**/*.rasta or *_test.rasta)
+jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
 jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
 jah serve                     # LSP server on stdin/stdout
@@ -38,10 +39,15 @@ locations. See [modules.md](modules.md).
 `jah test` runs an explicit test file, all `.rasta` files under `tests/`, or
 `*_test.rasta` files elsewhere in the target directory. It prints `ok: <path>` per
 passing file, `not ok: <path>` plus diagnostics for failures, and `irie: <n> tests passed`
-on success. Assertions come from `std.testing`. See [stdlib.md](stdlib.md).
+on success. Assertions come from `std.test`. See [stdlib.md](stdlib.md).
+
+`jah debug` starts the DAP debugger on stdin/stdout. It supports source breakpoints across
+imported modules, `stopOnEntry`, `next`/`stepIn`/`stepOut`/`continue`, stack traces,
+locals and captured closure state, expression evaluation, and panic/`Err` exception
+filters. See [debugger.md](debugger.md).
 
 `jah serve` starts `rasta-lsp` over stdio: diagnostics, semantic tokens (syntax coloring),
-completion, hover. See [lsp.md](lsp.md).
+completion, hover, and definitions. See [lsp.md](lsp.md).
 
 `jah release` mirrors the release script: local `major`/`minor`/`patch` with prompts,
 `version`/`list`, and noninteractive `ci major|minor|patch|prepare|publish|cleanup`.

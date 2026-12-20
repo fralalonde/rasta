@@ -122,6 +122,8 @@ def main() -> int:
     stdlib_demo = run([str(jah), "run", str(ROOT / "examples" / "stdlib.rasta")])
     if "stdlib ok" not in stdlib_demo:
         raise SystemExit(f"smoke-native: unexpected stdlib output: {stdlib_demo!r}")
+    for example in sorted((ROOT / "examples" / "stdlib").glob("*.rasta")):
+        run([str(jah), "run", str(example)])
     checked = run([str(rastac), "check", str(ROOT / "examples" / "hello.rasta")]).strip()
     if checked != "irie: hello.rasta":
         raise SystemExit(f"smoke-native: unexpected rastac check output: {checked!r}")
@@ -141,7 +143,7 @@ def main() -> int:
         probe_data = (work / "probe.txt").as_posix()
         probe.write_text(
             "use std.fs.{ writeText, appendText, readText, delete };\n"
-            "use std.testing.assertEqual;\n"
+            "use std.test.assertEqual;\n"
             "fn main() {\n"
             f"    let path = \"{probe_data}\";\n"
             "    writeText(path, \"one\")!;\n"

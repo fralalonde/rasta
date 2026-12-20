@@ -1,0 +1,15 @@
+// std.sync: channels and atomics.
+use std.sync.{
+    newChannel, send, receive, newAtomic, atomicValue, atomicAdd, atomicIncrement
+};
+
+fn main() {
+    let channel = newChannel();
+    send(channel, "hello");
+    print(receive(channel));
+    let cell = newAtomic(5);
+    print(atomicValue(cell));
+    print(atomicAdd(cell, 3));
+    print(atomicIncrement(cell));
+    print(atomicValue(cell));
+}

@@ -1,0 +1,21 @@
+// std.core: optionals, error helpers, and identity.
+use std.core.{ isPresent, unwrapOr, mapOptional, unwrapOrErr, mapErr, identity };
+
+fn main() {
+    let missing: Int | () = ();
+    let present: Int | () = 5;
+    print(isPresent(missing));
+    print(isPresent(present));
+    print(unwrapOr(missing, 9));
+    print(unwrapOr(present, 9));
+    print(unwrapOr(mapOptional(present, fn(x) { x * 2 }), 0));
+
+    let bad: Int | Err<Text> = Err("boom");
+    print(unwrapOrErr(bad, 0));
+    let mapped = mapErr(bad, fn(message) { message + "!" });
+    match mapped {
+        Err(message) => print(message),
+        ok => print(ok),
+    }
+    print(identity("love"));
+}

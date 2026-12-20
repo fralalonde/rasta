@@ -1,0 +1,8 @@
+// std.io: stdout, stderr, and stdin helpers.
+use std.io.{ println, printRaw, eprintln };
+
+fn main() {
+    printRaw("std.io:");
+    println(" stdout works");
+    eprintln("std.io: stderr works");
+}

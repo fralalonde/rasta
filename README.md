@@ -409,11 +409,17 @@ Bootstrap v0 is alive and tested:
   display, and companion union tag enum bridging.
 - Standard library v0 modules: `std.core`, `std.math`, `std.collections` (`List`, `Map`,
   `Set`), `std.text`, `std.io`, `std.fs`, `std.os`, `std.time`, `std.sync`, and
-  `std.testing`.
+  `std.test`.
 - Native Text methods (`trim`, `upper`, `lower`, `contains`, `startsWith`, `endsWith`,
   `replace`, `substring`, `indexOf`, `repeat`) and stdin/environment/write builtins.
 - `jah test` discovery and execution for `tests/**/*.rasta`, `*_test.rasta`, or explicit
   test files with per-file status markers and `irie` summaries.
+- Runnable standard-library examples for every bundled module under `examples/stdlib/`.
+- LSP `textDocument/definition` plus VS Code definition provider support for Ctrl-click
+  go-to-definition across locals, types, enum variants, and imported modules.
+- DAP debugger via `jah debug` with source breakpoints across modules, step in/over/out,
+  `stopOnEntry`, stack/scopes/variables, expression evaluation, panic and `Err` stops,
+  and VS Code debug adapter integration.
 - `if/else` expressions, arithmetic, comparisons, booleans, `Text`, tuples, structs, and enums.
 - Unit `()` as the empty block value, missing-`else` result, and quiet return value.
 - First-class enums with qualified access, `ord`, `succ`, `pred`, ordering, and display.
@@ -483,12 +489,11 @@ Bootstrap v0 is alive and tested:
 
 The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 
-1. Debugger and DAP foundation: stable source maps, breakpoints, stepping, locals,
-   expression evaluation, and editor integration.
-2. [Rust](https://www.rust-lang.org/) native
-   [FFI](https://en.wikipedia.org/wiki/Foreign_function_interface).
-3. Local actors and supervision, distribution, and versioned modules with hot swap.
-4. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
+1. [Rust](https://www.rust-lang.org/) native
+   [FFI](https://en.wikipedia.org/wiki/Foreign_function_interface): stable ABI, handle
+   ownership, error/panic mapping, and `Jahfile` integration.
+2. Local actors and supervision, distribution, and versioned modules with hot swap.
+3. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
    tuning, feeding static types into lowered nodes,
    [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend, and `jah
    test`/dependency management.
@@ -496,7 +501,7 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 ## Docs
 
 - [Language](doc/language.md) · [Grammar](doc/grammar.md) · [Types](doc/types.md) · [Glossary](doc/glossary.md)
-- [Roadmap](doc/roadmap.md) · [Modules](doc/modules.md) · [Standard library](doc/stdlib.md)
+- [Roadmap](doc/roadmap.md) · [Modules](doc/modules.md) · [Standard library](doc/stdlib.md) · [Debugger](doc/debugger.md)
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
 - [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Inference](doc/inference.md)

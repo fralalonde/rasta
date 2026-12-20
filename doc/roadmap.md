@@ -1,15 +1,16 @@
 # Roadmap
 
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
-**Current focus:** debugger. Language core, modules, standard library v0, and bitsets are
-complete: pattern coverage, generic types (`Option<T>`, `Box<T>`, recursive `List<T>`),
-traits/interfaces, `try`/`?`/`!` error flow, static foreign-call error unions, exhaustive
-`Err` handling, explicit `ref T` cells, structured runtime call stacks/source spans, loop
-control/iteration, file-based modules with `use`/`pub` visibility, import graph validation,
-enum/range bitsets with companion tag bridging, bundled `std` modules (`core`, `math`,
-`collections`, `text`, `io`, `fs`, `os`, `time`, `sync`, `testing`), and `jah test`
-discovery/runner are live. Next is the debugger and DAP foundation.
+**Current focus:** Rust native FFI. Language core, modules, standard library v0, bitsets,
+and the debugger/DAP foundation are complete: pattern coverage, generic types (`Option<T>`,
+`Box<T>`, recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow, static
+foreign-call error unions, exhaustive `Err` handling, explicit `ref T` cells, structured
+runtime call stacks/source spans, loop control/iteration, file-based modules with
+`use`/`pub` visibility, import graph validation, enum/range bitsets with companion tag
+bridging, bundled `std` modules (`core`, `math`, `collections`, `text`, `io`, `fs`, `os`,
+`time`, `sync`, `test`), `jah test`, Ctrl-click definitions in LSP/VS Code, and the
+`jah debug` DAP debugger are live. Next is the Rust native FFI slice.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -103,25 +104,29 @@ unions where available. See [stdlib.md](stdlib.md).
 - [x] `os`/`time`: environment, cwd/home/line separators, CPU count, millis/nanos clocks,
   checked sleep.
 - [x] `sync`: channel and atomic constructors/send/receive/value/add/increment wrappers.
-- [x] Testing support: `std.testing` assertions and `jah test` discovery/runner.
+- [x] Testing support: `std.test` assertions and `jah test` discovery/runner.
 
 Exit criterion: real CLI/file-processing programs use `std` modules with documented core
 builtins and explicit error unions. Deferred refinements are tracked in
 [stdlib.md](stdlib.md): generic trait iterators, bounded/selectable channels, cancellation,
 richer process args, and broader collection/text APIs.
 
-## 4. Debugger — next focus
+## 4. Debugger — complete
 
-- [ ] Stable source locations and call stacks through evaluator frames.
-- [ ] DAP server (`jah debug` or LSP/DAP bridge) with breakpoints, step in/over/out.
-- [ ] Stop-on-panic and stop-on-`Err`/failed-unwrap controls.
-- [ ] Locals, captured closure state, expression evaluation, and watch expressions.
-- [ ] VS Code integration.
+- [x] Stable source locations and call stacks through evaluator frames.
+- [x] DAP server (`jah debug`) with breakpoints, `next`/`stepIn`/`stepOut`/`continue`,
+  `pause`, and `stopOnEntry`.
+- [x] Stop-on-panic and stop-on-`Err`/failed-unwrap controls (`panic`, `error`, `all`
+  filters and launch options).
+- [x] Locals, captured closure state, expression evaluation, and watch-compatible DAP
+  `evaluate` requests.
+- [x] VS Code integration through the Rasta debug configuration provider, adapter
+  descriptor, and debugger contribution.
 
-Exit criterion: breakpoints and stepping work across modules and closures, with locals
-and expression evaluation over real values.
+Exit criterion met: breakpoints and stepping work across modules and closures, with
+locals and expression evaluation over real values.
 
-## 5. Rust native FFI
+## 5. Rust native FFI — next focus
 
 - [ ] ABI specification for stable Rust exports and an explicit boundary type set.
 - [ ] Handle/ownership model and threading rules; no implicit GC object escape.

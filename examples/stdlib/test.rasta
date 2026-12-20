@@ -1,0 +1,10 @@
+// std.test: assertions for `jah test` and direct executions.
+use std.test.{ assertTrue, assertFalse, assertEqual, assertNotEqual };
+
+fn main() {
+    assertTrue(2 + 2 == 4, "math");
+    assertFalse(1 == 2, "inequality");
+    assertEqual(6 * 7, 42, "answer");
+    assertNotEqual("one", "two", "text");
+    print("std.test assertions ok");
+}

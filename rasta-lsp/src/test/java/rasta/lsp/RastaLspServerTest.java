@@ -75,6 +75,7 @@ class RastaLspServerTest {
         JsonObject caps = result.getAsJsonObject("capabilities");
         assertEquals(1, caps.get("textDocumentSync").getAsInt());
         assertTrue(caps.get("hoverProvider").getAsBoolean());
+        assertTrue(caps.get("definitionProvider").getAsBoolean());
         assertTrue(caps.has("completionProvider"));
         JsonObject sem = caps.getAsJsonObject("semanticTokensProvider");
         assertTrue(sem.get("full").getAsBoolean());
@@ -212,6 +213,29 @@ class RastaLspServerTest {
         JsonObject start = privateUse.get(0).getAsJsonObject()
                 .getAsJsonObject("range").getAsJsonObject("start");
         assertEquals(0, start.get("line").getAsInt());
+    }
+
+    @Test
+    void definitionRequestResolvesLocalSymbol() throws Exception {
+        String uri = "file:///tmp/definition-demo.rasta";
+        String code = "fn helper() -> Int { 1 }\nprint(helper());\n";
+        String escaped = code.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        String open = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{"
+                + "\"textDocument\":{\"uri\":\"" + uri + "\",\"languageId\":\"rasta\","
+                + "\"version\":1,\"text\":\"" + escaped + "\"}}}";
+        String definition = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/definition\","
+                + "\"params\":{\"textDocument\":{\"uri\":\"" + uri + "\"},"
+                + "\"position\":{\"line\":1,\"character\":8}}}";
+        List<JsonObject> replies = converse(open, definition,
+                "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}",
+                "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+        JsonObject result = responseById(replies, 7).getAsJsonObject("result");
+        assertEquals(uri, result.get("uri").getAsString());
+        JsonObject start = result.getAsJsonObject("range").getAsJsonObject("start");
+        assertEquals(0, start.get("line").getAsInt());
+        assertEquals(3, start.get("character").getAsInt());
+        JsonObject end = result.getAsJsonObject("range").getAsJsonObject("end");
+        assertEquals(9, end.get("character").getAsInt());
     }
 
     @Test

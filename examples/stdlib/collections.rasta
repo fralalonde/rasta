@@ -1,0 +1,28 @@
+// std.collections: persistent List, Map, and Set.
+use std.collections.{
+    List, cons, len, head, listGet, append, reverse, contains, map, filter, fold,
+    Map, emptyMap, mapSet, mapGet, mapLen,
+    Set, emptySet, setAdd, setHas, setLen
+};
+
+fn main() {
+    let xs = cons(1, cons(2, cons(3, List.Nil)));
+    print(len(xs));
+    print(head(xs)!);
+    print(listGet(xs, 1)!);
+    print(contains(xs, 2));
+    print(len(append(xs, cons(4, List.Nil))));
+    print(len(reverse(xs)));
+    print(len(map(xs, fn(x) { x * 2 })));
+    print(len(filter(xs, fn(x) { x > 1 })));
+    print(fold(xs, 0, fn(pair: (Int, Int)) { pair.0 + pair.1 }));
+
+    let m = mapSet(mapSet(emptyMap(), "one", 1), "two", 2);
+    print(mapLen(m));
+    print(mapGet(m, "two")!);
+
+    let s = setAdd(setAdd(emptySet(), "a"), "b");
+    print(setLen(s));
+    print(setHas(s, "a"));
+    print(setHas(s, "z"));
+}

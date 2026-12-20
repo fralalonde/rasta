@@ -1,0 +1,24 @@
+// std.text: trimming, case, search, replace, slicing, and splitting.
+use std.collections.len;
+use std.text.{
+    trim, upper, lower, contains, startsWith, endsWith, replace, indexOf,
+    substring, repeat, split, join, parseInt
+};
+
+fn main() {
+    let clean = trim("  One Love  ");
+    print(clean);
+    print(upper(clean));
+    print(lower(clean));
+    print(contains(clean, "Love"));
+    print(startsWith(clean, "One"));
+    print(endsWith(clean, "Love"));
+    print(replace(clean, "Love", "Rasta"));
+    print(indexOf(clean, "Love"));
+    print(substring(clean, 0, 3)!);
+    print(repeat("ha", 3));
+    let parts = split("one,love,rasta", ",");
+    print(len(parts));
+    print(join(parts, " + "));
+    print(parseInt("42")! + 1);
+}

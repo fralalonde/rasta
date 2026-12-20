@@ -56,6 +56,7 @@ public final class Jah {
             case "new", "init" -> cmdNew(args, out, err, cwd);
             case "build" -> cmdBuild(args, out, err, cwd);
             case "serve" -> cmdServe(err);
+            case "debug" -> cmdDebug(args, out, err, cwd);
             case "release" -> ReleaseCli.run(java.util.Arrays.copyOfRange(args, 1, args.length),
                     cwd, System.getenv(), System.in, out, err);
             default -> {
@@ -80,6 +81,7 @@ public final class Jah {
                   jah new <name>               make a Rasta project with KDL Jahfile
                   jah build [maven args...]    embedded Maven 4 on the KDL model
                   jah serve                    LSP server on stdin/stdout
+                  jah debug [file.rasta | dir] DAP debugger on stdin/stdout
                   jah release <command>        semantic releases (version, list, major/minor/patch, ci)
                   jah version                  show version
                   jah help                     this
@@ -289,6 +291,26 @@ public final class Jah {
             return 0;
         } catch (IOException e) {
             err.println("jah: serve: " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private static int cmdDebug(String[] args, PrintStream out, PrintStream err, Path cwd) {
+        Path target = null;
+        try {
+            if (args.length >= 2) {
+                target = resolveEntry(args, cwd);
+            } else if (JahProject.findManifest(cwd) != null) {
+                target = resolveEntry(new String[] {"debug"}, cwd);
+            }
+        } catch (IOException | KdlException | IllegalArgumentException e) {
+            err.println("jah: " + e.getMessage());
+            return 1;
+        }
+        try {
+            return DapServer.run(System.in, System.out, err, cwd, target);
+        } catch (IOException e) {
+            err.println("jah: debug: " + e.getMessage());
             return 1;
         }
     }

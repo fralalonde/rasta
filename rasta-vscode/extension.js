@@ -341,6 +341,7 @@ class LspClient {
           synchronization: { dynamicRegistration: false },
           completion: { completionItem: { snippetSupport: false } },
           hover: { contentFormat: ['markdown', 'plaintext'] },
+          definition: { linkSupport: false },
           semanticTokens: {
             requests: { full: true },
             tokenTypes: TOKEN_TYPES,
@@ -608,6 +609,28 @@ function registerProviders(context, client, log, diagnostics) {
     }
   });
 
+  const definition = vscode.languages.registerDefinitionProvider('rasta', {
+    async provideDefinition(document, position) {
+      try {
+        const result = await client.request('textDocument/definition', {
+          textDocument: { uri: document.uri.toString() },
+          position: { line: position.line, character: position.character }
+        });
+        if (!result) {
+          return undefined;
+        }
+        const entries = Array.isArray(result) ? result : [result];
+        return entries.map((entry) => new vscode.Location(
+          vscode.Uri.parse(entry.uri),
+          toRange(entry.range)
+        ));
+      } catch (err) {
+        log.appendLine(`[definition] ${err.message}`);
+        return undefined;
+      }
+    }
+  });
+
   const legend = new vscode.SemanticTokensLegend(TOKEN_TYPES, []);
   const semanticTokens = vscode.languages.registerDocumentSemanticTokensProvider('rasta', {
     async provideDocumentSemanticTokens(document) {
@@ -634,7 +657,47 @@ function registerProviders(context, client, log, diagnostics) {
     }
   }, legend);
 
-  context.subscriptions.push(completion, hover, semanticTokens, diagnostics);
+  context.subscriptions.push(completion, hover, definition, semanticTokens, diagnostics);
+}
+
+
+function registerDebugSupport(context, log) {
+  if (!vscode.debug || typeof vscode.debug.registerDebugConfigurationProvider !== 'function') {
+    return;
+  }
+  const provider = {
+    resolveDebugConfiguration(folder, config) {
+      if (!config.type && !config.request && !config.name) {
+        const editor = vscode.window.activeTextEditor;
+        if (editor && isRasta(editor.document)) {
+          config.type = 'rasta';
+          config.request = 'launch';
+          config.name = 'Debug Rasta File';
+          config.program = editor.document.uri.fsPath;
+        }
+      }
+      if (!config.program) {
+        vscode.window.showWarningMessage('Rasta: set "program" to a .rasta file to debug.');
+        return undefined;
+      }
+      return config;
+    }
+  };
+  context.subscriptions.push(
+    vscode.debug.registerDebugConfigurationProvider('rasta', provider),
+    vscode.debug.registerDebugAdapterDescriptorFactory('rasta', {
+      createDebugAdapterDescriptor(session) {
+        const config = vscode.workspace.getConfiguration('rasta');
+        const command = resolveServerCommand(
+          config.get('debug.command', 'jah'),
+          workspaceRoot()
+        );
+        return new vscode.DebugAdapterExecutable(command, ['debug'], {
+          cwd: workspaceRoot()
+        });
+      }
+    })
+  );
 }
 
 function activate(context) {
@@ -662,6 +725,7 @@ function activate(context) {
 
   registerProviders(context, client, output, diagnostics);
   registerRunSupport(context, output);
+  registerDebugSupport(context, output);
 
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument((document) => {

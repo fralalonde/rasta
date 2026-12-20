@@ -39,6 +39,8 @@ import rasta.lang.runtime.CallNodeGen;
 import rasta.lang.runtime.ClosureNode;
 import rasta.lang.runtime.CompareNodeGen;
 import rasta.lang.runtime.DivNodeGen;
+import rasta.lang.debug.RastaDebugger;
+import rasta.lang.runtime.DebugStatementNode;
 import rasta.lang.runtime.DreadNode;
 import rasta.lang.runtime.EnumDeclNode;
 import rasta.lang.runtime.EqualsNodeGen;
@@ -524,7 +526,12 @@ public final class Resolver {
     private RastaNode compileStatements(rasta.lang.nodes.ExprNode[] statements, Scope scope, BlockPlan plan) {
         RastaNode[] nodes = new RastaNode[statements.length];
         for (int i = 0; i < statements.length; i++) {
-            nodes[i] = compileExpr(statements[i], scope, i, plan);
+            RastaNode node = compileExpr(statements[i], scope, i, plan);
+            if (RastaDebugger.compileHooksEnabled() && statements[i].line() > 0) {
+                node = new DebugStatementNode(node, sourceName, statements[i].line(),
+                        statements[i].column());
+            }
+            nodes[i] = node;
         }
         return new ExecBlockNode(nodes);
     }

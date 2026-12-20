@@ -75,6 +75,15 @@ RastaRootNode
   Text methods; `while cond { body }` and `for name in iterable { body }` loops with
   `break`/`continue`; enum/struct/union/tuple support; `match` expressions with guards,
   bindings, literal/tuple/struct/union/enum/`Err` patterns.
+- Debugger: `RastaDebugger` installs a debug session and sets the compile-time hook
+  flag. `Resolver` then wraps compiled statements in `DebugStatementNode`, which checks
+  breakpoints/step conditions against `RastaSourceLocation` before executing; normal
+  runs emit no hooks. Pauses capture `RastaCallStack` frames/locals (including captured
+  closure frames), block the debuggee thread on a monitor, and let the DAP server service
+  stack/scopes/variables/evaluate/step requests. `DebugExpressionEvaluator` evaluates
+  expressions over captured real values. `RastaPanic` and `Err` creation notify the
+  debugger for exception stops. `jah debug` runs `rasta.jah.DapServer` over
+  stdin/stdout with a dedicated ordered writer thread.
 - Bitsets: `Type.BitsetType` stores enum or range domain metadata. Literals compile to
   `BitsetLitNode` over `RastaBitset` word masks (one 64-bit word per 64 domain elements);
   `|`/`&` and `-` run word-wise, `in` tests a bit, equality compares domain + words, and
@@ -165,6 +174,9 @@ RastaRootNode
   completion, hover, semanticTokens/full, publishDiagnostics.
 - `RastaDiagnostics`: syntax and static type diagnostics over the module graph via
   `RastaModules.checkSource`, converting `RastaSyntaxException` spans to LSP ranges.
+- `RastaDefinitions`: token/module-graph symbol definitions for `textDocument/definition`.
+- VS Code registers completion, hover, definition, semantic tokens, and the debug
+  adapter descriptor for `jah debug`.
 - `RastaSemanticTokens`: stateless scanner for comments, strings, numbers, keywords, names,
   operators, booleans; LSP delta encoding in server.
 - `RastaLspFeatures`: live keyword/builtin/identifier completion with prefix filter; hover docs.

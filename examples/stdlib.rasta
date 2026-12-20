@@ -7,7 +7,7 @@ use std.text.{ upper, split, join };
 use std.os.cwd;
 use std.time.nowMillis;
 use std.sync.{ newChannel, send, receive, newAtomic, atomicIncrement };
-use std.testing.{ assertEqual, assertTrue };
+use std.test.{ assertEqual, assertTrue };
 
 fn main() {
     let nums = cons(1, cons(2, cons(3, List.Nil)));

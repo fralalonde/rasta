@@ -100,6 +100,11 @@
           "type": "string",
           "default": "jah",
           "description": "Command used to run a Rasta file from the Run action. Use an absolute path if jah is not on PATH."
+        },
+        "rasta.debug.command": {
+          "type": "string",
+          "default": "jah",
+          "description": "Command that starts the Rasta debug adapter. Use an absolute path if jah is not on PATH."
         }
       }
     },
@@ -131,7 +136,69 @@
           "when": "resourceLangId == rasta"
         }
       ]
-    }
+    },
+    "debuggers": [
+      {
+        "type": "rasta",
+        "label": "Rasta Debugger",
+        "languages": [
+          "rasta"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Rasta file to debug.",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause before the first statement.",
+                "default": true
+              },
+              "stopOnPanic": {
+                "type": "boolean",
+                "description": "Pause on panics and failed unwraps.",
+                "default": true
+              },
+              "stopOnErr": {
+                "type": "boolean",
+                "description": "Pause when an Err value is created.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "rasta",
+            "request": "launch",
+            "name": "Debug Rasta File",
+            "program": "${file}",
+            "stopOnEntry": true,
+            "stopOnPanic": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Rasta: Launch File",
+            "description": "Debug a Rasta source file",
+            "body": {
+              "type": "rasta",
+              "request": "launch",
+              "name": "Debug Rasta File",
+              "program": "^\"\\${file}\"",
+              "stopOnEntry": true,
+              "stopOnPanic": true
+            }
+          }
+        ]
+      }
+    ]
   },
   "extensionDependencies": [
     "kdl-org.kdl"

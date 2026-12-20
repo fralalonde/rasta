@@ -165,12 +165,12 @@ class JahCliTest {
         Files.createDirectories(tests.resolve("nested"));
         Files.writeString(tests.resolve("math_test.rasta"), """
                 use std.math.square;
-                use std.testing.assertEqual;
+                use std.test.assertEqual;
                 assertEqual(square(6), 36, "square");
                 print("math checked");
                 """);
         Files.writeString(tests.resolve("nested").resolve("text_test.rasta"), """
-                use std.testing.assertTrue;
+                use std.test.assertTrue;
                 use std.text.upper;
                 assertTrue(upper("love") == "LOVE", "upper");
                 print("text checked");
@@ -182,7 +182,7 @@ class JahCliTest {
         assertTrue(ok.out().contains("irie: 2 tests passed"), ok.out());
 
         Files.writeString(tests.resolve("fail_test.rasta"), """
-                use std.testing.assertTrue;
+                use std.test.assertTrue;
                 assertTrue(false, "boom");
                 """);
         Result fail = run(dir, "test", "testapp");
@@ -193,7 +193,7 @@ class JahCliTest {
 
         Path direct = dir.resolve("direct_test.rasta");
         Files.writeString(direct, """
-                use std.testing.assertEqual;
+                use std.test.assertEqual;
                 assertEqual(2 + 2, 4, "math");
                 """);
         Result single = run(dir, "test", "direct_test.rasta");

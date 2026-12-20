@@ -210,7 +210,7 @@ class StdlibTest {
                 use std.os.{ env, cwd, cpuCount };
                 use std.time.{ nowMillis, nanoTime, sleep };
                 use std.sync.{ newChannel, send, receive, newAtomic, atomicValue, atomicAdd, atomicIncrement };
-                use std.testing.{ assertTrue, assertFalse, assertEqual, assertNotEqual };
+                use std.test.{ assertTrue, assertFalse, assertEqual, assertNotEqual };
 
                 fn main() {
                     let path = "%s";
@@ -298,7 +298,7 @@ class StdlibTest {
     void assertionFailurePanics() {
         PolyglotException e = assertThrows(PolyglotException.class,
                 () -> RastaTestSupport.evalLong("""
-                        use std.testing.assertEqual;
+                        use std.test.assertEqual;
                         assertEqual(1, 2, "one is not two");
                         1
                         """));

@@ -1,0 +1,11 @@
+// std.time: clocks and checked sleep.
+use std.time.{ nowMillis, nanoTime, sleep };
+
+fn main() {
+    print("clock = " + (nowMillis() > 0));
+    print("nanos = " + (nanoTime() != 0));
+    match sleep(1) {
+        Err(error) => print("slept = false"),
+        () => print("slept = true"),
+    }
+}

@@ -78,7 +78,7 @@ jobs:
       - name: Smoke run examples with bootstrap CLI
         run: |
           bin/jah run
-          for file in examples/*.rasta; do
+          for file in examples/*.rasta examples/stdlib/*.rasta; do
             echo "== $file"
             bin/jah run "$file"
           done

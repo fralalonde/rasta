@@ -265,7 +265,7 @@ fn main() {
 - Module types and traits carry qualified runtime identities, so private declarations in
   separate modules stay separate. See [modules.md](modules.md).
 - The bundled standard library modules (`std.core`, `std.math`, `std.collections`,
-  `std.text`, `std.io`, `std.fs`, `std.os`, `std.time`, `std.sync`, `std.testing`) are
+  `std.text`, `std.io`, `std.fs`, `std.os`, `std.time`, `std.sync`, `std.test`) are
   imported the same way. See [stdlib.md](stdlib.md).
 
 ## Errors

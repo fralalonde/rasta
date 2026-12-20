@@ -1,0 +1,13 @@
+// std.fs: explicit Err<IOException> file helpers.
+use std.fs.{ exists, isFile, writeText, appendText, readText, delete };
+
+fn main() {
+    let path = "rasta-stdlib-fs-example.tmp";
+    writeText(path, "one")!;
+    appendText(path, " love")!;
+    print("exists = " + exists(path));
+    print("file = " + isFile(path));
+    print("text = " + readText(path)!);
+    print("deleted = " + delete(path));
+    print("gone = " + !exists(path));
+}
