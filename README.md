@@ -346,7 +346,7 @@ then open a `.rasta` file or a folder containing a `Jahfile`. More detail lives 
 
 ### IntelliJ IDEA plugin
 
-`rasta-intellij/` packages the native IntelliJ plugin with the platform LSP and DAP APIs.
+`rasta-intellij/` packages the native IntelliJ IDEA Ultimate plugin with the platform LSP and DAP APIs.
 It provides `.rasta` syntax highlighting and comments, LSP diagnostics, completion, hover,
 Ctrl-click definition, semantic tokens, a Run Rasta File action and Run configuration, and
 DAP debugging with breakpoints, stepping, stack frames, locals, evaluation, and panic/`Err`

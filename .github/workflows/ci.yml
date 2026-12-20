@@ -117,7 +117,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /opt/ideaIC-2026.2.3
-          key: ideaIC-2026.2.3-lib-v1
+          key: ideaIC-2026.2.3-lib-v2
 
       - name: Fetch IntelliJ SDK
         if: steps.idea-cache.outputs.cache-hit != 'true'
@@ -278,7 +278,14 @@ jobs:
           arch: x64
 
       - name: Build Rust FFI example
-        run: python scripts/build_rust_ffi.py
+        shell: pwsh
+        run: |
+          $linker = Get-ChildItem (Join-Path $env:VCToolsInstallDir 'bin') -Recurse -Filter link.exe |
+            Where-Object { $_.FullName -match '\\x64\\link\.exe$' -and $_.FullName -notmatch 'Git' } |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $linker) { throw 'MSVC x64 link.exe was not found' }
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $linker
+          python scripts/build_rust_ffi.py
 
       - name: Build native executables
         run: python scripts/build_native.py

@@ -19,8 +19,8 @@ extension. It uses the platform's built-in LSP and DAP support and packages dire
 
 Download `rasta-intellij-<version>.zip` from the Rasta release and use
 **Settings | Plugins | Install Plugin from Disk...**. The release package targets
-IntelliJ IDEA 2026.2 or newer (`since-build 262`) and uses the current platform DAP
-launch API. Build against an IntelliJ 2024.3 SDK to produce the legacy variant
+IntelliJ IDEA Ultimate 2026.2 or newer (`since-build 262`) and uses the current platform DAP
+launch API. Build against an IntelliJ IDEA Ultimate 2024.3 SDK to produce the legacy variant
 (`since-build 243`).
 
 Build the plugin locally from the repository root:
