@@ -3,16 +3,16 @@
 Last updated: 2026-12-20
 
 **Current focus:** local actors and supervision. Language core, modules, standard library
-v0, bitsets, the debugger/DAP foundation, Rust native FFI, VS Code and IntelliJ editor
-integrations, and the asdf plugin are complete: pattern coverage, generic types (`Option<T>`,
-`Box<T>`, recursive `List<T>`), traits/interfaces, `try`/`?`/`!` error flow, static
-foreign-call error unions, exhaustive `Err` handling, explicit `ref T` cells, structured
-runtime call stacks/source spans, loop control/iteration, file-based modules with
-`use`/`pub` visibility, import graph validation, enum/range bitsets with companion tag
-bridging, bundled `std` modules (`core`, `math`, `collections`, `text`, `io`, `fs`, `os`,
-`time`, `sync`, `test`), `jah test`, Ctrl-click definitions, `jah debug` DAP debugging in
-VS Code and IntelliJ, and stable Rust FFI v1 are live. Next is local actors and
-supervision.
+v0, bitsets, the debugger/DAP foundation, VS Code and IntelliJ editor integrations, and the
+asdf plugin are complete: pattern coverage, generic types (`Option<T>`, `Box<T>`, recursive
+`List<T>`), traits/interfaces, `try`/`?`/`!` error flow, static foreign-call error unions,
+exhaustive `Err` handling, explicit `ref T` cells, structured runtime call stacks/source
+spans, loop control/iteration, file-based modules with `use`/`pub` visibility, import graph
+validation, enum/range bitsets with companion tag bridging, bundled `std` modules (`core`,
+`math`, `collections`, `text`, `io`, `fs`, `os`, `time`, `sync`, `test`), `jah test`,
+Ctrl-click definitions, and `jah debug` DAP debugging in VS Code and IntelliJ are live.
+Next is local actors and supervision. The initial Rust native FFI v1 bridge is kept in
+place and parked for offline review; its plan stays documented below.
 
 Language core first. Everything else depends on stable modules, types, errors, and runtime
 semantics. This file is the living tracker: move items when they land and amend the order
@@ -24,8 +24,8 @@ when measurements or user feedback change it.
 2. **Modules**
 3. **Standard library v0**
 4. **Debugger**
-5. **Rust native FFI**
-6. **Local actors and supervision**
+5. **Local actors and supervision**
+6. **Rust native FFI** (parked for review)
 7. **Distribution**
 8. **Versioned modules and hot swap**
 
@@ -128,20 +128,7 @@ richer process args, and broader collection/text APIs.
 Exit criterion met: breakpoints and stepping work across modules and closures, with
 locals and expression evaluation over real values.
 
-## 5. Rust native FFI — complete
-
-- [x] ABI specification for stable Rust exports and an explicit boundary type set.
-- [x] Handle/ownership model and threading rules; explicit native ownership with `.release()`.
-- [x] Rust `Result`/panic mapping into Rasta `Err`/`Panic`.
-- [x] Library loading, symbol lookup, and build integration through `Jahfile`.
-- [x] Pure functions and opaque handles (`examples/rust-ffi/native`); callbacks stay ahead.
-- [x] Bindings/generator experiment deliberately deferred until the ABI proves stable.
-
-Exit criterion met: a real Rust cdylib crate with functions, handles, recoverable errors,
-and panic mapping is importable, tested, and packaged in platform archives. Details:
-[rust-ffi.md](rust-ffi.md).
-
-## 6. Local actors and supervision — next focus
+## 5. Local actors and supervision — next focus
 
 Start with local, typed actors on the existing virtual-thread/dread/channel runtime.
 
@@ -155,6 +142,23 @@ Start with local, typed actors on the existing virtual-thread/dread/channel runt
 
 Exit criterion: a supervised multi-actor service survives child crashes/restarts and can
 be tested deterministically.
+
+## 6. Rust native FFI — parked for review
+
+The initial v1 bridge below stays in the tree for offline review. Further ABI design,
+handles/ownership refinements, callbacks, and bindings generation are parked until that
+review is complete. Keep the current plan for reference.
+
+- [x] ABI specification for stable Rust exports and an explicit boundary type set.
+- [x] Handle/ownership model and threading rules; explicit native ownership with `.release()`.
+- [x] Rust `Result`/panic mapping into Rasta `Err`/`Panic`.
+- [x] Library loading, symbol lookup, and build integration through `Jahfile`.
+- [x] Pure functions and opaque handles (`examples/rust-ffi/native`); callbacks stay ahead.
+- [x] Bindings/generator experiment deliberately deferred until the ABI proves stable.
+
+Exit criterion met: a real Rust cdylib crate with functions, handles, recoverable errors,
+and panic mapping is importable, tested, and packaged in platform archives. Details:
+[rust-ffi.md](rust-ffi.md).
 
 ## 7. Distribution
 

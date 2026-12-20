@@ -1,5 +1,8 @@
 # Rust native FFI
 
+> **Status: parked for offline review.** The initial ABI v1 bridge, example crate,
+> tests, and packaging remain in place. Further design and extensions wait on review;
+> treat this document as the current plan.
 Rasta loads real Rust `cdylib` libraries through `rustLibrary(path)` and a small, explicit
 C ABI (version 1). The bridge uses
 [Java's Foreign Function & Memory API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/package-summary.html)

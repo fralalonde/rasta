@@ -92,7 +92,9 @@ fn main() {
 - **Rust FFI.** `rustLibrary("examples/rust-ffi/native")` loads a real Rust `cdylib` over an
   explicit C ABI v1: boundary primitives/text, owned opaque handles with `.release()`,
   recoverable `Err`, and Rust panics mapped to Rasta panics. `Jahfile` `native { rust ... }`
-  entries build through `jah build` and cargo. See [rust-ffi.md](doc/rust-ffi.md).
+  entries build through `jah build` and cargo. The initial bridge and its plan stay in
+  place for offline review and are parked while local actors take priority. See
+  [rust-ffi.md](doc/rust-ffi.md).
 - **Java FFI.** `javaClass("java.lang.StringBuilder").new("one")` opens a Java class handle;
   constructors, static methods, fields, and instance methods use postfix calls.
   [Java reflection](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/package-summary.html)
@@ -543,7 +545,7 @@ Bootstrap v0 is alive and tested:
   download, and installation of official release archives.
 - Rust native FFI v1 with explicit boundary values, owned opaque handles, recoverable
   `Err`, panic mapping, a real example cdylib, `Jahfile` `native { rust ... }` cargo build
-  integration, and archive packaging.
+  integration, and archive packaging, kept in the tree and parked for offline review.
 - `jah debug` DAP debugger with source breakpoints across modules, stepping, stack frames,
   locals including captured closures, expression evaluation, and panic/`Err` filters,
   connected to both VS Code and IntelliJ IDEA.
@@ -566,8 +568,8 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 2. Distribution and versioned modules with hot swap.
 3. Alongside core work: [partial evaluation](https://en.wikipedia.org/wiki/Partial_evaluation)
    tuning, feeding static types into lowered nodes,
-   [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend, Rust FFI generators,
-   and `jah test`/dependency management.
+   [JVM bytecode](https://en.wikipedia.org/wiki/Java_bytecode) backend and `jah
+   test`/dependency management. Rust FFI follow-up waits on the offline review.
 
 ## Docs
 
