@@ -14,8 +14,9 @@ import shutil
 import struct
 import subprocess
 import sys
+import re
+import subprocess
 import tempfile
-import urllib.request
 import zipfile
 import zlib
 from pathlib import Path
@@ -30,26 +31,32 @@ ULTIMATE_JARS = (
 
 
 def resolve_url(url: str) -> str:
-    request = urllib.request.Request(url, method="HEAD")
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.geturl()
+    proc = subprocess.run(
+        ["curl", "-fsSLI", "--retry", "3", "-o", "/dev/null", "-w", "%{url_effective}", url],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError("cannot resolve " + url + ": " + proc.stderr.strip())
+    return proc.stdout.strip()
 
 
 def http_range(url: str, start: int, end: int) -> bytes:
-    request = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
+    proc = subprocess.run(
+        ["curl", "-fsSL", "--retry", "3", "-r", f"{start}-{end}", url],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0:
+        raise RuntimeError("range request failed: " + proc.stderr.decode("utf-8", "replace"))
+    return proc.stdout
 
 
 def remote_size(url: str) -> int:
-    request = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        content_range = response.headers.get("Content-Range", "")
-        if "/" in content_range:
-            return int(content_range.rsplit("/", 1)[1])
-        length = response.headers.get("Content-Length")
-        if length:
-            return int(length)
+    proc = subprocess.run(
+        ["curl", "-fsSL", "--retry", "3", "-r", "0-0", "-D", "-", "-o", "/dev/null", url],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError("size request failed: " + proc.stderr.strip())
+    matches = re.findall(r"(?im)^content-range:\s*bytes\s+\d+-\d+/(\d+)\s*$", proc.stdout)
+    if matches:
+        return int(matches[-1])
     raise RuntimeError("cannot determine remote zip size")
 
 

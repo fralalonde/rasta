@@ -296,7 +296,22 @@
         "returnType": "int",
         "parameterTypes": [
           "long",
+          "long"
+        ]
+      },
+      {
+        "returnType": "int",
+        "parameterTypes": [
+          "long",
           "int",
+          "long"
+        ]
+      },
+      {
+        "returnType": "int",
+        "parameterTypes": [
+          "long",
+          "long",
           "long"
         ]
       }
