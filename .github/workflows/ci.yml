@@ -79,15 +79,18 @@ jobs:
           sh -n scripts/install.sh
           sh -n scripts/install-dev.sh
           sh -n scripts/install_asdf_plugin.sh
+          sh -n bin/rasta
           for script in asdf-rasta/bin/*; do sh -n "$script"; done
           python3 -m py_compile scripts/build_intellij.py scripts/build_rust_ffi.py scripts/fetch_intellij_sdk.py scripts/package_asdf.py scripts/package_dist.py scripts/package_vsix.py scripts/smoke_native.py
 
       - name: Smoke run examples with bootstrap CLI
         run: |
+          bin/rasta examples/hello.rasta
+          bin/rasta check examples/hello.rasta
           bin/jah run
           for file in examples/*.rasta examples/stdlib/*.rasta; do
             echo "== $file"
-            bin/jah run "$file"
+            bin/rasta "$file"
           done
           bin/rastac check examples/hello.rasta
 
@@ -145,6 +148,8 @@ jobs:
           ARCHIVE="$(ls dist/rasta-v*.zip | head -n1)"
           sh scripts/install.sh --version "$VERSION" --archive "$ARCHIVE" --no-modify-shell
           "$HOME/.rsdk/tools/rasta/current/bin/jah" version
+          "$HOME/.rsdk/tools/rasta/current/bin/rasta" version
+          "$HOME/.rsdk/tools/rasta/current/bin/rasta" examples/hello.rasta
 
       - name: Smoke asdf plugin
         env:
@@ -167,6 +172,7 @@ jobs:
             ASDF_INSTALL_PATH="$INSTALL" \
             "$ASDF_DATA_DIR/plugins/rasta/bin/install"
           "$INSTALL/bin/jah" version
+          "$INSTALL/bin/rasta" version
 
       - name: Upload platform artifact
         uses: actions/upload-artifact@v4
@@ -305,6 +311,8 @@ jobs:
           if (-not $?) { throw 'install.ps1 failed' }
           & (Join-Path (Join-Path $env:RASTA_HOME 'current') 'bin\jah.exe') version
           if ($LASTEXITCODE -ne 0) { throw 'installed jah.exe failed' }
+          & (Join-Path (Join-Path $env:RASTA_HOME 'current') 'bin\rasta.exe') version
+          if ($LASTEXITCODE -ne 0) { throw 'installed rasta.exe failed' }
 
       - name: Upload platform artifact
         uses: actions/upload-artifact@v4

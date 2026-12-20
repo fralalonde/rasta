@@ -102,13 +102,23 @@ def main() -> int:
     label = platform_label()
     suffix = exe_suffix()
     bin_dir = ROOT / "build" / "native" / label / "bin"
+    rasta = bin_dir / ("rasta" + suffix)
     jah = bin_dir / ("jah" + suffix)
     rastac = bin_dir / ("rastac" + suffix)
     lsp = bin_dir / ("rasta-lsp" + suffix)
-    for binary in (jah, rastac, lsp):
+    for binary in (rasta, jah, rastac, lsp):
         if not binary.is_file():
             raise SystemExit(f"smoke-native: missing {binary}; run scripts/build_native.py first")
 
+    if not run([str(rasta), "version"]).startswith("rasta "):
+        raise SystemExit("smoke-native: rasta version failed")
+    direct_hello = run([str(rasta), str(ROOT / "examples" / "hello.rasta")]).strip()
+    if direct_hello != "One love from Rasta":
+        raise SystemExit(f"smoke-native: unexpected rasta output: {direct_hello!r}")
+    if run([str(rasta), "check", str(ROOT / "examples" / "hello.rasta")]).strip() != "irie: hello.rasta":
+        raise SystemExit("smoke-native: rasta check failed")
+    if run([str(rasta), "eval", "print(6 * 7)"]).strip() != "42":
+        raise SystemExit("smoke-native: rasta eval failed")
     if not run([str(jah), "version"]).startswith("jah "):
         raise SystemExit("smoke-native: jah version failed")
     if not run([str(rastac), "version"]).startswith("rastac "):
@@ -141,7 +151,7 @@ def main() -> int:
         work = Path(temp_name)
         app = work / "smoke-app"
         run([str(jah), "new", "smoke-app"], cwd=work)
-        output = run([str(jah), "run"], cwd=app).strip()
+        output = run([str(rasta)], cwd=app).strip()
         if output != "One love from smoke-app":
             raise SystemExit(f"smoke-native: unexpected new-app output: {output!r}")
         build = run([str(jah), "build", "validate"], cwd=app)

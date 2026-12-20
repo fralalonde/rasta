@@ -1,0 +1,26 @@
+#!/bin/sh
+# rasta — primary Rasta interpreter launcher. Prefers a built native executable
+# for fast startup; set RASTA_USE_JVM=1 to force the JVM launcher.
+set -e
+case "$0" in
+  */*) ROOT=${0%/*}/.. ;;
+  *) ROOT=. ;;
+esac
+DIR=$(CDPATH= cd -- "$ROOT" && pwd)
+if [ "${RASTA_USE_JVM:-0}" != "1" ]; then
+  for candidate in "$DIR"/build/native/*/bin/rasta "$DIR"/build/native/*/bin/rasta.exe; do
+    if [ -x "$candidate" ]; then
+      exec "$candidate" "$@"
+    fi
+  done
+fi
+if [ -f "$DIR/rasta-cli/target/rasta.jar" ]; then
+  JAR="$DIR/rasta-cli/target/rasta.jar"
+elif [ -f "$DIR/lib/rasta.jar" ]; then
+  JAR="$DIR/lib/rasta.jar"
+else
+  echo "rasta: no jar found. Build first: mvn -q package" >&2
+  exit 1
+fi
+# shellcheck disable=SC2086
+exec "${JAVA:-java}" ${RASTA_JAVA_OPTS:-} --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"

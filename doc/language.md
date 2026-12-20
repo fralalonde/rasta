@@ -7,9 +7,13 @@ Blunt tour. Everything here runs in bootstrap v0 unless marked **design**.
 `*.rasta`. `//` line comment, `/* ... */` block comment. Semicolons optional; use them, be clear.
 
 ```sh
+bin/rasta examples/hello.rasta
+bin/rasta check examples/hello.rasta
 bin/jah run examples/hello.rasta
 bin/rastac check examples/hello.rasta
 ```
+
+`rasta` is the primary interpreter command; see [rasta.md](rasta.md).
 
 ## Unit and absence
 

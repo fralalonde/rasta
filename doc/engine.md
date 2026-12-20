@@ -243,12 +243,16 @@ RastaRootNode
 - `me.qoomon:maven-git-versioning-extension` 9.12.3 in `.mvn/extensions.xml`.
 - Config `.mvn/maven-git-versioning-extension.xml`: tag `vX.Y.Z` → `X.Y.Z`;
   branch/rev → `${commit.short}${dirty.snapshot}`. No git → untouched placeholder.
-- Artifact names fixed: `jah/target/jah.jar`, `rastac/target/rastac.jar`,
-  `rasta-lsp/target/rasta-lsp.jar`, `rasta-lang/target/rasta-lang.jar`.
+- Artifact names fixed: `rasta-cli/target/rasta.jar`, `jah/target/jah.jar`,
+  `rastac/target/rastac.jar`, `rasta-lsp/target/rasta-lsp.jar`,
+  `rasta-lang/target/rasta-lang.jar`.
 - Native Image builds use the unshaded runtime classpath, initialize the generated Truffle
   language provider at build time, and carry reachability metadata under each module's
-  `META-INF/native-image/` for Java FFI and embedded Maven 4. Host-platform executables
-  land in `build/native/<os>-<arch>/bin/`.
+  `META-INF/native-image/` for Java FFI/Rust FFM and embedded Maven 4. Host-platform
+  executables (`rasta`, `jah`, `rastac`, `rasta-lsp`) land in
+  `build/native/<os>-<arch>/bin/`; native `rasta` starts in a few milliseconds.
+- `rasta-cli` is the primary interpreter CLI (`rasta.cli.RastaCli`) with direct file run,
+  `run`, `check`, `test`, `eval`, and `version`; `rastac` stays the compiler front end.
 
 ## Known bootstrap gaps (ordered)
 

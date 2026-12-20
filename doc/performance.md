@@ -174,7 +174,12 @@ Open:
    creation. Bytecode lowering or arity-specialized calls are the realistic fixes.
 2. **Cold start.** Fresh-process cold times include JVMCI/Truffle warm-up and context
    setup. Start latency is about 430 ms for benchmark runs, versus about 44 ms for Java.
-   Native executables are the fast CLI path; longer-running programs use JVMCI.
+   Native executables are the fast CLI path: on the development host native `rasta`/`jah`
+   process startup measured 3-4 ms (`rasta hello.rasta`, `jah version`) versus roughly
+   0.4-0.55 s through the JVM launcher. Release archives and `scripts/install-dev.sh` ship
+   native `rasta`, `jah`, `rastac`, and `rasta-lsp`; `bin/rasta` prefers the native
+   executable for millisecond startup. Longer-running programs still use JVMCI when
+   launched through the JVM fallback.
 3. **Dread spawn cost.** Immutable snapshots are shared; mutable frames still copy per
    spawn, and virtual-thread creation/join dominates `dread_spawn` warm time.
 4. **Frame slots are dynamically typed.** `VarNode` checks slot kinds and boxes/unboxes

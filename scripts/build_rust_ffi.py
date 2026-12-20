@@ -27,8 +27,18 @@ def main() -> int:
     if not cargo:
         print("build-rust-ffi: cargo is required to build examples/rust-ffi/native", file=sys.stderr)
         return 1
-    command = [cargo, "build", "--release", "--manifest-path", str(CRATE / "Cargo.toml")]
-    proc = subprocess.run(command, cwd=str(CRATE))
+    env = dict(os.environ)
+    if os.name == "nt" and not env.get("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER"):
+        vctools = env.get("VCToolsInstallDir")
+        if vctools:
+            for host in ("Hostx64", "Hostx86"):
+                candidate = Path(vctools) / "bin" / host / "x64" / "link.exe"
+                if candidate.is_file():
+                    env["CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER"] = str(candidate)
+                    break
+    command = [cargo, "build", "--release", "--locked",
+               "--manifest-path", str(CRATE / "Cargo.toml")]
+    proc = subprocess.run(command, cwd=str(CRATE), env=env)
     if proc.returncode != 0:
         return proc.returncode
     release = CRATE / "target" / "release"

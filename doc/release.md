@@ -145,7 +145,7 @@ regular release installs. The toolchain manager sees `dev` like any other versio
 
 ### Native executables
 
-`scripts/build_native.py` builds `jah`, `rastac`, and `rasta-lsp` for the host platform
+`scripts/build_native.py` builds `rasta`, `jah`, `rastac`, and `rasta-lsp` for the host platform
 with GraalVM `native-image`. It resolves GraalVM from `GRAALVM_HOME`, the Java selected by
 `rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
 system and architecture under `build/native/<os>-<arch>/bin/`:
@@ -180,7 +180,7 @@ updates `outdir/SHA256SUMS`:
 
 | Archive | Layout |
 |---|---|
-| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{jah,rastac,rasta-lsp}` (`.exe` on Windows), `lib/{jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `examples/`, `rasta-vscode/`, `README.md`, `Jahfile`, `VERSION` |
+| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{rasta,jah,rastac,rasta-lsp}` (`.exe` on Windows), `lib/{rasta,jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `examples/`, `rasta-vscode/`, `README.md`, `Jahfile`, `VERSION` |
 | `SHA256SUMS` | SHA-256 checksums for the platform archives in the output directory |
 
 Platform labels are `linux`/`macos`/`windows` plus `x86_64`/`arm64`, for example

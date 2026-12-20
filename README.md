@@ -103,12 +103,14 @@ fn main() {
   (`ref expr`, `.get()`, `.set(value)`) provide identity sharing across closures, functions,
   and dread snapshots with invariant typing. Absence is the unit value `()`, an ordinary
   value with its own type.
-- **The toolchain.** `jah` is the build tool. A [KDL](https://kdl.dev/) `Jahfile`
-  describes a project, `jah run` runs the app, and `jah build` embeds
-  [Maven 4](https://maven.apache.org/) internally. `jah serve` starts the `rasta-lsp`
+- **The toolchain.** `rasta` is the primary interpreter command (`rasta file.rasta`,
+  `rasta check`, `rasta test`, `rasta eval`), packaged as a native executable in releases.
+  `jah` is the build tool. A [KDL](https://kdl.dev/) `Jahfile` describes a project,
+  `jah run` runs the app, and `jah build` embeds [Maven 4](https://maven.apache.org/)
+  internally. `jah serve` starts the `rasta-lsp`
   [language server](https://microsoft.github.io/language-server-protocol/) with
   diagnostics, syntax coloring, completion, hover, and definition navigation. `rastac`
-  offers `check` and `run` for the compiler front end. The
+  is the compiler front end (`check`/`run`; JVM bytecode backend later). The
   [VS Code](https://code.visualstudio.com/) extension in `rasta-vscode/` and the native
   IntelliJ plugin in `rasta-intellij/` connect editors to `jah serve` and `jah debug`.
   The `asdf-rasta/` plugin installs official release archives through asdf.
@@ -202,7 +204,7 @@ executables:
 
 | Archive | Contents |
 |---|---|
-| `rasta-<version>-<os>-<arch>.zip` | Native `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples with Rust FFI sources and host cdylib, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/rasta`, `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, docs, examples with Rust FFI sources and host cdylib, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
 | `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
 | `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package with LSP features and DAP debugging, installable with `code --install-extension` |
 | `rasta-intellij-<X.Y.Z>.zip` | IntelliJ IDEA plugin with syntax, LSP diagnostics/completion/hover/definition/semantic tokens, Run action, and native DAP debugging |
@@ -243,12 +245,13 @@ The Maven build writes fixed-name jars under each module's `target/` directory. 
 launchers in `bin/` find those jars relative to the checkout:
 
 ```sh
+bin/rasta version
 bin/jah version
 bin/rastac version
 ```
 
-To use `jah` and `rastac` from any directory, add the checkout's `bin/` directory to your
-`PATH`:
+To use `rasta`, `jah`, and `rastac` from any directory, add the checkout's `bin/` directory
+to your `PATH`:
 
 ```sh
 export PATH="/absolute/path/to/rasta/bin:$PATH"
@@ -258,6 +261,7 @@ Put that line in your shell profile (`~/.bashrc`, `~/.zshrc`, or equivalent) to 
 across sessions. Verify with:
 
 ```sh
+rasta version
 jah version
 rastac version
 ```
@@ -271,11 +275,12 @@ python3 scripts/smoke_native.py
 
 `scripts/build_native.py` resolves GraalVM from `GRAALVM_HOME`, the Java selected by
 `rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
-system and architecture, writing `jah`, `rastac`, and `rasta-lsp` under
-`build/native/<os>-<arch>/bin/`. The `bin/jah` and `bin/rastac` launchers prefer a built
-native executable automatically for fast startup; set `RASTA_USE_JVM=1` to force the JVM
-launcher and pass JVM options through `RASTA_JAVA_OPTS` or `JAVA`. Package the local
-platform archive into `dist/` with:
+system and architecture, writing `rasta`, `jah`, `rastac`, and `rasta-lsp` under
+`build/native/<os>-<arch>/bin/`. The `bin/rasta`, `bin/jah`, and `bin/rastac` launchers
+prefer a built native executable automatically for fast startup (native `rasta file.rasta`
+starts in about 2-4 ms versus about 0.4-0.55 s through the JVM fallback); set
+`RASTA_USE_JVM=1` to force the JVM launcher and pass JVM options through
+`RASTA_JAVA_OPTS` or `JAVA`. Package the local platform archive into `dist/` with:
 
 ```sh
 python3 scripts/package_dist.py vX.Y.Z dist
@@ -376,11 +381,14 @@ or use `scripts/install_asdf_plugin.sh`.
 Explore the tools after the build:
 
 ```sh
+rasta examples/hello.rasta           # run a source file directly
+rasta check examples/hello.rasta     # parse and type check
+rasta eval 'print(6 * 7)'            # evaluate source text
 jah run                              # run the Jahfile entry in the current directory
-jah run examples/roots.rasta         # run a source file
-rastac check examples/hello.rasta    # parse a source file
+jah run examples/roots.rasta         # run a source file through jah
+rastac check examples/hello.rasta    # compiler front-end check
 jah new myapp                        # create a KDL project
-jah run myapp                        # run the new project
+rasta run myapp                      # run the new project entry
 (cd myapp && jah build validate)  # validate through embedded Maven 4
 jah serve                            # start the LSP server on stdin/stdout
 jah release patch                    # prepare a semantic release (prompts before push)
@@ -389,6 +397,9 @@ jah release patch                    # prepare a semantic release (prompts befor
 Inside a Rasta project directory:
 
 ```sh
+rasta run                # run the Jahfile entry with the interpreter
+rasta check              # parse and type check the entry
+rasta test               # run tests
 jah run                  # run the Jahfile entry
 jah check                # parse the entry
 jah build                # run embedded Maven 4 on the KDL model
@@ -407,11 +418,12 @@ embedded model directly.
 | Module | Purpose | Artifact |
 |---|---|---|
 | `rasta-lang/` | [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/) language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
+| `rasta-cli/` | Primary `rasta` interpreter CLI | `rasta-cli/target/rasta.jar`, native `rasta` executable |
 | `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar`, native `rasta-lsp` executable |
 | `rasta-vscode/` | VS Code extension using the LSP server and DAP debugger | packaged `.vsix`, archive support files |
 | `rasta-intellij/` | IntelliJ IDEA plugin using platform LSP and DAP APIs | packaged `.zip`, archive support files |
 | `asdf-rasta/` | asdf plugin for installing Rasta releases | packaged `asdf-rasta-<version>.zip`, archive support files |
-| `rastac/` | Compiler front-end CLI | `rastac/target/rastac.jar`, native `rastac` executable |
+| `rastac/` | Compiler front-end CLI (`check`/`run`; bytecode backend later) | `rastac/target/rastac.jar`, native `rastac` executable |
 | `jah/` | Build tool CLI | `jah/target/jah.jar`, native `jah` executable |
 | `examples/` | Runnable programs, from small to substantial | — |
 | `doc/` | Reference and design notes | — |
@@ -537,6 +549,8 @@ Bootstrap v0 is alive and tested:
   connected to both VS Code and IntelliJ IDEA.
 - Standard-library examples for every module under `examples/stdlib/` and Ctrl-click
   definition navigation in the LSP server.
+- `rasta` interpreter command: direct file run, `run`, `check`, `test`, `eval`, `version`,
+  packaged as a native executable with millisecond startup alongside `jah` and `rastac`.
 - `rastac check` and `rastac run`.
 - [GitHub Actions](https://docs.github.com/en/actions) CI covering the Maven build, tests,
   example runs, extension syntax check, native executable builds on Linux, macOS, and
@@ -562,7 +576,7 @@ The living plan is [doc/roadmap.md](doc/roadmap.md). Immediate sequence:
 - [Errors](doc/errors.md) · [Dreads](doc/dreads.md) · [Patterns](doc/patterns.md)
 - [Enums](doc/enums.md) · [Unions](doc/unions.md) · [Traits and interfaces](doc/traits.md)
 - [Reflection](doc/reflection.md) · [Java FFI](doc/ffi.md) · [Rust FFI](doc/rust-ffi.md) · [Inference](doc/inference.md)
-- [jah](doc/jah.md) · [Release](doc/release.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
+- [`rasta`](doc/rasta.md) · [jah](doc/jah.md) · [Release](doc/release.md) · [LSP](doc/lsp.md) · [Engine](doc/engine.md)
 - [Performance](doc/performance.md)
 
 ## One love

@@ -25,9 +25,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from package_vsix import build_vsix
-NATIVE_TOOLS = ("jah", "rastac", "rasta-lsp")
+NATIVE_TOOLS = ("rasta", "jah", "rastac", "rasta-lsp")
 LIBRARY_JARS = (
     Path("rasta-lang/target/rasta-lang.jar"),
+    Path("rasta-cli/target/rasta.jar"),
     Path("rasta-lsp/target/rasta-lsp.jar"),
     Path("jah/target/jah.jar"),
     Path("rastac/target/rastac.jar"),

@@ -36,7 +36,8 @@ Blunt dictionary.
 | `ref` | Explicit mutable reference cell: `ref expr`, type `ref T`, methods `.get()`/`.set(v)`. Live; invariant and identity-compared. |
 | `?` | Foreign-call suffix adding `Err<RuntimeException>` to the call's error union. Design; docs/errors.md. |
 | KDL | Manifest syntax for `Jahfile`. Not XML. |
-| `rastac` | Compiler front-end CLI. Check/run now, bytecode later. |
+| `rasta` | Primary interpreter command: `rasta file.rasta`, `rasta run`, `rasta check`, `rasta test`, `rasta eval`. |
+| `rastac` | Compiler front-end CLI. Check/run now, bytecode backend later. |
 | `rasta-lsp` | Language server module. `jah serve`. |
 | `rasta-vscode` | VS Code extension module. Launches `jah serve` over LSP. |
 | `rasta-lang` | Truffle language library module. |

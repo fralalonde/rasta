@@ -60,7 +60,7 @@ public final class Rastac {
 
     private static void printUsage(PrintStream out) {
         out.println("""
-                rastac — Rasta compiler front-end (bootstrap)
+                rastac — Rasta compiler front-end (check/run; bytecode backend later)
 
                 usage:
                   rastac check <file.rasta>   parse and type check. No run.
@@ -68,7 +68,7 @@ public final class Rastac {
                   rastac version              show version
                   rastac help                 this
 
-                Roadmap: JVM bytecode. Blunt.""");
+                Primary source interpreter: rasta <file.rasta>. Roadmap: JVM bytecode. Blunt.""");
     }
 
     private static int cmdCheck(String[] args, PrintStream out, PrintStream err, Path cwd) {

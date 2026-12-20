@@ -27,9 +27,12 @@ jah serve
 ```
 
 `jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `fn main()`, it runs it.
-The source `bin/jah`/`bin/rastac` launchers prefer a built native executable under
-`build/native/<os>-<arch>/bin/` for fast startup, with `RASTA_USE_JVM=1` forcing the JVM
-launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM options or selecting the JVM binary.
+The primary interpreter command is `rasta` (`rasta file.rasta`, `rasta run`, `rasta check`,
+`rasta test`, `rasta eval`); see [rasta.md](rasta.md). The source `bin/rasta`, `bin/jah`,
+and `bin/rastac` launchers prefer a built native executable under
+`build/native/<os>-<arch>/bin/` for millisecond startup, with `RASTA_USE_JVM=1` forcing
+the JVM launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM options or selecting the JVM
+binary.
 
 `jah run` and `jah check` load the entry file and its explicit `use` imports from the entry
 source root (plus bundled `std` modules) as one module graph. `jah check` reports
@@ -52,9 +55,9 @@ completion, hover, and definitions. See [lsp.md](lsp.md).
 
 `jah release` mirrors the release script: local `major`/`minor`/`patch` with prompts,
 `version`/`list`, and noninteractive `ci major|minor|patch|prepare|publish|cleanup`.
-Releases publish one versioned `.zip` archive per platform (native `jah`, `rastac`, and
-`rasta-lsp` executables plus library jars, docs, examples, and extension files) to GitHub
-Releases through CI. See [release.md](release.md).
+Releases publish one versioned `.zip` archive per platform (native `rasta`, `jah`,
+`rastac`, and `rasta-lsp` executables plus library jars, docs, examples, and extension
+files) to GitHub Releases through CI. See [release.md](release.md).
 
 ## Jahfile — KDL
 
@@ -127,9 +130,9 @@ exception. Runtime build tool is Maven 4.
 
 ## Versionless artifacts
 
-Built jars have fixed names, no version: `rastac/target/rastac.jar`, `jah/target/jah.jar`,
-`rasta-lang/target/rasta-lang.jar`, `rasta-lsp/target/rasta-lsp.jar`. POMs carry placeholder
-`0.0.0-SNAPSHOT`.
+Built jars have fixed names, no version: `rasta-cli/target/rasta.jar`,
+`rastac/target/rastac.jar`, `jah/target/jah.jar`, `rasta-lang/target/rasta-lang.jar`,
+`rasta-lsp/target/rasta-lsp.jar`. POMs carry placeholder `0.0.0-SNAPSHOT`.
 
 Version comes from git tags via [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
 configured in `.mvn/extensions.xml` + `.mvn/maven-git-versioning-extension.xml`:
@@ -146,6 +149,7 @@ Release = tag. No version edits in POMs or Jahfiles. No version in artifact file
 | Module | Executable? | Notes |
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
+| `rasta-cli` | yes | Primary interpreter CLI (`rasta`): run/check/test/eval; native executable via `scripts/build_native.py`. |
 | `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah; also built as native `rasta-lsp`. |
 | `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve` and DAP to `jah debug`. |
 | `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.py`. |
