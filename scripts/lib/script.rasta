@@ -1,5 +1,6 @@
 // Shared helpers for the Rasta build/package scripts.
 use std.collections.{ List, cons, reverse };
+use std.text.{ split };
 
 pub fn die(message: Text) -> Never {
     writeErrLine(message);
@@ -384,5 +385,139 @@ pub fn optionalText(value: Text | (), fallback: Text) -> Text {
     match value {
         () => fallback,
         text => text,
+    }
+}
+
+pub struct JavaRuntime {
+    java: Path,
+    home: Path,
+    version: Text,
+    versionOutput: Text,
+    major: Int,
+}
+
+fn propertyValue(output: Text, name: Text) -> Text {
+    let lines = split(output, "\n");
+    let prefix = name + " = ";
+    mut remaining = lines;
+    while !listIsEmpty(remaining) {
+        let line = listHead(remaining).trim();
+        if line.startsWith(prefix) {
+            return line.substring(prefix.length, line.length).trim();
+        }
+        remaining = listTail(remaining);
+    }
+    ""
+}
+
+fn versionFromOutput(output: Text) -> Text {
+    let marker = " version \"";
+    let at = output.indexOf(marker);
+    if at < 0 {
+        return "";
+    }
+    let start = at + marker.length;
+    let rest = output.substring(start, output.length);
+    let end = rest.indexOf("\"");
+    if end < 0 {
+        return "";
+    }
+    rest.substring(0, end)
+}
+
+fn parseJavaMajor(version: Text) -> Int {
+    let text = if version.startsWith("1.") {
+        version.substring(2, version.length)
+    } else {
+        version
+    };
+    mut end = 0;
+    while end < text.length {
+        let c = text.charAt(end);
+        if c < "0" || c > "9" {
+            break;
+        }
+        end = end + 1;
+    }
+    if end == 0 {
+        return -1;
+    }
+    mut value = 0;
+    mut i = 0;
+    while i < end {
+        value = value * 10 + (text.charAt(i).bytes().get(0) - 48);
+        i = i + 1;
+    }
+    value
+}
+
+pub fn requireJava(prefix: Text, minimum: Int) -> JavaRuntime {
+    let javaPath = match which("java") {
+        () => die(prefix + ": no acceptable JDK found on PATH.\n"
+            + "Install JDK " + minimum + " or newer and make sure `java` is on PATH."),
+        found => found,
+    };
+    let result = command(javaPath.text())
+        .arg("-XshowSettings:properties")
+        .arg("-version")
+        .output();
+    let output = match result {
+        Err(_) => die(prefix + ": could not run " + javaPath.text()
+            + ". Check that it is an executable JDK " + minimum + " or newer."),
+        value => value,
+    };
+    if output.status != 0 {
+        die(prefix + ": `" + javaPath.text() + " -version` failed with exit code "
+            + output.status + ".");
+    }
+    let stderr = output.stderr.toTextLossy();
+    let stdout = output.stdout.toTextLossy();
+    let versionOutput = (if stderr.trim().length > 0 { stderr } else { stdout }).trim();
+    let propertyVersion = propertyValue(versionOutput, "java.version");
+    let version = if propertyVersion.length > 0 {
+        propertyVersion
+    } else {
+        versionFromOutput(versionOutput)
+    };
+    let major = parseJavaMajor(version);
+    if major < 0 {
+        die(prefix + ": could not determine the JDK version from `"
+            + javaPath.text() + " -version`:\n" + versionOutput);
+    }
+    let shown = if version.length > 0 { "Java " + version } else { "an unknown JDK" };
+    if major < minimum {
+        die(prefix + ": JDK " + minimum + " or newer is required on PATH (found "
+            + shown + " at " + javaPath.text() + ").\n"
+            + "Install JDK " + minimum + " or newer and make sure it is first on PATH.");
+    }
+    let javaHome = propertyValue(versionOutput, "java.home");
+    let home = if javaHome.length > 0 {
+        path(javaHome)
+    } else {
+        let resolved = match javaPath.real() {
+            Err(_) => javaPath,
+            value => value,
+        };
+        match resolved.parent() {
+            () => resolved,
+            bin => match bin.parent() {
+                () => bin,
+                parent => parent,
+            },
+        }
+    };
+    JavaRuntime {
+        java: javaPath,
+        home: home,
+        version: version,
+        versionOutput: versionOutput,
+        major: major,
+    }
+}
+
+pub fn requireTool(prefix: Text, name: Text, hint: Text) -> Path {
+    match which(name) {
+        () => die(prefix + ": " + name + " was not found on PATH.\n" + hint),
+        found => found,
     }
 }

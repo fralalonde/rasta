@@ -158,78 +158,67 @@ fn resolvePathOrSelf(pathValue: Path) -> Path {
     }
 }
 
-fn envNonEmpty(name: Text) -> Bool {
-    match getenv(name) {
-        () => false,
-        value => value.length > 0,
-    }
-}
-
-fn envPath(name: Text) -> Path {
-    match getenv(name) {
-        () => path(""),
-        value => path(value),
-    }
-}
-
-fn findRsdkJava(root: Path) -> Path | () {
-    let rsdkHome = if envNonEmpty("RSDK_HOME") {
-        envPath("RSDK_HOME")
-    } else {
-        homePath().join(".rsdk")
-    };
-    let candidates = cons(rsdkHome.join("bin").join("rsdk"),
-        cons(rsdkHome.join("bin").join("rsdk.exe"),
-            cons(rsdkHome.join("rsdk"), cons(rsdkHome.join("rsdk.exe"), List.Nil))));
-    let rsdk = findExistingPath(candidates);
-    match rsdk {
-        () => (),
-        commandPath => rsdkSelectedJava(commandPath, rsdkHome, root),
-    }
-}
-
-fn findExistingPath(candidates: List<Path>) -> Path | () {
-    mut remaining = candidates;
-    while !listIsEmpty(remaining) {
-        let candidate = listHead(remaining);
-        if candidate.isFile() {
-            return candidate;
-        }
-        remaining = listTail(remaining);
-    }
-    return ();
-}
-
-fn rsdkSelectedJava(commandPath: Path, rsdkHome: Path, root: Path) -> Path | () {
-    let out = runPlain(commandPath.text(), cons("current", cons("java", List.Nil)), root);
-    let stdout = out.stdout.toTextLossy();
-    let stderr = out.stderr.toTextLossy();
-    let selected = (if stdout.length > 0 { stdout } else { stderr }).trim();
-    if out.status == 0 && selected.lower().contains("graal") {
-        let java = rsdkHome.join("tools").join("java").join("current")
-            .join("bin").join("java" + exeSuffix());
-        return java;
-    }
-    return ();
-}
-
 fn javaCandidates(root: Path) -> List<(Text, Path)> {
-    let suffix = exeSuffix();
     mut candidates = List.Nil;
-    if envNonEmpty("RASTA_BENCH_JAVA") {
-        candidates = cons(("RASTA_BENCH_JAVA", envPath("RASTA_BENCH_JAVA")), candidates);
-    }
-    if envNonEmpty("GRAALVM_HOME") {
-        candidates = cons(("GRAALVM_HOME",
-            envPath("GRAALVM_HOME").join("bin").join("java" + suffix)), candidates);
-    }
-    candidates = addOptionalCandidate(candidates, findRsdkJava(root), "rsdk");
-    if envNonEmpty("JAVA_HOME") {
-        candidates = cons(("JAVA_HOME",
-            envPath("JAVA_HOME").join("bin").join("java" + suffix)), candidates);
-    }
+    candidates = addOverrideCandidate(candidates);
     candidates = addOptionalCandidate(candidates, which("java"), "PATH");
     reverseList(candidates)
+}
+
+fn addOverrideCandidate(candidates: List<(Text, Path)>)
+        -> List<(Text, Path)> {
+    match getenv("RASTA_BENCH_JAVA") {
+        () => candidates,
+        value => if value.length > 0 {
+            cons(("RASTA_BENCH_JAVA", path(value).expandUser()), candidates)
+        } else {
+            candidates
+        },
+    }
+}
+
+fn quotedVersion(text: Text) -> Text {
+    let marker = " version \"";
+    let at = text.indexOf(marker);
+    if at < 0 {
+        return "";
+    }
+    let rest = text.substring(at + marker.length, text.length);
+    let end = rest.indexOf("\"");
+    if end < 0 {
+        return "";
+    }
+    rest.substring(0, end)
+}
+
+fn javaMajor(text: Text) -> Int {
+    let version = quotedVersion(text);
+    if version.length == 0 {
+        return -1;
+    }
+    let body = if version.startsWith("1.") {
+        version.substring(2, version.length)
+    } else {
+        version
+    };
+    mut end = 0;
+    while end < body.length {
+        let c = body.charAt(end);
+        if c < "0" || c > "9" {
+            break;
+        }
+        end = end + 1;
+    }
+    if end == 0 {
+        return -1;
+    }
+    mut value = 0;
+    mut i = 0;
+    while i < end {
+        value = value * 10 + (body.charAt(i).bytes().get(0) - 48);
+        i = i + 1;
+    }
+    value
 }
 
 fn addOptionalCandidate(candidates: List<(Text, Path)>, value: Path | (),
@@ -244,9 +233,8 @@ fn findGraalvmJava(root: Path) -> (Path, Text) {
     let candidates = javaCandidates(root);
     let found = findGraalvmCandidate(candidates, root);
     match found {
-        () => die("bench: GraalVM with JVMCI was not found. Install it with rsdk:\n"
-            + "  rsdk install java 25.0.5.1-graal\n"
-            + "  rsdk default java 25.0.5.1-graal\n"
+        () => die("bench: no acceptable GraalVM JDK 25 or newer with JVMCI found on PATH.\n"
+            + "Install GraalVM JDK 25 or newer, put its bin directory on PATH, "
             + "or set RASTA_BENCH_JAVA to a GraalVM java binary."),
         result => result,
     }
@@ -266,7 +254,8 @@ fn findGraalvmCandidate(candidates: List<(Text, Path)>, root: Path)
             let stdout = versionOut.stdout.toTextLossy();
             let rawVersion = if stderr.length > 0 { stderr } else { stdout };
             let versionText = rawVersion.trim();
-            if versionOut.status == 0 && versionText.contains("GraalVM") {
+            if versionOut.status == 0 && versionText.contains("GraalVM")
+                    && javaMajor(versionText) >= 25 {
                 let check = runPlain(javaPath.text(),
                     cons("-XX:+UseJVMCICompiler", cons("-version", List.Nil)), root);
                 if check.status == 0 {
@@ -921,7 +910,8 @@ fn javacPath(javaPath: Path) -> Path {
         return sibling;
     }
     match which("javac") {
-        () => path("javac"),
+        () => die("bench: javac was not found on PATH.\n"
+            + "Use a full GraalVM JDK 25 or newer installation on PATH."),
         found => found,
     }
 }

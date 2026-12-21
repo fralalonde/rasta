@@ -208,8 +208,7 @@ RastaRootNode
 - `scripts/install.sh`, `scripts/install.ps1`, `scripts/install-dev.sh`, and
   `scripts/install-dev.ps1`: versioned release
   installers and the local `dev` deploy script. Installs live under
-  `~/.rsdk/tools/rasta/<version>` with `current`/`default` links for rsdk toolchain
-  visibility.
+  `~/.rasta/<version>` with `current`/`default` links.
 
 ## jah
 

@@ -11,11 +11,10 @@ $ErrorActionPreference = 'Stop'
 
 # PowerShell release installer for Windows (also works with pwsh on other
 # platforms for testing). Each version is installed into its own directory
-# below the rasta tool home (default %USERPROFILE%\.rsdk\tools\rasta) so
-# multiple versions live side by side and rsdk sees Rasta as a toolchain.
+# below the rasta tool home (default %USERPROFILE%\.rasta) so multiple versions
+# live side by side.
 $repository = if ($env:RASTA_REPOSITORY) { $env:RASTA_REPOSITORY } else { 'fralalonde/rasta' }
-$rsdkHome = if ($env:RSDK_HOME) { $env:RSDK_HOME } else { Join-Path $HOME '.rsdk' }
-$rastaHome = if ($env:RASTA_HOME) { $env:RASTA_HOME } else { Join-Path (Join-Path $rsdkHome 'tools') 'rasta' }
+$rastaHome = if ($env:RASTA_HOME) { $env:RASTA_HOME } else { Join-Path $HOME '.rasta' }
 
 $isWindowsHost = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop')
 if ($isWindowsHost) {

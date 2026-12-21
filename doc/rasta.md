@@ -83,5 +83,7 @@ bin/rasta scripts/smoke_native.rasta
 ```
 
 Set `RASTA_USE_JVM=1` to force the JVM launcher or `RASTA_JAVA_OPTS`/`JAVA` to select JVM
-options/binary. Release installs already contain the native `bin/rasta` and companion
-tools, so installed `rasta file.rasta` starts in milliseconds.
+options/binary. When falling back to jar execution, `bin/rasta` and `bin/jah` check that
+`java` on `PATH` (or `JAVA`) is JDK 25 or newer and fail with installation guidance when
+it is missing or too old. Release installs already contain the native `bin/rasta` and
+companion tools, so installed `rasta file.rasta` starts in milliseconds.

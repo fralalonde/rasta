@@ -143,12 +143,12 @@ jobs:
         run: |
           HOME="$(mktemp -d)"
           export HOME
-          unset RSDK_HOME RASTA_HOME
+          unset RASTA_HOME
           ARCHIVE="$(ls dist/rasta-v*.zip | head -n1)"
           sh scripts/install.sh --version "$VERSION" --archive "$ARCHIVE" --no-modify-shell
-          "$HOME/.rsdk/tools/rasta/current/bin/jah" version
-          "$HOME/.rsdk/tools/rasta/current/bin/rasta" version
-          "$HOME/.rsdk/tools/rasta/current/bin/rasta" examples/hello.rasta
+          "$HOME/.rasta/current/bin/jah" version
+          "$HOME/.rasta/current/bin/rasta" version
+          "$HOME/.rasta/current/bin/rasta" examples/hello.rasta
 
       - name: Smoke asdf plugin
         env:

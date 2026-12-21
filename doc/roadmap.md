@@ -43,7 +43,7 @@ pattern typing, and located expected/got diagnostics.
 - [x] Exhaustiveness and unreachable-arm diagnostics for closed subjects (`Bool`, `()`,
   enums, declared unions, structs, tuples, `Err`). Open subjects (`Int`, `Text`,
   untyped parameters, `Dynamic`) keep runtime fallback.
-- [x] Validated release/development installers and rsdk-compatible version directories
+- [x] Validated release/development installers and versioned tool directories
 - [x] Generic type declarations: optional `<T, ...>` parameters on `struct` and `union`
   (`union Option<T> { Some(T), None }`, `struct Box<T> { value: T }`, recursive
   `union List<T> { Nil, Cons(T, List<T>) }`), parameter template resolution, arity checks,

@@ -37,7 +37,7 @@ After extracting a platform archive, install the copy inside your Rasta version 
 for example:
 
 ```sh
-code --install-extension ~/.rsdk/tools/rasta/vX.Y.Z/rasta-vscode-X.Y.Z.vsix
+code --install-extension ~/.rasta/vX.Y.Z/rasta-vscode-X.Y.Z.vsix
 ```
 
 The [VS Code Command Palette](https://code.visualstudio.com/docs/getstarted/userinterface#_command-palette)

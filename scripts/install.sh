@@ -3,13 +3,12 @@ set -eu
 
 # POSIX-sh compatible release installer because the documented invocation is
 # `curl -fsSL .../install.sh | sh`. Each release is installed into its own
-# version directory below the rasta tool home (default ~/.rsdk/tools/rasta)
-# so multiple versions can sit side by side. Reinstalling a version replaces
-# that version's directory and leaves other versions untouched.
+# version directory below the rasta tool home (default ~/.rasta) so multiple
+# versions can sit side by side. Reinstalling a version replaces that version's
+# directory and leaves other versions untouched.
 
 REPOSITORY="${RASTA_REPOSITORY:-fralalonde/rasta}"
-RSDK_HOME="${RSDK_HOME:-$HOME/.rsdk}"
-RASTA_HOME="${RASTA_HOME:-$RSDK_HOME/tools/rasta}"
+RASTA_HOME="${RASTA_HOME:-$HOME/.rasta}"
 LEGACY_ROOT="${RASTA_LEGACY_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}}"
 VERSION="${RASTA_VERSION:-}"
 ARCHIVE="${RASTA_ARCHIVE:-}"
@@ -25,12 +24,11 @@ Usage: install.sh [--version VERSION] [--archive PATH] [--yes]
 
 Installs the latest Rasta release (or --version VERSION) for this platform.
 Each version lives in its own directory under $RASTA_HOME (default
-$RSDK_HOME/tools/rasta, so rsdk sees it alongside other toolchains).
-Reinstalling an existing version replaces its files. `current` points at the
-installed version unless --no-activate is given.
+$HOME/.rasta). Reinstalling an existing version replaces its files. `current`
+points at the installed version unless --no-activate is given.
 
 Environment: RASTA_VERSION, RASTA_DOWNLOAD_BASE_URL, RASTA_REPOSITORY,
-RASTA_HOME, RSDK_HOME, RASTA_ARCHIVE.
+RASTA_HOME, RASTA_ARCHIVE.
 EOF
 }
 

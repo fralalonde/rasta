@@ -20,10 +20,9 @@ irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1 | i
 ```
 
 The installer downloads the archive for your platform, verifies `SHA256SUMS`, installs it
-under `${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/<version>`, points `current`
-at that version, and adds the stable `current/bin` directory to your shell profile. The
-same layout is recognized by [rsdk](https://github.com/fralalonde/rsdk). Restart your
-shell or open a new terminal after installing.
+under `${RASTA_HOME:-$HOME/.rasta}/<version>`, points `current` at that version, and adds
+the stable `current/bin` directory to your shell profile. No version manager is required.
+Restart your shell or open a new terminal after installing.
 
 Verify the installation:
 

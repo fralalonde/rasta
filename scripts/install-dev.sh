@@ -6,15 +6,42 @@ set -eu
 #   ./scripts/install-dev.sh [--skip-build] [--no-activate]
 #
 # The deploy uses the same versioned layout as release installs:
-#   ${RSDK_HOME:-$HOME/.rsdk}/tools/rasta/dev
-# so the rsdk toolchain manager sees `dev` as a one-off release alongside
-# tagged versions (for example `rsdk installed rasta` / `rsdk use rasta dev`).
+#   ${RASTA_HOME:-$HOME/.rasta}/dev
+# alongside tagged releases.
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 DEV_VERSION="${RASTA_DEV_VERSION:-dev}"
 SKIP_BUILD=no
 INSTALL_ARGS=""
 RASTA="$ROOT/bin/rasta"
+
+JAVA_BIN="${JAVA:-java}"
+if ! command -v "$JAVA_BIN" >/dev/null 2>&1; then
+  echo "install-dev: no acceptable JDK found on PATH." >&2
+  echo "Install JDK 25 or newer and make sure java is on PATH." >&2
+  exit 1
+fi
+if ! JAVA_VERSION_OUTPUT="$("$JAVA_BIN" -version 2>&1)"; then
+  echo "install-dev: could not run Java from '$JAVA_BIN'." >&2
+  exit 1
+fi
+case "$JAVA_VERSION_OUTPUT" in
+  *'"'*'"'*) ;;
+  *) echo "install-dev: could not determine the Java version from '$JAVA_BIN -version'." >&2; exit 1 ;;
+esac
+JAVA_VERSION_TAIL="${JAVA_VERSION_OUTPUT#*\"}"
+JAVA_VERSION="${JAVA_VERSION_TAIL%%\"*}"
+case "$JAVA_VERSION" in
+  1.*) JAVA_MAJOR="${JAVA_VERSION#1.}"; JAVA_MAJOR="${JAVA_MAJOR%%.*}" ;;
+  *) JAVA_MAJOR="${JAVA_VERSION%%[!0-9]*}" ;;
+esac
+case "$JAVA_MAJOR" in
+  ''|*[!0-9]*) echo "install-dev: could not determine the Java version from '$JAVA_BIN -version'." >&2; exit 1 ;;
+esac
+if [ "$JAVA_MAJOR" -lt 25 ]; then
+  echo "install-dev: JDK 25 or newer is required on PATH (found Java $JAVA_VERSION at $JAVA_BIN)." >&2
+  exit 1
+fi
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -26,7 +53,7 @@ Usage: scripts/install-dev.sh [--skip-build] [--no-activate]
 
 Builds native Rasta executables from this git checkout and deploys them into
 the dedicated `dev` version directory next to regular release installs under
-${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/dev.
+${RASTA_HOME:-$HOME/.rasta}/dev.
 
 --skip-build   reuse existing Maven/native build artifacts
 --no-activate  keep the current symlink on its existing version
@@ -62,6 +89,11 @@ cd "$ROOT"
 
 if [ "$SKIP_BUILD" != yes ]; then
   if [ ! -f "$ROOT/rasta-cli/target/rasta.jar" ] && [ ! -x "$ROOT/build/native/${platform}/bin/rasta" ]; then
+    if ! command -v mvn >/dev/null 2>&1; then
+      echo "install-dev: Maven (mvn) was not found on PATH." >&2
+      echo "Install Maven 3.9 or newer and make sure mvn is on PATH." >&2
+      exit 1
+    fi
     mvn -B -ntp -DskipTests package
   fi
   printf 'Building native Rasta for local development...\n'
@@ -88,4 +120,4 @@ fi
 sh "$ROOT/scripts/install.sh" --version "$DEV_VERSION" --archive "$archive" --no-modify-shell $INSTALL_ARGS
 
 printf 'Local development release %s is ready under %s.\n' "$DEV_VERSION" \
-  "${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/$DEV_VERSION"
+  "${RASTA_HOME:-$HOME/.rasta}/$DEV_VERSION"

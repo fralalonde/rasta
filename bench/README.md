@@ -7,11 +7,10 @@ prints a Markdown report.
 
 ## Run
 
-Build the toolchain once with GraalVM installed through `rsdk`, then run the comparison:
+Install GraalVM JDK 25 or newer, put its `bin` directory on `PATH`, build the toolchain
+once with Maven, then run the comparison:
 
 ```sh
-rsdk install java 25.0.5.1-graal
-rsdk default java 25.0.5.1-graal
 mvn -q package
 bin/rasta bench/run_bench.rasta --output bench/results.md
 ```
@@ -25,10 +24,10 @@ bin/rasta bench/run_bench.rasta --bench dread_spawn --bench dread_message --benc
 bin/rasta bench/run_bench.rasta --output bench/results.md
 ```
 
-The script resolves GraalVM from `RASTA_BENCH_JAVA`, `GRAALVM_HOME`, the Java selected
-by `rsdk`, `JAVA_HOME`, or `java` on `PATH`. It requires GraalVM/JVMCI and runs both
-sides with `-XX:+UseJVMCICompiler`. Rasta uses the optimizing `truffle-runtime` provider
-and `bin/jah` with `RASTA_USE_JVM=1`, so the JVM benchmark path stays on GraalVM/JVMCI
+The script uses `RASTA_BENCH_JAVA` when set, otherwise `java` from `PATH`, and verifies
+that it is GraalVM JDK 25 or newer with JVMCI. It runs both sides with
+`-XX:+UseJVMCICompiler`. Rasta uses the optimizing `truffle-runtime` provider and
+`bin/jah` with `RASTA_USE_JVM=1`, so the JVM benchmark path stays on GraalVM/JVMCI
 instead of taking the local native launcher shortcut.
 On Windows the runner resolves `java.exe`/`javac.exe` and invokes `jah.jar` with the
 same JVM flags directly, since `bin/jah` is a POSIX shell script. It prints a progress

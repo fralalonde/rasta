@@ -194,7 +194,7 @@ Each executable gets a module and a launcher in `bin/` for source checkouts. Add
 executable = new module + `bin/` launcher + entry in `scripts/build_native.rasta`. `mvn -q
 package` builds all jars; `mvn test` runs all tests. `bin/rasta scripts/build_native.rasta`
 builds native executables for the host platform into `build/native/<os>-<arch>/bin/`
-using GraalVM installed with `rsdk` (or `GRAALVM_HOME`/`JAVA_HOME`).
+using a GraalVM JDK 25 or newer with `native-image` on `PATH` (plus `javac` and `mvn`).
 
 ## Roadmap
 

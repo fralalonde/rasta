@@ -172,8 +172,8 @@ Native executables are the fast path. Release installs and local development ins
 contain native `rasta`, `jah`, and `rasta-lsp`, so `rasta hello.rasta` starts
 in a few milliseconds. From a source checkout, the `bin/` launchers can use native
 executables under `build/native/<os>-<arch>/bin/` when built, and otherwise run jars on
-the JVM. Set `RASTA_USE_JVM=1` to force the JVM launcher, `RASTA_JAVA_OPTS` to pass JVM
-options, or `JAVA` to choose the Java executable.
+the JVM after checking that `java` on `PATH` (or `JAVA`) is JDK 25 or newer. Set
+`RASTA_USE_JVM=1` to force the JVM launcher or `RASTA_JAVA_OPTS` to pass JVM options.
 
 ## Versioning
 

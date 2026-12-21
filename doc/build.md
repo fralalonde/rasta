@@ -8,16 +8,16 @@ published artifacts and CI pipeline are documented in [release.md](release.md).
 
 ## Requirements
 
-- [JDK 25](https://openjdk.org/projects/jdk/25/) or newer.
-- [Maven](https://maven.apache.org/) 3.9 or newer for the bootstrap build.
-- [GraalVM](https://www.graalvm.org/) with
-  [`native-image`](https://www.graalvm.org/latest/reference-manual/native-image/) for
-  native executables, installed through [rsdk](https://github.com/fralalonde/rsdk):
+- [JDK 25](https://openjdk.org/projects/jdk/25/) or newer with `java` and `javac` on
+  `PATH`.
+- [Maven](https://maven.apache.org/) 3.9 or newer on `PATH` for the bootstrap build.
+- For native executables, [GraalVM](https://www.graalvm.org/) JDK 25 or newer with
+  [`native-image`](https://www.graalvm.org/latest/reference-manual/native-image/),
+  `java`, `javac`, and `mvn` on `PATH`.
 
-  ```sh
-  rsdk install java 25.0.5.1-graal
-  rsdk default java 25.0.5.1-graal
-  ```
+Rasta does not require or invoke a version manager. Its launch scripts and build scripts
+check the JDK on `PATH` and exit with a clear message when it is missing or older than
+JDK 25.
 
 ## Bootstrap build
 
@@ -66,9 +66,10 @@ jah version
 
 `bin/rasta` and `bin/jah` prefer a built native executable under
 `build/native/<os>-<arch>/bin/` automatically. Set `RASTA_USE_JVM=1` to force the JVM
-launcher and pass JVM options through `RASTA_JAVA_OPTS` or select the Java binary with
-`JAVA`. Native `rasta file.rasta` starts in about 2–4 ms versus about 0.4–0.55 s through
-the JVM fallback.
+launcher and pass JVM options through `RASTA_JAVA_OPTS`; the JVM launcher uses `java`
+from `PATH` (or `JAVA` when set) and verifies it is JDK 25 or newer before starting.
+Native `rasta file.rasta` starts in about 2–4 ms versus about 0.4–0.55 s through the JVM
+fallback.
 
 ## Local development install
 
@@ -86,14 +87,14 @@ On Windows PowerShell:
 ```
 
 This builds the native executables, packages the working tree, replaces the existing
-`dev` version directory, refreshes `current`, and appears as `rasta dev` through the
-toolchain manager alongside tagged versions. `--skip-build` reuses existing Maven and
-native artifacts; `--no-activate` keeps `current` on its present version.
+`dev` version directory, refreshes `current`, and sits alongside tagged versions.
+`--skip-build` reuses existing Maven and native artifacts; `--no-activate` keeps
+`current` on its present version.
 
 Development versions live under the same versioned layout as releases:
 
 ```text
-${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/dev
+${RASTA_HOME:-$HOME/.rasta}/dev
 ```
 
 ## Native executables
@@ -105,10 +106,12 @@ bin/rasta scripts/build_native.rasta
 bin/rasta scripts/smoke_native.rasta
 ```
 
-`scripts/build_native.rasta` resolves GraalVM from `GRAALVM_HOME`, the Java selected by
-`rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
-system and architecture and write `rasta`, `jah`, and `rasta-lsp` (`.exe` on
-Windows) under `build/native/<os>-<arch>/bin/`. Native Image links against the host
+`scripts/build_native.rasta` checks the tools on `PATH`: `java` must be a GraalVM JDK 25
+or newer, and `native-image`, `javac`, and (unless `--skip-maven`) `mvn` must be
+available. It prints clear installation guidance and exits nonzero when a required tool
+is missing or the JDK is unacceptable. No version manager is consulted. Local builds
+target the host operating system and architecture and write `rasta`, `jah`, and
+`rasta-lsp` (`.exe` on Windows) under `build/native/<os>-<arch>/bin/`. Native Image links against the host
 toolchain, so CI builds each platform on its own runner. The build uses the unshaded
 runtime classpath, initializes the generated Truffle language provider at build time, and
 carries reachability metadata under each module's `META-INF/native-image/`.

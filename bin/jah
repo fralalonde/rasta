@@ -14,6 +14,43 @@ if [ "${RASTA_USE_JVM:-0}" != "1" ]; then
     fi
   done
 fi
+JAVA_BIN="${JAVA:-java}"
+if ! command -v "$JAVA_BIN" >/dev/null 2>&1; then
+  echo "jah: no acceptable JDK found on PATH." >&2
+  echo "Install JDK 25 or newer and make sure java is on PATH." >&2
+  exit 1
+fi
+if ! JAVA_VERSION_OUTPUT="$("$JAVA_BIN" -version 2>&1)"; then
+  echo "jah: could not run Java from '$JAVA_BIN'." >&2
+  echo "Install JDK 25 or newer and make sure java is on PATH." >&2
+  exit 1
+fi
+case "$JAVA_VERSION_OUTPUT" in
+  *'"'*'"'*) ;;
+  *)
+    echo "jah: could not determine the Java version from '$JAVA_BIN -version'." >&2
+    echo "Install JDK 25 or newer and make sure java is on PATH." >&2
+    exit 1
+    ;;
+esac
+JAVA_VERSION_TAIL="${JAVA_VERSION_OUTPUT#*\"}"
+JAVA_VERSION="${JAVA_VERSION_TAIL%%\"*}"
+case "$JAVA_VERSION" in
+  1.*) JAVA_MAJOR="${JAVA_VERSION#1.}"; JAVA_MAJOR="${JAVA_MAJOR%%.*}" ;;
+  *) JAVA_MAJOR="${JAVA_VERSION%%[!0-9]*}" ;;
+esac
+case "$JAVA_MAJOR" in
+  ''|*[!0-9]*)
+    echo "jah: could not determine the Java version from '$JAVA_BIN -version'." >&2
+    echo "Install JDK 25 or newer and make sure java is on PATH." >&2
+    exit 1
+    ;;
+esac
+if [ "$JAVA_MAJOR" -lt 25 ]; then
+  echo "jah: JDK 25 or newer is required on PATH (found Java ${JAVA_VERSION:-unknown} at $JAVA_BIN)." >&2
+  echo "Install JDK 25 or newer and make sure it is first on PATH." >&2
+  exit 1
+fi
 if [ -f "$DIR/jah/target/jah.jar" ]; then
   JAR="$DIR/jah/target/jah.jar"
 elif [ -f "$DIR/lib/jah.jar" ]; then
@@ -23,4 +60,4 @@ else
   exit 1
 fi
 # shellcheck disable=SC2086
-exec "${JAVA:-java}" ${RASTA_JAVA_OPTS:-} --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"
+exec "$JAVA_BIN" ${RASTA_JAVA_OPTS:-} --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -jar "$JAR" "$@"

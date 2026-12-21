@@ -88,13 +88,11 @@ irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1 | i
 ```
 
 Both installers download the platform archive and `SHA256SUMS`, verify the checksum,
-and install into a per-version directory under `${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/<version>`.
+and install into a per-version directory under `${RASTA_HOME:-$HOME/.rasta}/<version>`.
 Reinstalling an existing version replaces that version's files; other versions remain.
 The installer updates the `current`/`default` links and configures the shell profile
 (`bash`, `zsh`, `fish`, `nushell`, or PowerShell) with the stable `current/bin` path.
-The versioned layout matches rsdk tool directories, so rsdk toolchain listings see each
-Rasta release alongside its other tools. Open a new shell after installing, then verify
-the tools:
+Open a new shell after installing, then verify the tools:
 
 ```sh
 rasta version

@@ -39,6 +39,11 @@ Bootstrap v0 is alive and tested:
   newline, and blank-line limits; overrides come from per-module `.jahfmt`/`Jahfile`
   config and inline `// jahfmt:` directives (including `off`/`on`). Comments, literals,
   and shebangs are preserved, and formatting is idempotent.
+- Release installs default to `~/.rasta/<version>` with `current`/`default` links; no
+  version manager is required. `bin/rasta`, `bin/jah`, native/IntelliJ build scripts,
+  and the benchmark runner use the JDK/GraalVM and Maven tools on `PATH` and fail with
+  clear guidance when the JDK is missing, too old, or not GraalVM where JVMCI/native-image
+  is required.
 - Maven and IntelliJ plugin compilation promote javac lint warnings to errors
   (`-Xlint:all -Werror`, excluding unclaimed Truffle annotation processing warnings); only
   targeted unavoidable compatibility warnings are suppressed.

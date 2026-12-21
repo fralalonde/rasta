@@ -12,6 +12,18 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $devVersion = if ($env:RASTA_DEV_VERSION) { $env:RASTA_DEV_VERSION } else { 'dev' }
 $java = if ($env:JAVA) { $env:JAVA } else { 'java' }
+if (-not (Get-Command $java -ErrorAction SilentlyContinue)) {
+    throw "Java was not found on PATH. Install JDK 25 or newer and make sure java is on PATH."
+}
+$javaVersionOutput = (& $java -version 2>&1 | Out-String)
+if ($javaVersionOutput -notmatch 'version "(?<version>[^"]+)"') {
+    throw "Could not determine the Java version from '$java -version'. Install JDK 25 or newer on PATH."
+}
+$javaVersion = $Matches['version']
+$javaMajor = if ($javaVersion -match '^1\.(?<major>[0-9]+)') { $Matches['major'] } else { ($javaVersion -replace '^([0-9]+).*$', '$1') }
+if ($javaMajor -notmatch '^[0-9]+$' -or [int]$javaMajor -lt 25) {
+    throw "JDK 25 or newer is required on PATH (found Java $javaVersion at $java)."
+}
 $rastaJar = Join-Path $root 'rasta-cli\target\rasta.jar'
 
 $isWindowsHost = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop')
@@ -28,6 +40,9 @@ $platform = "$osName-$arch"
 
 if (-not (Test-Path -LiteralPath $rastaJar)) {
     if ($SkipBuild) { throw 'missing rasta-cli/target/rasta.jar; run without -SkipBuild' }
+    if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
+        throw 'Maven (mvn) was not found on PATH. Install Maven 3.9 or newer and make sure mvn is on PATH.'
+    }
     & mvn -B -ntp -DskipTests package
     if ($LASTEXITCODE -ne 0) { throw 'Maven bootstrap build failed' }
 }

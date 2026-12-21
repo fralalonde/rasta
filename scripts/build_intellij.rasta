@@ -6,6 +6,7 @@ use lib.script.{
     rootDir, die, parseVersionOutdir, packageVersion,
     sortedWalk, listPaths, pathFileName, fileExtension, xmlEscape,
     listIsEmpty, listHead, listTail, reverseList, appendList,
+    requireJava, requireTool,
 };
 
 fn matchingChildren(parent: Path, prefix: Text) -> List<Path> {
@@ -279,6 +280,11 @@ fn buildPlugin(version: Text, outdir: Path) -> Path {
     let root = rootDir();
     let pluginDir = root.join("rasta-intellij");
     let pluginName = "rasta-intellij";
+    requireJava("build-intellij", 25);
+    let javac = requireTool("build-intellij", "javac",
+        "Use a full JDK 25 or newer installation on PATH.");
+    let jarTool = requireTool("build-intellij", "jar",
+        "Use a full JDK 25 or newer installation on PATH.");
     let sdk = findSdk();
     outdir.createDirs()!;
     let output = outdir.join(pluginName + "-" + packageVersion(version) + ".zip");
@@ -310,7 +316,7 @@ fn buildPlugin(version: Text, outdir: Path) -> Path {
                     cons("-cp", cons(sdkClasspath(sdk),
                         cons("-d", cons(classes.text(), List.Nil)))))))))));
     let javacArgs = appendList(javacOptions, sourceArgs(sources, List.Nil));
-    let javacStatus = runStatus(addArgs(command("javac"), javacArgs));
+    let javacStatus = runStatus(addArgs(command(javac.text()), javacArgs));
     if javacStatus != 0 {
         build.removeTree()!;
         die("build-intellij: javac failed");
@@ -319,7 +325,7 @@ fn buildPlugin(version: Text, outdir: Path) -> Path {
     let jarArgs = cons("--create", cons("--file",
         cons(jarPath.text(), cons("-C", cons(classes.text(),
             cons(".", cons("-C", cons(resources.text(), cons(".", List.Nil)))))))));
-    let jarStatus = runStatus(addArgs(command("jar"), jarArgs));
+    let jarStatus = runStatus(addArgs(command(jarTool.text()), jarArgs));
     if jarStatus != 0 {
         build.removeTree()!;
         die("build-intellij: jar failed");
