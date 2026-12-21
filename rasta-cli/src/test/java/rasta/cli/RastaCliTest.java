@@ -3,7 +3,9 @@ package rasta.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,12 +22,17 @@ class RastaCliTest {
     }
 
     private Result run(String... args) {
+        return run("", false, args);
+    }
+
+    private Result run(String stdin, boolean interactive, String... args) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        int code = RastaCli.run(args,
+        InputStream in = new ByteArrayInputStream(stdin.getBytes(StandardCharsets.UTF_8));
+        int code = RastaCli.run(args, in,
                 new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8),
-                dir);
+                dir, interactive);
         return new Result(code,
                 out.toString(StandardCharsets.UTF_8).replace("\r\n", "\n").trim(),
                 err.toString(StandardCharsets.UTF_8).replace("\r\n", "\n").trim());
@@ -38,11 +45,27 @@ class RastaCliTest {
     }
 
     @Test
-    void runsDirectFilesOnly() throws Exception {
+    void runsFilesAndCommandText() throws Exception {
         write("hello.rasta", "print(\"one love\");\n");
         Result direct = run("hello.rasta");
         assertEquals(0, direct.code(), direct.err());
         assertEquals("one love", direct.out());
+
+        Result shortFlag = run("-c", "print(6 * 7)");
+        assertEquals(0, shortFlag.code(), shortFlag.err());
+        assertEquals("42", shortFlag.out());
+
+        Result longFlag = run("--command", "print(6 * 7)");
+        assertEquals(0, longFlag.code(), longFlag.err());
+        assertEquals("42", longFlag.out());
+
+        Result inlineFlag = run("--command=print(6 * 7)");
+        assertEquals(0, inlineFlag.code(), inlineFlag.err());
+        assertEquals("42", inlineFlag.out());
+
+        Result missing = run("--command");
+        assertEquals(2, missing.code());
+        assertTrue(missing.err().contains("wants one source string"), missing.err());
 
         write("args.rasta", "print(\"args\");\n");
         Result extra = run("args.rasta", "extra");
@@ -68,18 +91,54 @@ class RastaCliTest {
     }
 
     @Test
-    void doesNotOwnProjectOrManagementCommands() throws Exception {
-        write("Jahfile", "project { name \"demo\" entry \"src/main.rasta\" }\n");
-        write("src/main.rasta", "fn main() { print(\"from project\"); }\n");
+    void pipedStdinRunsSourceAndPrintsResult() {
+        Result printed = run("print(\"piped\");\n", false);
+        assertEquals(0, printed.code(), printed.err());
+        assertEquals("piped", printed.out());
 
-        Result bare = run();
-        assertEquals(0, bare.code());
-        assertTrue(bare.out().contains("rasta <file.rasta>"), bare.out());
-        assertTrue(!bare.out().contains("from project"), bare.out());
+        Result expression = run("6 * 7\n", false);
+        assertEquals(0, expression.code(), expression.err());
+        assertEquals("42", expression.out());
 
-        Result check = run("check", "src/main.rasta");
-        assertEquals(2, check.code());
-        assertTrue(check.err().contains("expected one source file"), check.err());
+        Result program = run("""
+                fn double(n) { n * 2 }
+                fn main() {
+                    print(double(21));
+                }
+                """, false);
+        assertEquals(0, program.code(), program.err());
+        assertEquals("42", program.out());
+
+        Result syntax = run("let x = ;\n", false);
+        assertEquals(1, syntax.code());
+        assertTrue(syntax.err().contains("error: "), syntax.err());
+    }
+
+    @Test
+    void replPromptsAndKeepsDeclarations() {
+        Result repl = run("""
+                let x = 2;
+                print(x + 3);
+                fn add(a, b) { a + b }
+                add(20, 22)
+                """, true);
+        assertEquals(0, repl.code(), repl.err());
+        assertTrue(repl.out().contains("rasta> "), repl.out());
+        assertTrue(repl.out().contains("5"), repl.out());
+        assertTrue(repl.out().contains("42"), repl.out());
+    }
+
+    @Test
+    void replAccumulatesMultilineDeclarations() {
+        Result repl = run("""
+                fn square(n) {
+                    n * n
+                }
+                print(square(6));
+                """, true);
+        assertEquals(0, repl.code(), repl.err());
+        assertTrue(repl.out().contains("...> "), repl.out());
+        assertTrue(repl.out().contains("36"), repl.out());
     }
 
     @Test
@@ -87,6 +146,8 @@ class RastaCliTest {
         Result help = run("help");
         assertEquals(0, help.code());
         assertTrue(help.out().contains("rasta <file.rasta>"), help.out());
+        assertTrue(help.out().contains("-c, --command <code>"), help.out());
+        assertTrue(help.out().contains("start REPL on stdin"), help.out());
         assertTrue(help.out().contains("`jah` provides"), help.out());
         Result version = run("version");
         assertEquals(0, version.code());

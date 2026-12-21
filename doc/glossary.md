@@ -7,7 +7,7 @@ Blunt dictionary.
 | Rasta | The language. Truffle engine. |
 | Irie | Good. `jah check` success says `irie`. |
 | Jah | Honor and respect. Build tool is lowercase `jah`. |
-| `jah` | Project and build tool: run, check, test, eval, new, build, serve, debug, release. Maven 4 inside, KDL outside. |
+| `jah` | Project and build tool: run, check, test, new, build, serve, debug, release. Maven 4 inside, KDL outside. |
 | `dread` / dreads | Structured concurrency scope/tasks on virtual threads. |
 | `spawn` | One child task inside `dread`. Joins before dread exits. |
 | `panic` | Unwind to the thread/dread default handler. `panic("reason")`. Defects and unchecked host throwables. |
@@ -36,7 +36,7 @@ Blunt dictionary.
 | `ref` | Explicit mutable reference cell: `ref expr`, type `ref T`, methods `.get()`/`.set(v)`. Live; invariant and identity-compared. |
 | `?` | Foreign-call suffix adding `Err<RuntimeException>` to the call's error union. Design; docs/errors.md. |
 | KDL | Manifest syntax for `Jahfile`. Not XML. |
-| `rasta` | Language interpreter: `rasta file.rasta`, `rasta version`, `rasta help`. |
+| `rasta` | Language interpreter: files, `-c`/`--command` text, stdin REPL, `version`, `help`. |
 | `rasta-lsp` | Language server module. `jah serve`. |
 | `rasta-vscode` | VS Code extension module. Launches `jah serve` over LSP. |
 | `rasta-lang` | Truffle language library module. |

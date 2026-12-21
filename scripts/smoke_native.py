@@ -118,8 +118,12 @@ def main() -> int:
         raise SystemExit("smoke-native: jah version failed")
     if run([str(jah), "check", str(ROOT / "examples" / "hello.rasta")]).strip() != "irie: hello.rasta":
         raise SystemExit("smoke-native: jah check failed")
-    if run([str(jah), "eval", "print(6 * 7)"]).strip() != "42":
-        raise SystemExit("smoke-native: jah eval failed")
+    if run([str(rasta), "-c", "print(6 * 7)"]).strip() != "42":
+        raise SystemExit("smoke-native: rasta -c failed")
+    if run([str(rasta), "--command", "print(6 * 8)"]).strip() != "48":
+        raise SystemExit("smoke-native: rasta --command failed")
+    if run([str(rasta)], input_text="print(6 * 9)\n").strip() != "54":
+        raise SystemExit("smoke-native: rasta stdin REPL failed")
     hello = run([str(jah), "run", str(ROOT / "examples" / "hello.rasta")]).strip()
     if hello != "One love from Rasta":
         raise SystemExit(f"smoke-native: unexpected hello output: {hello!r}")

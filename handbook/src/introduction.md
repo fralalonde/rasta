@@ -53,14 +53,14 @@ Rasta provides three command-line tools:
 
 | Command | Role |
 |---|---|
-| `rasta` | Language interpreter: run a `.rasta` source file directly |
-| `jah` | Project and build tool: run, check, test, eval, new, build, releases, LSP and DAP servers |
+| `rasta` | Language interpreter: source files, `-c`/`--command` text, stdin REPL |
+| `jah` | Project and build tool: run, check, test, new, build, releases, LSP and DAP servers |
 | `rasta-lsp` | Language server spoken to editors through `jah serve` |
 
-`rasta` is the direct interpreter for a source file. `jah` also embeds the Rasta runtime,
-so `jah run` and `jah debug` execute the same engine while owning projects, checks,
-tests, evaluation, builds, releases, and editor servers. Release archives ship native
-executables for all three tools alongside library jars.
+`rasta` is the direct interpreter for a source file, command text, or stdin REPL session.
+`jah` also embeds the Rasta runtime, so `jah run` and `jah debug` execute the same engine
+while owning projects, checks, tests, builds, releases, and editor servers. Release
+archives ship native executables for all three tools alongside library jars.
 
 ## Conventions
 

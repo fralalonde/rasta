@@ -8,7 +8,6 @@ Built-in build tool. Maven 4 engine. KDL manifest. No Gradle. Ever.
 jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry.
 jah check [file.rasta | dir]  # parse and type check the module graph. No run.
 jah test [file.rasta | dir]   # run tests (tests/**/*.rasta or *_test.rasta)
-jah eval <code>               # evaluate source text
 jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
 jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
@@ -29,7 +28,7 @@ jah serve
 
 `jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `fn main()`, it runs it.
 `rasta` is the direct language interpreter for a source file (`rasta file.rasta`); see
-[rasta.md](rasta.md). `jah` owns the rest of the workflow: run, check, test, eval, new,
+[rasta.md](rasta.md). `jah` owns the rest of the workflow: run, check, test, new,
 build, serve, debug, and release. The source `bin/rasta` and `bin/jah` launchers prefer a
 built native executable under `build/native/<os>-<arch>/bin/` for millisecond startup,
 with `RASTA_USE_JVM=1` forcing the JVM launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM
@@ -38,8 +37,8 @@ options or selecting the JVM binary.
 `jah run` and `jah check` load the entry file and its explicit `use` imports from the entry
 source root (plus bundled `std` modules) as one module graph. `jah check` reports
 visibility, missing-import, duplicate-definition, cycle, and type errors with source
-locations. `jah eval <code>` (or `-e`) evaluates source text directly on the same runtime.
-See [modules.md](modules.md).
+locations. Source snippets run through `rasta -c`/`--command` or the `rasta` REPL; see
+[rasta.md](rasta.md). See [modules.md](modules.md).
 
 `jah test` runs an explicit test file, all `.rasta` files under `tests/`, or
 `*_test.rasta` files elsewhere in the target directory. It prints `ok: <path>` per
@@ -153,7 +152,7 @@ See [jah-release.md](jah-release.md#versioning) for the versioning and release p
 | `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve` and DAP to `jah debug`. |
 | `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.py`. |
 | `asdf-rasta` | plugin | asdf plugin scripts; packaged by `scripts/package_asdf.py`. |
-| `jah` | yes | project and build tool CLI: run, check, test, eval, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
+| `jah` | yes | project and build tool CLI: run, check, test, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
 
 Each executable gets a module and a launcher in `bin/` for source checkouts. Add a new
 executable = new module + `bin/` launcher + entry in `scripts/build_native.py`. `mvn -q

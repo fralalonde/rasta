@@ -75,7 +75,7 @@ Bootstrap v0 is alive and tested:
 - Java FFI with cached [method handles](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/MethodHandle.html)
   for hot calls and reflection fallback for caller-sensitive Java methods.
 - `jah` with KDL `Jahfile`, embedded Maven 4, `ModelParser` SPI, and `run`, `check`, `test`,
-  `eval`, `new`, `build`, `serve`, `debug`, and `release` (`major`/`minor`/`patch`,
+  `new`, `build`, `serve`, `debug`, and `release` (`major`/`minor`/`patch`,
   `version`, `list`, `ci` stages, prompts, stable annotated tags, atomic CI publication,
   and the release plan).
 - CI pipeline for releases: prepares versions, tests, builds native executables for Linux,
@@ -104,9 +104,9 @@ Bootstrap v0 is alive and tested:
   connected to both VS Code and IntelliJ IDEA.
 - Standard-library examples for every module under `examples/stdlib/` and Ctrl-click
   definition navigation in the LSP server.
-- `rasta` language interpreter: direct file execution with `rasta file.rasta`, `version`,
-  and `help`, packaged as a native executable with millisecond startup alongside `jah` and
-  `rasta-lsp`.
+- `rasta` language interpreter: files, `-c`/`--command` source text, and a stdin REPL
+  (prompt on a terminal, piped input supported), packaged as a native executable with
+  millisecond startup alongside `jah` and `rasta-lsp`.
 - [GitHub Actions](https://docs.github.com/en/actions) CI covering the Maven build, tests,
   example runs, extension syntax check, native executable builds on Linux, macOS, and
   Windows, native smoke tests, and a fresh `jah new` project through `jah build validate`.

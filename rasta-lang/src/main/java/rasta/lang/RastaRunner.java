@@ -23,13 +23,30 @@ public final class RastaRunner {
 
     public static void runSource(String code, String name, OutputStream out, OutputStream err) {
         try (Context context = newContext(out, err)) {
-            Source source;
-            try {
-                source = Source.newBuilder(RastaLanguage.ID, code, name).build();
-            } catch (java.io.IOException e) {
-                throw new RuntimeException("cannot read source: " + name, e);
+            context.eval(source(code, name));
+        }
+    }
+
+    /**
+     * Run source text and return its rendered top-level result, or null when the
+     * program produced unit. Used by the stdin REPL to print expression values.
+     */
+    public static String evalSourceForDisplay(String code, String name,
+            OutputStream out, OutputStream err) {
+        try (Context context = newContext(out, err)) {
+            org.graalvm.polyglot.Value value = context.eval(source(code, name));
+            if (value.isString() || value.isNumber() || value.isBoolean()) {
+                return value.toString();
             }
-            context.eval(source);
+            return null;
+        }
+    }
+
+    private static Source source(String code, String name) {
+        try {
+            return Source.newBuilder(RastaLanguage.ID, code, name).build();
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("cannot read source: " + name, e);
         }
     }
 

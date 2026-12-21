@@ -6,29 +6,32 @@ find build and release details.
 
 ## `rasta`: the language interpreter
 
-`rasta` is the fast language interpreter: it runs one `.rasta` source file directly.
+`rasta` is the fast language interpreter: it runs a source file, evaluates command text,
+or reads a REPL session from stdin.
 
 ```sh
-rasta hello.rasta    # run a source file directly
+rasta hello.rasta               # run a source file
+rasta -c 'print(6 * 7)'         # run command text
+rasta --command 'print(6 * 7)'  # long form
+rasta                           # start REPL on stdin
 rasta version
 rasta help
 ```
 
-`rasta` accepts one source file and executes it on the Rasta runtime. Project entry
-resolution, checks, tests, evaluation, builds, releases, and editor servers all belong
-to `jah`.
+`rasta` parses, checks, and executes its input on the Rasta runtime. With no arguments it
+starts a `rasta> ` REPL prompt on a terminal, or reads the full stdin as one unit when
+piped; non-unit final values are printed. Project entry resolution, checks, tests, builds,
+releases, and editor servers all belong to `jah`.
 
 ## `jah`: project and build tool
 
-`jah` owns the project workflow: it runs and checks applications, runs tests, evaluates
-source text, manages projects and builds, serves LSP/DAP to editors, and prepares
-releases:
+`jah` owns the project workflow: it runs and checks applications, runs tests, manages
+projects and builds, serves LSP/DAP to editors, and prepares releases:
 
 ```sh
 jah run [file.rasta | dir]    # run the application
 jah check [file.rasta | dir]  # check the module graph
 jah test [file.rasta | dir]   # run tests
-jah eval <code>               # evaluate source text
 jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah serve                     # LSP server on stdin/stdout
 jah new <name>                # scaffold a project
@@ -160,9 +163,10 @@ documents the rules and commands in full.
 
 ## Summary
 
-- `rasta` is the fast language interpreter for running a `.rasta` source file directly.
-- `jah` manages KDL projects, runs checks, tests, eval, and builds, embeds Maven 4, serves
-  LSP and DAP through `rasta-lsp`, and prepares releases.
+- `rasta` is the fast language interpreter for source files, `-c`/`--command` text, and
+  stdin REPL sessions.
+- `jah` manages KDL projects, runs checks, tests, and builds, embeds Maven 4, serves LSP
+  and DAP through `rasta-lsp`, and prepares releases.
 - Release installs provide native executables; source builds and packaging are described
   in the build and release documentation.
 

@@ -53,7 +53,6 @@ public final class Jah {
             case "run" -> cmdRun(args, out, err, cwd);
             case "check" -> cmdCheck(args, out, err, cwd);
             case "test" -> cmdTest(args, out, err, cwd);
-            case "eval", "-e" -> cmdEval(args, out, err, cwd);
             case "new", "init" -> cmdNew(args, out, err, cwd);
             case "build" -> cmdBuild(args, out, err, cwd);
             case "serve" -> cmdServe(err);
@@ -79,7 +78,6 @@ public final class Jah {
                   jah run [file.rasta | dir]   run the app (no args: Jahfile entry)
                   jah check [file.rasta | dir] parse and type check. No run.
                   jah test [file.rasta | dir]  run tests (tests/**/*.rasta or *_test.rasta)
-                  jah eval <code>              evaluate source text
                   jah new <name>               make a Rasta project with KDL Jahfile
                   jah build [maven args...]    embedded Maven 4 on the KDL model
                   jah serve                    LSP server on stdin/stdout
@@ -142,21 +140,6 @@ public final class Jah {
             return 1;
         } catch (IOException e) {
             err.println("jah: " + e.getMessage());
-            return 1;
-        }
-    }
-
-    private static int cmdEval(String[] args, PrintStream out, PrintStream err, Path cwd) {
-        if (args.length < 2) {
-            err.println("jah: eval wants source text");
-            return 2;
-        }
-        try {
-            RastaRunner.runSource(args[1], "<eval>", out, err);
-            out.flush();
-            return 0;
-        } catch (PolyglotException e) {
-            err.println(RastaErrors.format(e));
             return 1;
         }
     }

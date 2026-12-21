@@ -241,9 +241,9 @@ RastaRootNode
   `META-INF/native-image/` for Java FFI and embedded Maven 4. Host-platform executables
   (`rasta`, `jah`, `rasta-lsp`) land in `build/native/<os>-<arch>/bin/`; native `rasta`
   starts in a few milliseconds.
-- `rasta-cli` is the language interpreter CLI (`rasta.cli.RastaCli`): direct file
-  execution, `version`, and `help`. `jah` owns run, check, test, eval, projects, builds,
-  releases, and editor servers.
+- `rasta-cli` is the language interpreter CLI (`rasta.cli.RastaCli`): files, `-c`/
+  `--command` text, stdin REPL, `version`, and `help`. `jah` owns run, check, test,
+  projects, builds, releases, and editor servers.
 
 ## Known bootstrap gaps (ordered)
 

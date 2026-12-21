@@ -70,10 +70,10 @@ A successful check prints:
 irie: hello.rasta
 ```
 
-Use `jah eval` for a quick expression or statement:
+Use `rasta -c` or `rasta --command` for quick source text:
 
 ```sh
-jah eval 'print(6 * 7)'
+rasta -c 'print(6 * 7)'
 ```
 
 ```text
@@ -109,18 +109,26 @@ Hello, Rasta!
 
 ## A tour of the commands
 
-The `rasta` command is the fast language interpreter and the shortest path from a source
-file to execution:
+The `rasta` command is the fast language interpreter and the shortest path from source
+to execution:
 
 ```sh
-rasta hello.rasta    # run a source file
+rasta hello.rasta               # run a source file
+rasta -c 'print(6 * 7)'         # run command text
+rasta --command 'print(6 * 7)'  # long form
+rasta                           # start REPL on stdin
 rasta version
 rasta help
 ```
 
+With no arguments, `rasta` reads stdin. A terminal gets a `rasta> ` prompt with
+continuation lines for open blocks; piped input runs as one Rasta unit and prints a
+non-unit final value. Declarations from earlier REPL entries stay available for later
+entries.
+
 `jah` is the project and build tool. It owns project entry resolution, checking, tests,
-evaluation, builds, releases, and editor servers. It reads a KDL manifest named `Jahfile`
-(or `Jahfile.kdl`) and embeds Maven 4 for builds:
+builds, releases, and editor servers. It reads a KDL manifest named `Jahfile` (or
+`Jahfile.kdl`) and embeds Maven 4 for builds:
 
 ```sh
 jah new myapp                   # create a project
@@ -128,7 +136,6 @@ cd myapp
 jah run                         # run the project entry
 jah check                       # parse and type check
 jah test                        # run tests
-jah eval 'print(6 * 7)'         # evaluate source text
 jah build validate              # validate through embedded Maven 4
 jah serve                       # start the LSP server on stdin/stdout
 jah debug                       # start the DAP debug server on stdin/stdout
@@ -173,8 +180,8 @@ Rasta's commands have distinct jobs:
 
 | Command | Use it for |
 |---|---|
-| `rasta` | Language interpreter: run a `.rasta` file directly |
-| `jah` | Project and build tool: run, check, test, eval, new, build, serve, debug, release |
+| `rasta` | Language interpreter: files, `-c`/`--command` text, stdin REPL |
+| `jah` | Project and build tool: run, check, test, new, build, serve, debug, release |
 | `rasta-lsp` | Language-server implementation launched by `jah serve` |
 
 The `bin/rasta` and `bin/jah` launchers prefer a built native executable when one is

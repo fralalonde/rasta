@@ -1,28 +1,47 @@
 # `rasta`
 
-`rasta` is the Rasta language interpreter: the fast, direct path from a `.rasta` source
-file to execution. It has one job: run a source file.
+`rasta` is the Rasta language interpreter: the fast, direct path from Rasta code to
+execution. It runs a source file, evaluates command text, or starts a REPL reading stdin.
 
 ```sh
-rasta hello.rasta    # run a source file
+rasta hello.rasta              # run a source file
+rasta -c 'print(6 * 7)'        # run command text
+rasta --command 'print(6 * 7)' # long form
+rasta                          # start REPL (reads stdin)
 rasta version
 rasta help
 ```
 
-`rasta` accepts one `.rasta` file, parses it, checks the program and its module graph,
-and runs it directly on the bootstrap Truffle engine. Output and diagnostics use the
-standard Rasta CLI format.
+A file or command string is parsed, checked, and run directly on the bootstrap Truffle
+engine. `-c` and `--command` execute their argument like a source file; the `=` form
+`--command=<code>` is also accepted. Output and diagnostics use the standard Rasta CLI
+format.
+
+## REPL and stdin
+
+With no arguments, `rasta` reads source from standard input. In a terminal it shows a
+`rasta> ` prompt (with `...> ` continuation lines for open blocks) and runs each entry,
+printing non-unit values. In a pipe it reads the full stdin as one Rasta unit and prints
+the final value when it is not `()`, so code can be piped directly:
+
+```sh
+printf 'print(6 * 8)\n' | rasta
+rasta -c 'print(6 * 7)'
+```
+
+The REPL keeps top-level declarations available for later entries. Declarations are
+validated through the normal checker; errors are printed without ending the session.
 
 ## Command roles
 
 | Command | Role |
 |---|---|
-| `rasta` | Language interpreter: run a `.rasta` file directly |
-| `jah` | Project and build tool: `run`, `check`, `test`, `eval`, `new`, `build`, `serve`, `debug`, `release` |
+| `rasta` | Language interpreter: files, `-c`/`--command` text, stdin REPL |
+| `jah` | Project and build tool: `run`, `check`, `test`, `new`, `build`, `serve`, `debug`, `release` |
 | `rasta-lsp` | Language server used by editors through `jah serve` |
 
-Everything beyond direct file execution belongs to `jah`: project entry resolution,
-checking, tests, evaluation, builds, releases, and editor servers. See [jah.md](jah.md).
+Everything beyond execution belongs to `jah`: project entry resolution, checking, tests,
+builds, releases, and editor servers. See [jah.md](jah.md).
 The planned JVM bytecode backend belongs to `jah` tooling as well.
 
 ## Startup

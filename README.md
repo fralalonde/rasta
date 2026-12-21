@@ -55,7 +55,7 @@ jah version
 
 ```sh
 rasta hello.rasta           # run a source file
-jah eval 'print(6 * 7)'     # evaluate source text
+rasta -c 'print(6 * 7)'     # evaluate source text
 jah new myapp               # create a KDL project
 cd myapp
 jah run                     # run the project entry
@@ -65,8 +65,9 @@ jah build validate          # validate through embedded Maven 4
 jah serve                   # start the LSP server on stdin/stdout
 ```
 
-`rasta` is the fast Rasta language interpreter: it runs a source file directly. `jah` is
-the project and build tool for run, check, test, eval, new, build, serve, debug, and
+`rasta` is the fast Rasta language interpreter: it runs a source file, evaluates command
+text with `-c`/`--command`, or starts a REPL on stdin (also usable with piped input).
+`jah` is the project and build tool for run, check, test, new, build, serve, debug, and
 release. `rasta-lsp` is the language server started by `jah serve`.
 
 ## Editor support
@@ -138,10 +139,10 @@ fn main() {
 - **Java interop.** `javaClass("java.lang.StringBuilder").new("one")` exposes public
   constructors, methods, and fields through postfix calls. Checked exceptions become
   `Err`; runtime exceptions panic unless caught with `?`; Java `null` maps to `()`.
-- **Toolchain.** `rasta` is the fast language interpreter for source files. `jah` owns
-  projects, checks, tests, eval, builds, releases, and editor servers, embedding Maven 4
-  for KDL projects and serving LSP/DAP. Releases include native executables for Linux,
-  macOS, and Windows.
+- **Toolchain.** `rasta` is the fast language interpreter for source files, `-c`/`--command`
+  text, and stdin REPL sessions. `jah` owns projects, checks, tests, builds, releases, and
+  editor servers, embedding Maven 4 for KDL projects and serving LSP/DAP. Releases include
+  native executables for Linux, macOS, and Windows.
 
 The [Rasta Handbook](handbook/README.md) elaborates each topic with complete explanations
 and examples.

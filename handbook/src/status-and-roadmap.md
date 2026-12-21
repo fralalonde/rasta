@@ -24,8 +24,8 @@ The bootstrap v0 implementation includes:
   channels, and atomic counters.
 - Runtime reflection over values and type handles.
 - `rasta`, `jah`, and `rasta-lsp` command-line tools, with `rasta` as the direct language
-  interpreter and `jah` owning projects, checks, tests, eval, builds, releases, and
-  editor servers via KDL `Jahfile` and embedded Maven 4.
+  interpreter (files, `-c`/`--command`, stdin REPL) and `jah` owning projects, checks,
+  tests, builds, releases, and editor servers via KDL `Jahfile` and embedded Maven 4.
 - VS Code and IntelliJ IDEA integrations, an asdf plugin, native executables, and a
   release pipeline with installers and checksums.
 

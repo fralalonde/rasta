@@ -1,8 +1,8 @@
 # Hindley-Milner
 
 Full Hindley-Milner inference. Annotations stay optional. The checker runs before
-evaluation in `rasta`, `jah run`, `jah check`, `jah eval`, `jah test`, and LSP diagnostics,
-so statically knowable mistakes become located compile errors with expected/got types.
+evaluation in `rasta`, `jah run`, `jah check`, `jah test`, and LSP diagnostics, so
+statically knowable mistakes become located compile errors with expected/got types.
 
 ## Types
 

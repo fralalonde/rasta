@@ -108,12 +108,12 @@ carries reachability metadata under each module's `META-INF/native-image/`.
 | Module | Purpose | Artifact |
 |---|---|---|
 | `rasta-lang/` | [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/) language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
-| `rasta-cli/` | Language interpreter CLI (`rasta`): direct file execution | `rasta-cli/target/rasta.jar`, native `rasta` executable |
+| `rasta-cli/` | Language interpreter CLI (`rasta`): files, `-c`/`--command`, stdin REPL | `rasta-cli/target/rasta.jar`, native `rasta` executable |
 | `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar`, native `rasta-lsp` executable |
 | `rasta-vscode/` | VS Code extension using the LSP server and DAP debugger | packaged `.vsix`, archive support files |
 | `rasta-intellij/` | IntelliJ IDEA plugin using platform LSP and DAP APIs | packaged `.zip`, archive support files |
 | `asdf-rasta/` | asdf plugin for installing Rasta releases | packaged `asdf-rasta-<version>.zip`, archive support files |
-| `jah/` | Project and build tool CLI: run, check, test, eval, build, LSP/DAP, release | `jah/target/jah.jar`, native `jah` executable |
+| `jah/` | Project and build tool CLI: run, check, test, build, LSP/DAP, release | `jah/target/jah.jar`, native `jah` executable |
 | `examples/` | Runnable programs, from small to substantial | — |
 | `handbook/` | The Rasta Handbook (mdBook sources) | — |
 | `doc/` | Reference and design notes | — |
