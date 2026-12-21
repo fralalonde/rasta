@@ -44,27 +44,6 @@ Windows PowerShell:
 irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1 | iex
 ```
 
-The installer downloads the latest published release for your platform, verifies
-[SHA256SUMS](https://en.wikipedia.org/wiki/SHA-2), installs it under
-`${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/<version>`, updates the `current`
-link, and adds the stable `current/bin` directory to your shell profile. The versioned
-layout matches [rsdk](https://github.com/fralalonde/rsdk) toolchain directories, so
-`rsdk installed rasta`, `rsdk use rasta <version>`, and `rsdk default rasta <version>`
-see every Rasta release.
-
-Install a specific release or leave your shell profile unchanged:
-
-```sh
-curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh -s -- --version vX.Y.Z
-curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh -s -- --no-modify-shell
-```
-
-PowerShell accepts the same options:
-
-```powershell
-& ([scriptblock]::Create((irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1))) -Version vX.Y.Z
-```
-
 Open a new shell, then verify the tools:
 
 ```sh
@@ -72,11 +51,6 @@ rasta version
 jah version
 rastac version
 ```
-
-Versioning and `jah release` commands live in [doc/jah-release.md](doc/jah-release.md).
-Release artifacts, archives, checksums, installers, and the CI pipeline live in
-[doc/release.md](doc/release.md). The asdf plugin is documented in [doc/asdf.md](doc/asdf.md).
-Building from source and local development installs live in [doc/build.md](doc/build.md).
 
 ## Quick start
 
@@ -95,8 +69,6 @@ jah serve                   # start the LSP server on stdin/stdout
 
 `rasta` is the primary interpreter command. `jah` is the project and build tool. `rastac`
 is the compiler front end, and `rasta-lsp` is the language server started by `jah serve`.
-Native executables ship in release installs and start in a few milliseconds; source
-checkouts use the JVM fallback unless native executables are built.
 
 ## Editor support
 

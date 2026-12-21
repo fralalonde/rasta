@@ -93,7 +93,27 @@ Reinstalling an existing version replaces that version's files; other versions r
 The installer updates the `current`/`default` links and configures the shell profile
 (`bash`, `zsh`, `fish`, `nushell`, or PowerShell) with the stable `current/bin` path.
 The versioned layout matches rsdk tool directories, so rsdk toolchain listings see each
-Rasta release alongside its other tools.
+Rasta release alongside its other tools. Open a new shell after installing, then verify
+the tools:
+
+```sh
+rasta version
+jah version
+rastac version
+```
+
+Install a specific release or leave your shell profile unchanged:
+
+```sh
+curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh -s -- --version vX.Y.Z
+curl -fsSL https://github.com/fralalonde/rasta/releases/latest/download/install.sh | sh -s -- --no-modify-shell
+```
+
+PowerShell accepts the same options:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/fralalonde/rasta/releases/latest/download/install.ps1))) -Version vX.Y.Z
+```
 
 For local development, `scripts/install-dev.sh` (or `scripts/install-dev.ps1` in
 PowerShell) runs from the repository root, builds the working tree, packages it, and
