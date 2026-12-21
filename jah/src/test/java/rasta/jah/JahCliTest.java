@@ -102,7 +102,8 @@ class JahCliTest {
 
         Result unknown = run(dir, "skank");
         assertEquals(2, unknown.code());
-        assertTrue(unknown.err().contains("don't know 'skank'"), unknown.err());
+        assertTrue(unknown.err().contains("unknown command 'skank'"), unknown.err());
+        assertTrue(unknown.err().contains("Usage: jah"), unknown.err());
     }
 
     @Test
@@ -205,10 +206,20 @@ class JahCliTest {
     void helpAndVersionWork() {
         Result help = run(dir, "help");
         assertEquals(0, help.code());
-        assertTrue(help.out().contains("jah serve"), help.out());
+        assertTrue(help.out().contains("Usage: jah"), help.out());
+        assertTrue(help.out().contains("serve"), help.out());
+        assertTrue(help.out().contains("release"), help.out());
         Result v = run(dir, "version");
         assertEquals(0, v.code());
         assertTrue(v.out().startsWith("jah "), v.out());
         assertTrue(v.out().contains("Maven 4 inside"), v.out());
+        Result flagVersion = run(dir, "--version");
+        assertEquals(0, flagVersion.code());
+        assertTrue(flagVersion.out().startsWith("jah "), flagVersion.out());
+        Result unknown = run(dir, "skank");
+        assertEquals(2, unknown.code());
+        assertTrue(unknown.err().contains("unknown command 'skank'"), unknown.err());
+        assertTrue(unknown.err().contains("Usage: jah"), unknown.err());
+        assertTrue(unknown.err().contains("Commands:"), unknown.err());
     }
 }

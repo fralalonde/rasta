@@ -3,13 +3,22 @@ package rasta.jah;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import org.apache.maven.cling.MavenCling;
 import org.graalvm.polyglot.PolyglotException;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.ParentCommand;
+import picocli.CommandLine.Spec;
+import picocli.CommandLine.Model.CommandSpec;
 import rasta.jah.kdl.KdlException;
 import rasta.lang.RastaErrors;
 import rasta.lang.RastaModules;
@@ -19,12 +28,61 @@ import rasta.lang.parser.RastaSyntaxException;
 import rasta.lsp.RastaLspServer;
 
 /**
- * jah — Rasta build tool. Runs the app. Maven 4 inside, KDL Jahfile outside.
- * No Gradle. Ever.
+ * jah — Rasta project and build tool. Runs the app. Maven 4 inside, KDL Jahfile
+ * outside. No Gradle. Ever.
  */
-public final class Jah {
+@Command(
+        name = "jah",
+        description = "Rasta project and build tool: run, check, test, new, build, serve, debug, and release.",
+        subcommands = {
+                Jah.RunCommand.class,
+                Jah.CheckCommand.class,
+                Jah.TestCommand.class,
+                Jah.NewCommand.class,
+                Jah.BuildCommand.class,
+                Jah.ServeCommand.class,
+                Jah.DebugCommand.class,
+                Jah.ReleaseCommand.class,
+                Jah.VersionCommand.class,
+                CommandLine.HelpCommand.class
+        },
+        synopsisHeading = "Usage: ",
+        descriptionHeading = "%n",
+        optionListHeading = "%nOptions:%n",
+        parameterListHeading = "%nParameters:%n",
+        commandListHeading = "%nCommands:%n",
+        footerHeading = "%nExamples:%n",
+        footer = {
+                "  jah new myapp",
+                "  jah run myapp",
+                "  jah check myapp",
+                "  jah test myapp",
+                "  jah build validate",
+                "  jah serve",
+                "  jah release --help"
+        },
+        versionProvider = Jah.VersionProvider.class)
+public final class Jah implements Callable<Integer> {
 
-    private Jah() {
+    @Spec
+    CommandSpec spec;
+
+    @Option(names = {"-h", "--help"}, usageHelp = true,
+            description = "Show this help message and exit.")
+    boolean helpRequested;
+
+    @Option(names = {"-v", "-V", "--version"}, versionHelp = true,
+            description = "Print version information and exit.")
+    boolean versionRequested;
+
+    private final Path cwd;
+    private final PrintStream out;
+    private final PrintStream err;
+
+    private Jah(Path cwd, PrintStream out, PrintStream err) {
+        this.cwd = cwd;
+        this.out = out;
+        this.err = err;
     }
 
     public static void main(String[] args) {
@@ -41,58 +99,218 @@ public final class Jah {
 
     /** Testable entry point. Returns process exit code. */
     public static int run(String[] args, PrintStream out, PrintStream err, Path cwd) {
-        if (args.length == 0 || "help".equals(args[0]) || "-h".equals(args[0]) || "--help".equals(args[0])) {
-            printUsage(out);
+        Jah command = new Jah(cwd, out, err);
+        CommandLine cli = new CommandLine(command);
+        cli.setOut(new PrintWriter(out, true));
+        cli.setErr(new PrintWriter(err, true));
+        // Maven arguments and release commands pass through untouched.
+        for (String name : List.of("build", "release")) {
+            CommandLine sub = cli.getSubcommands().get(name);
+            if (sub != null) {
+                sub.setUnmatchedOptionsArePositionalParams(true);
+            }
+        }
+        cli.setParameterExceptionHandler((ex, commandArgs) -> {
+            CommandLine failing = ex.getCommandLine();
+            PrintWriter error = failing.getErr();
+            String message = ex.getMessage();
+            if ("jah".equals(failing.getCommandSpec().name())
+                    && message != null
+                    && message.startsWith("Unmatched argument at index 0: ")) {
+                message = "unknown command " + message.substring("Unmatched argument at index 0: ".length());
+            }
+            error.println("jah: " + message);
+            error.println();
+            failing.usage(error);
+            error.println();
+            error.println("Run 'jah help' for command details.");
+            error.flush();
+            return 2;
+        });
+        cli.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
+            PrintWriter error = commandLine.getErr();
+            error.println("jah: " + (ex.getMessage() == null ? ex : ex.getMessage()));
+            error.flush();
+            return 1;
+        });
+        return cli.execute(args);
+    }
+
+    @Override
+    public Integer call() {
+        spec.commandLine().usage(spec.commandLine().getOut());
+        return 0;
+    }
+
+    static String versionLine() {
+        return "jah " + RastaVersion.get() + " / Maven 4 inside / Rasta";
+    }
+
+    @Command(name = "run",
+            description = "Run the app: a .rasta source file or a project directory (default: current project entry).",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class RunCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Parameters(index = "0", arity = "0..1", paramLabel = "TARGET",
+                description = "Rasta source file or project directory (default: current Jahfile entry).")
+        String target;
+
+        @Override
+        public Integer call() {
+            return cmdRun(target, parent.out, parent.err, parent.cwd);
+        }
+    }
+
+    @Command(name = "check",
+            description = "Parse and type check the module graph without running it.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class CheckCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Parameters(index = "0", arity = "0..1", paramLabel = "TARGET",
+                description = "Rasta source file or project directory (default: current Jahfile entry).")
+        String target;
+
+        @Override
+        public Integer call() {
+            return cmdCheck(target, parent.out, parent.err, parent.cwd);
+        }
+    }
+
+    @Command(name = "test",
+            description = "Run tests: tests/**/*.rasta, *_test.rasta, or an explicit test file or directory.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class TestCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Parameters(index = "0", arity = "0..1", paramLabel = "TARGET",
+                description = "Test file, project directory, or directory to search (default: current directory).")
+        String target;
+
+        @Override
+        public Integer call() {
+            return cmdTest(target, parent.out, parent.err, parent.cwd);
+        }
+    }
+
+    @Command(name = "new", aliases = {"init"},
+            description = "Create a Rasta project with a KDL Jahfile, src/main.rasta, and .mvn/.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class NewCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Parameters(index = "0", arity = "1", paramLabel = "NAME",
+                description = "Project directory name (letters, digits, _ and -).")
+        String name;
+
+        @Override
+        public Integer call() {
+            return cmdNew(name, parent.out, parent.err, parent.cwd);
+        }
+    }
+
+    @Command(name = "build",
+            description = "Run embedded Maven 4 on the KDL project model (default goal: package). Arguments pass through to Maven.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class BuildCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Parameters(arity = "0..*", paramLabel = "MAVEN_ARGS",
+                description = "Maven goals, phases, and options (default: package).")
+        List<String> mavenArgs = new ArrayList<>();
+
+        @Override
+        public Integer call() {
+            return cmdBuild(mavenArgs, parent.out, parent.err);
+        }
+    }
+
+    @Command(name = "serve",
+            description = "Start the Rasta language server (rasta-lsp) on stdin/stdout.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n")
+    public static final class ServeCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+
+        @Override
+        public Integer call() {
+            return cmdServe(parent.err);
+        }
+    }
+
+    @Command(name = "debug",
+            description = "Start the Debug Adapter Protocol server on stdin/stdout.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class DebugCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Parameters(index = "0", arity = "0..1", paramLabel = "TARGET",
+                description = "Rasta source file or project directory (default: current Jahfile entry if present).")
+        String target;
+
+        @Override
+        public Integer call() {
+            return cmdDebug(target, parent.out, parent.err, parent.cwd);
+        }
+    }
+
+    @Command(name = "release",
+            description = "Prepare and publish semantic releases. Pass --help after release for release commands and options.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n")
+    public static final class ReleaseCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Parameters(arity = "0..*", paramLabel = "COMMAND ...",
+                description = "Release command and options (see: jah release --help).")
+        List<String> releaseArgs = new ArrayList<>();
+
+        @Override
+        public Integer call() {
+            return ReleaseCli.run(releaseArgs.toArray(new String[0]), parent.cwd,
+                    System.getenv(), System.in, parent.out, parent.err);
+        }
+    }
+
+    @Command(name = "version", description = "Show version information.")
+    public static final class VersionCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true, description = "Show this help message and exit.")
+        boolean helpRequested;
+
+        @Override
+        public Integer call() {
+            parent.out.println(versionLine());
             return 0;
         }
-        return switch (args[0]) {
-            case "version", "--version", "-v" -> {
-                out.println("jah " + version() + " / Maven 4 inside / Rasta");
-                yield 0;
-            }
-            case "run" -> cmdRun(args, out, err, cwd);
-            case "check" -> cmdCheck(args, out, err, cwd);
-            case "test" -> cmdTest(args, out, err, cwd);
-            case "new", "init" -> cmdNew(args, out, err, cwd);
-            case "build" -> cmdBuild(args, out, err, cwd);
-            case "serve" -> cmdServe(err);
-            case "debug" -> cmdDebug(args, out, err, cwd);
-            case "release" -> ReleaseCli.run(java.util.Arrays.copyOfRange(args, 1, args.length),
-                    cwd, System.getenv(), System.in, out, err);
-            default -> {
-                err.println("jah: don't know '" + args[0] + "'. Try: jah help");
-                yield 2;
-            }
-        };
     }
 
-    private static String version() {
-        return RastaVersion.get();
+    public static final class VersionProvider implements CommandLine.IVersionProvider {
+        @Override
+        public String[] getVersion() {
+            return new String[] {versionLine()};
+        }
     }
 
-    private static void printUsage(PrintStream out) {
-        out.println("""
-                jah — Rasta build tool (Maven 4 inside, KDL Jahfile outside)
-
-                usage:
-                  jah run [file.rasta | dir]   run the app (no args: Jahfile entry)
-                  jah check [file.rasta | dir] parse and type check. No run.
-                  jah test [file.rasta | dir]  run tests (tests/**/*.rasta or *_test.rasta)
-                  jah new <name>               make a Rasta project with KDL Jahfile
-                  jah build [maven args...]    embedded Maven 4 on the KDL model
-                  jah serve                    LSP server on stdin/stdout
-                  jah debug [file.rasta | dir] DAP debugger on stdin/stdout
-                  jah release <command>        semantic releases (version, list, major/minor/patch, ci)
-                  jah version                  show version
-                  jah help                     this
-
-                No Gradle. No XML Jahfile. Version comes from git: short commit or v-tag.""");
-    }
-
-    private static int cmdRun(String[] args, PrintStream out, PrintStream err, Path cwd) {
+    private static int cmdRun(String target, PrintStream out, PrintStream err, Path cwd) {
         Path file;
         try {
-            file = resolveEntry(args, cwd);
+            file = resolveEntry(target, cwd);
         } catch (IOException | KdlException | IllegalArgumentException e) {
             err.println("jah: " + e.getMessage());
             return 1;
@@ -119,10 +337,10 @@ public final class Jah {
         }
     }
 
-    private static int cmdCheck(String[] args, PrintStream out, PrintStream err, Path cwd) {
+    private static int cmdCheck(String target, PrintStream out, PrintStream err, Path cwd) {
         Path file;
         try {
-            file = resolveEntry(args, cwd);
+            file = resolveEntry(target, cwd);
         } catch (IOException | KdlException | IllegalArgumentException e) {
             err.println("jah: " + e.getMessage());
             return 1;
@@ -144,8 +362,8 @@ public final class Jah {
         }
     }
 
-    private static int cmdTest(String[] args, PrintStream out, PrintStream err, Path cwd) {
-        Path target = args.length >= 2 ? cwd.resolve(args[1]).normalize() : cwd;
+    private static int cmdTest(String targetArg, PrintStream out, PrintStream err, Path cwd) {
+        Path target = targetArg != null ? cwd.resolve(targetArg).normalize() : cwd;
         List<Path> tests = new ArrayList<>();
         if (Files.isRegularFile(target)) {
             tests.add(target);
@@ -210,21 +428,20 @@ public final class Jah {
     }
 
     /** Resolve target: explicit .rasta file, explicit dir/Jahfile, or cwd/Jahfile. */
-    private static Path resolveEntry(String[] args, Path cwd) throws IOException {
-        Path target = args.length >= 2 ? cwd.resolve(args[1]).normalize() : cwd;
-        if (Files.isDirectory(target)) {
-            JahProject project = JahProject.load(target);
-            return target.resolve(project.entry()).normalize();
+    private static Path resolveEntry(String target, Path cwd) throws IOException, KdlException {
+        Path path = target != null ? cwd.resolve(target).normalize() : cwd;
+        if (Files.isDirectory(path)) {
+            JahProject project = JahProject.load(path);
+            return path.resolve(project.entry()).normalize();
         }
-        return target;
+        return path;
     }
 
-    private static int cmdNew(String[] args, PrintStream out, PrintStream err, Path cwd) {
-        if (args.length < 2) {
+    private static int cmdNew(String name, PrintStream out, PrintStream err, Path cwd) {
+        if (name == null) {
             err.println("jah: new wants a name");
             return 2;
         }
-        String name = args[1];
         if (!name.matches("[A-Za-z][A-Za-z0-9_-]*")) {
             err.println("jah: bad name '" + name + "'. Letters, digits, _ and - only.");
             return 2;
@@ -263,13 +480,11 @@ public final class Jah {
         }
     }
 
-    private static int cmdBuild(String[] args, PrintStream out, PrintStream err, Path cwd) {
+    private static int cmdBuild(List<String> userArgs, PrintStream out, PrintStream err) {
         List<String> mavenArgs = new ArrayList<>();
         mavenArgs.add("-B");
-        if (args.length >= 2) {
-            for (int i = 1; i < args.length; i++) {
-                mavenArgs.add(args[i]);
-            }
+        if (!userArgs.isEmpty()) {
+            mavenArgs.addAll(userArgs);
         } else {
             mavenArgs.add("package");
         }
@@ -295,20 +510,20 @@ public final class Jah {
         }
     }
 
-    private static int cmdDebug(String[] args, PrintStream out, PrintStream err, Path cwd) {
-        Path target = null;
+    private static int cmdDebug(String target, PrintStream out, PrintStream err, Path cwd) {
+        Path resolved = null;
         try {
-            if (args.length >= 2) {
-                target = resolveEntry(args, cwd);
+            if (target != null) {
+                resolved = resolveEntry(target, cwd);
             } else if (JahProject.findManifest(cwd) != null) {
-                target = resolveEntry(new String[] {"debug"}, cwd);
+                resolved = resolveEntry(null, cwd);
             }
         } catch (IOException | KdlException | IllegalArgumentException e) {
             err.println("jah: " + e.getMessage());
             return 1;
         }
         try {
-            return DapServer.run(System.in, System.out, err, cwd, target);
+            return DapServer.run(System.in, System.out, err, cwd, resolved);
         } catch (IOException e) {
             err.println("jah: debug: " + e.getMessage());
             return 1;

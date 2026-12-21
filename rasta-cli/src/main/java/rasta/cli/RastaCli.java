@@ -6,10 +6,23 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import org.graalvm.polyglot.PolyglotException;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.ParentCommand;
+import picocli.CommandLine.Spec;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Unmatched;
 import rasta.lang.RastaErrors;
 import rasta.lang.RastaRunner;
 import rasta.lang.RastaVersion;
@@ -20,9 +33,67 @@ import rasta.lang.RastaVersion;
  * on stdin. Project management, checks, tests, builds, releases, and editor servers
  * live in jah.
  */
-public final class RastaCli {
+@Command(
+        name = "rasta",
+        description = "Rasta language interpreter: run a source file, evaluate command text, or start a stdin REPL.",
+        subcommands = {
+                RastaCli.VersionCommand.class,
+                CommandLine.HelpCommand.class
+        },
+        synopsisHeading = "Usage: ",
+        descriptionHeading = "%n",
+        optionListHeading = "%nOptions:%n",
+        parameterListHeading = "%nParameters:%n",
+        commandListHeading = "%nCommands:%n",
+        footerHeading = "%nExamples:%n",
+        footer = {
+                "  rasta hello.rasta",
+                "  rasta -c 'print(6 * 7)'",
+                "  printf 'print(6 * 8)\\n' | rasta",
+                "  rasta",
+                "",
+                "`jah` provides projects, check, test, build, release, and editor servers."
+        },
+        versionProvider = RastaCli.VersionProvider.class)
+public final class RastaCli implements Callable<Integer> {
 
-    private RastaCli() {
+    private static final Set<String> JAH_COMMANDS = Set.of(
+            "run", "check", "test", "new", "build", "serve", "debug", "release");
+
+    @Spec
+    CommandSpec spec;
+
+    @Option(names = {"-h", "--help"}, usageHelp = true,
+            description = "Show this help message and exit.")
+    boolean helpRequested;
+
+    @Option(names = {"-v", "-V", "--version"}, versionHelp = true,
+            description = "Print version information and exit.")
+    boolean versionRequested;
+
+    @Option(names = {"-c", "--command"}, paramLabel = "CODE",
+            description = "Execute source text.")
+    String command;
+
+    @Parameters(index = "0", arity = "0..1", paramLabel = "FILE",
+            description = "Run a .rasta source file.")
+    String file;
+
+    @Unmatched
+    List<String> unmatched = new ArrayList<>();
+
+    private final Path cwd;
+    private final InputStream in;
+    private final PrintStream out;
+    private final PrintStream err;
+    private final boolean interactive;
+
+    private RastaCli(Path cwd, InputStream in, PrintStream out, PrintStream err, boolean interactive) {
+        this.cwd = cwd;
+        this.in = in;
+        this.out = out;
+        this.err = err;
+        this.interactive = interactive;
     }
 
     public static void main(String[] args) {
@@ -44,81 +115,127 @@ public final class RastaCli {
 
     public static int run(String[] args, InputStream in, PrintStream out, PrintStream err,
             Path cwd, boolean interactive) {
-        if (args.length == 0) {
-            return cmdRepl(in, out, err, cwd, interactive);
-        }
-        if ("help".equals(args[0]) || "-h".equals(args[0]) || "--help".equals(args[0])) {
-            printUsage(out);
-            return 0;
-        }
-        if ("-c".equals(args[0]) || "--command".equals(args[0])) {
-            if (args.length != 2) {
-                err.println("rasta: " + args[0] + " wants one source string");
-                return 2;
-            }
-            return cmdCommand(args[1], out, err);
-        }
-        if (args[0].startsWith("--command=")) {
-            if (args.length != 1) {
-                err.println("rasta: --command wants one source string");
-                return 2;
-            }
-            return cmdCommand(args[0].substring("--command=".length()), out, err);
-        }
-        return switch (args[0]) {
-            case "version", "--version", "-v" -> {
-                out.println("rasta " + RastaVersion.get() + " / Rasta");
-                yield 0;
-            }
-            default -> {
-                if (args[0].startsWith("-")) {
-                    err.println("rasta: unknown option '" + args[0] + "'. Try: rasta help");
-                    yield 2;
-                }
-                yield cmdRunFile(args, out, err, cwd);
-            }
-        };
+        RastaCli command = new RastaCli(cwd, in, out, err, interactive);
+        CommandLine cli = new CommandLine(command);
+        cli.setOut(new PrintWriter(out, true));
+        cli.setErr(new PrintWriter(err, true));
+        cli.setUnmatchedArgumentsAllowed(true);
+        cli.setParameterExceptionHandler((ex, commandArgs) -> {
+            PrintWriter error = ex.getCommandLine().getErr();
+            error.println("rasta: " + ex.getMessage());
+            error.println();
+            ex.getCommandLine().usage(error);
+            error.println();
+            error.println("Run 'rasta help' for usage.");
+            error.flush();
+            return 2;
+        });
+        cli.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
+            PrintWriter error = commandLine.getErr();
+            error.println("rasta: " + (ex.getMessage() == null ? ex : ex.getMessage()));
+            error.flush();
+            return 1;
+        });
+        return cli.execute(args);
     }
 
-    private static void printUsage(PrintStream out) {
-        out.println("""
-                rasta — Rasta language interpreter
-
-                usage:
-                  rasta <file.rasta>             run a source file
-                  rasta -c, --command <code>    run source text
-                  rasta                         start REPL on stdin
-                  rasta version                 show version
-                  rasta help                    this
-
-                `jah` provides projects, check, test, build, release, and editor servers.""");
-    }
-
-    private static int cmdRunFile(String[] args, PrintStream out, PrintStream err, Path cwd) {
-        if (args.length > 1) {
-            err.println("rasta: expected one source file");
+    @Override
+    public Integer call() {
+        String unknownOption = file != null && file.startsWith("-") ? file
+                : (!unmatched.isEmpty() && unmatched.get(0).startsWith("-") ? unmatched.get(0) : null);
+        if (unknownOption != null) {
+            err.println("rasta: unknown option '" + unknownOption + "'. Try: rasta help");
+            err.println();
+            spec.commandLine().usage(errWriter());
             return 2;
         }
-        Path file = cwd.resolve(args[0]).normalize();
-        if (!Files.isRegularFile(file)) {
-            err.println("rasta: no such file: " + file);
-            return 1;
+        if (command != null && file != null) {
+            err.println("rasta: --command cannot be combined with a source file");
+            err.println();
+            spec.commandLine().usage(errWriter());
+            return 2;
         }
-        try {
-            String code = Files.readString(file, StandardCharsets.UTF_8);
-            RastaRunner.runSource(code, file.toString(), out, err);
-            out.flush();
-            return 0;
-        } catch (PolyglotException e) {
-            err.println(RastaErrors.format(e));
-            return 1;
-        } catch (IOException e) {
-            err.println("rasta: " + e.getMessage());
-            return 1;
+        if (!unmatched.isEmpty()) {
+            if (file != null && JAH_COMMANDS.contains(file)) {
+                return unknownCommandHint(file, unmatched);
+            }
+            if (command == null && file == null && unmatched.size() == 1) {
+                return runFile(unmatched.get(0));
+            }
+            String extras = file == null ? String.join(" ", unmatched)
+                    : (file + " " + String.join(" ", unmatched));
+            err.println("rasta: unexpected arguments: " + extras);
+            err.println();
+            spec.commandLine().usage(errWriter());
+            return 2;
         }
+        if (command != null) {
+            return runCommand(command);
+        }
+        if (file != null) {
+            return runFile(file);
+        }
+        return runRepl();
     }
 
-    private static int cmdCommand(String code, PrintStream out, PrintStream err) {
+    private PrintWriter errWriter() {
+        return new PrintWriter(err, true);
+    }
+
+    private int runFile(String name) {
+        Path path = cwd.resolve(name).normalize();
+        if (Files.isRegularFile(path)) {
+            try {
+                String code = Files.readString(path, StandardCharsets.UTF_8);
+                RastaRunner.runSource(code, path.toString(), out, err);
+                out.flush();
+                return 0;
+            } catch (PolyglotException e) {
+                err.println(RastaErrors.format(e));
+                return 1;
+            } catch (IOException e) {
+                err.println("rasta: " + e.getMessage());
+                return 1;
+            }
+        }
+        if (JAH_COMMANDS.contains(name)) {
+            err.println("rasta: '" + name + "' is a jah command, not a rasta file");
+            err.println("Try: jah " + name);
+            err.println();
+            spec.commandLine().usage(errWriter());
+            return 2;
+        }
+        if ("eval".equals(name)) {
+            err.println("rasta: source text is evaluated with -c/--command");
+            err.println("Try: rasta -c '<code>'");
+            err.println();
+            spec.commandLine().usage(errWriter());
+            return 2;
+        }
+        if (isCommandLike(name)) {
+            err.println("rasta: unknown command '" + name + "'");
+            err.println();
+            spec.commandLine().usage(errWriter());
+            return 2;
+        }
+        err.println("rasta: no such file: " + path);
+        err.println("Run 'rasta help' for usage.");
+        return 1;
+    }
+
+    private int unknownCommandHint(String name, List<String> args) {
+        err.println("rasta: '" + name + "' is a jah command, not a rasta command");
+        err.println("Try: jah " + name + " " + String.join(" ", args));
+        err.println();
+        spec.commandLine().usage(errWriter());
+        return 2;
+    }
+
+    private static boolean isCommandLike(String name) {
+        return !name.contains("/") && !name.contains("\\") && !name.endsWith(".rasta");
+    }
+
+    private int runCommand(String code) {
         try {
             RastaRunner.runSource(code, "<command>", out, err);
             out.flush();
@@ -129,10 +246,9 @@ public final class RastaCli {
         }
     }
 
-    private static int cmdRepl(InputStream in, PrintStream out, PrintStream err, Path cwd,
-            boolean interactive) {
+    private int runRepl() {
         if (!interactive) {
-            return cmdPipedStdin(in, out, err);
+            return runPipedStdin();
         }
         BufferedReader reader = new BufferedReader(
                 new InputStreamReader(in, StandardCharsets.UTF_8));
@@ -158,10 +274,10 @@ public final class RastaCli {
                 }
                 String chunk = buffer.toString();
                 buffer.setLength(0);
-                evalReplChunk(chunk, declarations, out, err);
+                evalReplChunk(chunk, declarations);
             }
             if (buffer.length() > 0) {
-                evalReplChunk(buffer.toString(), declarations, out, err);
+                evalReplChunk(buffer.toString(), declarations);
             }
             out.println();
             out.flush();
@@ -172,7 +288,7 @@ public final class RastaCli {
         }
     }
 
-    private static int cmdPipedStdin(InputStream in, PrintStream out, PrintStream err) {
+    private int runPipedStdin() {
         try {
             String code = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             String result = RastaRunner.evalSourceForDisplay(code, "<stdin>", out, err);
@@ -190,8 +306,7 @@ public final class RastaCli {
         }
     }
 
-    private static void evalReplChunk(String chunk, StringBuilder declarations,
-            PrintStream out, PrintStream err) {
+    private void evalReplChunk(String chunk, StringBuilder declarations) {
         String combined = declarations.length() == 0
                 ? chunk
                 : declarations + "\n" + chunk;
@@ -311,5 +426,33 @@ public final class RastaCli {
             }
         }
         return depth > 0;
+    }
+
+    static String versionLine() {
+        return "rasta " + RastaVersion.get() + " / Rasta";
+    }
+
+    @Command(name = "version", description = "Show version information.")
+    public static final class VersionCommand implements Callable<Integer> {
+
+        @ParentCommand
+        RastaCli parent;
+
+        @Option(names = {"-h", "--help"}, usageHelp = true,
+                description = "Show this help message and exit.")
+        boolean helpRequested;
+
+        @Override
+        public Integer call() {
+            parent.out.println(versionLine());
+            return 0;
+        }
+    }
+
+    public static final class VersionProvider implements CommandLine.IVersionProvider {
+        @Override
+        public String[] getVersion() {
+            return new String[] {versionLine()};
+        }
     }
 }

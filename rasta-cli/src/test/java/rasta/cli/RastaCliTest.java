@@ -65,12 +65,13 @@ class RastaCliTest {
 
         Result missing = run("--command");
         assertEquals(2, missing.code());
-        assertTrue(missing.err().contains("wants one source string"), missing.err());
+        assertTrue(missing.err().contains("Missing required parameter"), missing.err());
+        assertTrue(missing.err().contains("Usage: rasta"), missing.err());
 
         write("args.rasta", "print(\"args\");\n");
         Result extra = run("args.rasta", "extra");
         assertEquals(2, extra.code());
-        assertTrue(extra.err().contains("expected one source file"), extra.err());
+        assertTrue(extra.err().contains("unexpected arguments"), extra.err());
     }
 
     @Test
@@ -145,15 +146,29 @@ class RastaCliTest {
     void helpVersionAndUnknownOption() {
         Result help = run("help");
         assertEquals(0, help.code());
-        assertTrue(help.out().contains("rasta <file.rasta>"), help.out());
-        assertTrue(help.out().contains("-c, --command <code>"), help.out());
-        assertTrue(help.out().contains("start REPL on stdin"), help.out());
+        assertTrue(help.out().contains("Usage: rasta"), help.out());
+        assertTrue(help.out().contains("--command"), help.out());
+        assertTrue(help.out().contains("CODE"), help.out());
+        assertTrue(help.out().contains("stdin REPL"), help.out());
         assertTrue(help.out().contains("`jah` provides"), help.out());
         Result version = run("version");
         assertEquals(0, version.code());
         assertTrue(version.out().startsWith("rasta "), version.out());
         Result unknown = run("--wat");
         assertEquals(2, unknown.code());
-        assertTrue(unknown.err().contains("unknown option"), unknown.err());
+        assertTrue(unknown.err().toLowerCase().contains("unknown option"), unknown.err());
+        assertTrue(unknown.err().contains("Usage: rasta"), unknown.err());
+
+        Result unknownCommand = run("bogus");
+        assertEquals(2, unknownCommand.code());
+        assertTrue(unknownCommand.err().contains("unknown command 'bogus'"), unknownCommand.err());
+        assertTrue(unknownCommand.err().contains("Usage: rasta"), unknownCommand.err());
+        assertTrue(unknownCommand.err().contains("Options:"), unknownCommand.err());
+
+        Result moved = run("check", "hello.rasta");
+        assertEquals(2, moved.code());
+        assertTrue(moved.err().contains("'check' is a jah command"), moved.err());
+        assertTrue(moved.err().contains("Try: jah check hello.rasta"), moved.err());
+        assertTrue(moved.err().contains("Usage: rasta"), moved.err());
     }
 }
