@@ -4150,6 +4150,22 @@ public final class TypeChecker {
                 checkSubtype(fullArgs.get(0), Type.BYTES, pos[0], pos[1], "crc32");
                 return Type.INT;
             }
+            case "platformOs", "platformArch", "pathSeparator", "utcNow": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return Type.TEXT;
+            }
+            case "formatFloat": {
+                requireArity(name, 2 - (bound ? 1 : 0), got, call);
+                int[] p0 = argPos(argNodes, 0, call, bound);
+                int[] p1 = argPos(argNodes, 1, call, bound);
+                Type value = simplify(fullArgs.get(0));
+                if (value != Type.DYNAMIC && value != Type.NEVER
+                        && !(value instanceof Type.Var) && !isNumericType(value)) {
+                    throw error(call, "formatFloat: want Int or Float, got " + format(value));
+                }
+                checkSubtype(fullArgs.get(1), Type.INT, p1[0], p1[1], "formatFloat");
+                return Type.TEXT;
+            }
             default:
                 throw error(call, "unknown builtin: " + name);
         }
@@ -4322,8 +4338,11 @@ public final class TypeChecker {
                     case "substring" -> {
                         return new Type.FnType(List.of(Type.INT, Type.INT), Type.TEXT);
                     }
-                    case "indexOf" -> {
+                    case "indexOf", "lastIndexOf" -> {
                         return new Type.FnType(List.of(Type.TEXT), Type.INT);
+                    }
+                    case "charAt" -> {
+                        return new Type.FnType(List.of(Type.INT), Type.TEXT);
                     }
                     case "repeat" -> {
                         return new Type.FnType(List.of(Type.INT), Type.TEXT);
@@ -4601,7 +4620,8 @@ public final class TypeChecker {
                 case "text", "toString", "asPosix" -> fn(Type.TEXT);
                 case "name", "stem", "extension" -> fn(textMaybe);
                 case "parent" -> fn(pathMaybe);
-                case "isAbsolute", "exists", "isFile", "isDirectory" -> fn(Type.BOOL);
+                case "isAbsolute", "exists", "isFile", "isDirectory", "isExecutable" -> fn(Type.BOOL);
+                case "expandUser" -> fn(Type.PATH);
                 case "normalize", "absolute" -> fn(Type.PATH);
                 case "real" -> fn(pathOrErr);
                 case "join", "resolve" -> fn(Type.PATH, paths);

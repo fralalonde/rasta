@@ -91,11 +91,11 @@ ${RASTA_HOME:-${RSDK_HOME:-$HOME/.rsdk}/tools/rasta}/dev
 Build native executables for the host platform after the bootstrap build:
 
 ```sh
-python3 scripts/build_native.py
-python3 scripts/smoke_native.py
+bin/rasta scripts/build_native.rasta
+bin/rasta scripts/smoke_native.rasta
 ```
 
-`scripts/build_native.py` resolves GraalVM from `GRAALVM_HOME`, the Java selected by
+`scripts/build_native.rasta` resolves GraalVM from `GRAALVM_HOME`, the Java selected by
 `rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
 system and architecture and write `rasta`, `jah`, and `rasta-lsp` (`.exe` on
 Windows) under `build/native/<os>-<arch>/bin/`. Native Image links against the host
@@ -141,10 +141,10 @@ After the bootstrap build and native executable build, package the current platf
 archive into `dist/`:
 
 ```sh
-python3 scripts/package_dist.py vX.Y.Z dist
+bin/rasta scripts/package_dist.rasta vX.Y.Z dist
 ```
 
 The archive layout and platform packaging details are in
 [release.md](release.md#archives). Editor and plugin packages are produced separately by
-`scripts/package_vsix.py`, `scripts/build_intellij.py`, and `scripts/package_asdf.py`;
+`scripts/package_vsix.rasta`, `scripts/build_intellij.rasta`, and `scripts/package_asdf.rasta`;
 see [editors.md](editors.md) and [asdf.md](asdf.md).

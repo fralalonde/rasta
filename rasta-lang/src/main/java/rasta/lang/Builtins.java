@@ -30,7 +30,8 @@ public final class Builtins {
             "command", "which",
             "scriptPath", "argCount", "arg", "exit",
             "hashSha256Bytes", "hashSha256Reader",
-            "zipWriter", "zipOpen", "zipOpenBytes", "deflateRaw", "inflateRaw", "crc32");
+            "zipWriter", "zipOpen", "zipOpenBytes", "deflateRaw", "inflateRaw", "crc32",
+            "platformOs", "platformArch", "pathSeparator", "utcNow", "formatFloat");
 
     private Builtins() {
     }
@@ -154,6 +155,14 @@ public final class Builtins {
                 throw new RastaPanic("getenv: want Text, got " + RastaValues.typeName(value));
             }
             String found = System.getenv(name);
+            if (found == null && isWindows()) {
+                for (Map.Entry<String, String> entry : System.getenv().entrySet()) {
+                    if (entry.getKey().equalsIgnoreCase(name)) {
+                        found = entry.getValue();
+                        break;
+                    }
+                }
+            }
             return found == null ? RastaValues.UNIT : found;
         }));
 
@@ -324,8 +333,54 @@ public final class Builtins {
             return crc.getValue();
         }));
 
+        functions.put("platformOs", RastaFunction.builtin("platformOs", 0, (args) -> {
+            String name = System.getProperty("os.name", "").toLowerCase();
+            if (name.contains("win")) {
+                return "windows";
+            }
+            if (name.contains("mac") || name.contains("darwin")) {
+                return "macos";
+            }
+            if (name.contains("linux")) {
+                return "linux";
+            }
+            return name;
+        }));
+
+        functions.put("platformArch", RastaFunction.builtin("platformArch", 0, (args) -> {
+            String arch = System.getProperty("os.arch", "").toLowerCase();
+            return switch (arch) {
+                case "amd64", "x86_64" -> "x86_64";
+                case "aarch64", "arm64" -> "arm64";
+                default -> arch;
+            };
+        }));
+
+        functions.put("pathSeparator", RastaFunction.builtin("pathSeparator", 0,
+                (args) -> java.io.File.pathSeparator));
+
+        functions.put("utcNow", RastaFunction.builtin("utcNow", 0, (args) ->
+                java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                        .withZone(java.time.ZoneOffset.UTC)
+                        .format(java.time.Instant.now())));
+
+        functions.put("formatFloat", RastaFunction.builtin("formatFloat", 2, (args) -> {
+            double value = args[1] instanceof Long l ? (double) l
+                    : args[1] instanceof Double d ? d
+                    : RastaValues.asFloat(args[1], "formatFloat");
+            long digits = RastaValues.asInt(args[2], "formatFloat");
+            if (digits < 0 || digits > 20) {
+                throw new RastaPanic("formatFloat wants 0..20 decimal digits, got " + digits);
+            }
+            return String.format(java.util.Locale.ROOT, "%." + digits + "f", value);
+        }));
+
         functions.put("javaClass", JavaFfi.javaClassFunction());
         return functions;
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
     }
 
     private static String sha256Hex(byte[] data, int length) {

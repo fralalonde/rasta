@@ -54,10 +54,10 @@ It follows the release-plan protocol documented in [jah-release.md](jah-release.
   Each build job installs GraalVM through `graalvm/setup-graalvm`, builds a bootstrap
   `jah` CLI, runs `jah release ci prepare` to materialize the same local release version,
   and uploads its single platform zip. The Linux job also runs
-  `python3 scripts/package_vsix.py "$VERSION" dist`, `scripts/build_intellij.py` against
-  the cached/downloaded IntelliJ SDK, and `scripts/package_asdf.py`, producing
+  `bin/rasta scripts/package_vsix.rasta "$VERSION" dist`, `scripts/build_intellij.rasta` against
+  the cached/downloaded IntelliJ SDK, and `scripts/package_asdf.rasta`, producing
   `rasta-vscode-<X.Y.Z>.vsix`, `rasta-intellij-<X.Y.Z>.zip`, and
-  `asdf-rasta-<X.Y.Z>.zip`; `scripts/package_dist.py` builds the VSIX for every platform
+  `asdf-rasta-<X.Y.Z>.zip`; `scripts/package_dist.rasta` builds the VSIX for every platform
   archive and embeds the IntelliJ plugin zip in the Linux archive. The macOS and Windows
   jobs package their platform archives directly.
 - `publish` runs on Ubuntu after all platform builds succeed. It builds the bootstrap
@@ -122,7 +122,7 @@ manager sees `dev` like any other version. `--skip-build` reuses existing artifa
 
 ### Native executables
 
-`scripts/build_native.py` builds `rasta`, `jah`, and `rasta-lsp` for the host
+`scripts/build_native.rasta` builds `rasta`, `jah`, and `rasta-lsp` for the host
 platform with GraalVM `native-image`. Release jobs build those executables on their target
 platform before packaging because Native Image links against the host toolchain. See
 [build.md](build.md#native-executables) for local requirements, commands, and the
@@ -130,7 +130,7 @@ reachability metadata carried by the build.
 
 ### Archives
 
-`scripts/package_dist.py <version> [outdir]` (also reachable through the POSIX shim
+`scripts/package_dist.rasta <version> [outdir]` (also reachable through the POSIX shim
 `scripts/package-dist.sh`) requires built native executables for the current platform and
 built jars (`mvn package`). It detects the host platform and writes one versioned zip and
 updates `outdir/SHA256SUMS`:
@@ -153,14 +153,14 @@ regenerates one shared `SHA256SUMS` before attaching them to the GitHub Release.
 - `scripts/install.sh` / `scripts/install.ps1` — POSIX and PowerShell release installers.
 - `scripts/install-dev.sh` / `scripts/install-dev.ps1` — build the checkout and deploy the
   dedicated `dev` version.
-- `scripts/build_native.py` — GraalVM Native Image build for the host platform.
-- `scripts/smoke_native.py` — native executable smoke checks (examples, Java FFI, LSP,
+- `scripts/build_native.rasta` — GraalVM Native Image build for the host platform.
+- `scripts/smoke_native.rasta` — native executable smoke checks (examples, Java FFI, LSP,
   `jah new`, embedded Maven `validate`).
-- `scripts/package_vsix.py` — standard VS Code `.vsix` package with release version.
-- `scripts/build_intellij.py` / `scripts/fetch_intellij_sdk.py` — compile the IntelliJ
+- `scripts/package_vsix.rasta` — standard VS Code `.vsix` package with release version.
+- `scripts/build_intellij.rasta` / `scripts/fetch_intellij_sdk.rasta` — compile the IntelliJ
   plugin against platform libraries and package the installable zip without Gradle.
-- `scripts/package_asdf.py` — package the asdf plugin scripts as a release asset.
-- `scripts/package_dist.py` / `scripts/package-dist.sh` — one versioned platform zip,
+- `scripts/package_asdf.rasta` — package the asdf plugin scripts as a release asset.
+- `scripts/package_dist.rasta` / `scripts/package-dist.sh` — one versioned platform zip,
   support files, libraries, embedded VSIX, the handbook, the GPL license, and checksums.
 - `.github/workflows/ci.yml` — release-aware CI pipeline with split Linux/macOS/Windows
   native builds and shared publish job.

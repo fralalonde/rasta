@@ -1,0 +1,340 @@
+// Compile and package the Rasta IntelliJ plugin without Gradle.
+// Usage: scripts/build_intellij.rasta <version> [outdir]
+use std.collections.{ List, cons };
+use lib.script.{
+    rootDir, die, parseVersionOutdir, packageVersion,
+    sortedWalk, listPaths, pathFileName, fileExtension, xmlEscape,
+    listIsEmpty, listHead, listTail, reverseList, appendList,
+};
+
+fn matchingChildren(parent: Path, prefix: Text) -> List<Path> {
+    if !parent.isDirectory() {
+        return List.Nil;
+    }
+    matchChildrenInto(listPaths(parent), prefix, List.Nil)
+}
+
+fn matchChildrenInto(files: List<Path>, prefix: Text, acc: List<Path>) -> List<Path> {
+    match files {
+        List.Nil => acc,
+        List.Cons(file, rest) => matchChild(file, rest, prefix, acc),
+    }
+}
+
+fn matchChild(file: Path, rest: List<Path>, prefix: Text,
+        acc: List<Path>) -> List<Path> {
+    if pathFileName(file).startsWith(prefix) {
+        matchChildrenInto(rest, prefix, cons(file, acc))
+    } else {
+        matchChildrenInto(rest, prefix, acc)
+    }
+}
+
+fn collectParent(parent: Path, acc: List<Path>) -> List<Path> {
+    if parent.isDirectory() {
+        let ideas = matchingChildren(parent, "idea-");
+        let intellijs = matchingChildren(parent, "intellij-idea-");
+        appendList(appendList(acc, ideas), intellijs)
+    } else {
+        acc
+    }
+}
+
+fn collectParents(parents: List<Path>, acc: List<Path>) -> List<Path> {
+    match parents {
+        List.Nil => acc,
+        List.Cons(parent, rest) => collectParents(rest, collectParent(parent, acc)),
+    }
+}
+
+fn nonEmptyEnv(name: Text) -> Text | () {
+    match getenv(name) {
+        () => (),
+        value => if value.length > 0 { value } else { () },
+    }
+}
+
+fn envSdkCandidates() -> List<Path> {
+    match nonEmptyEnv("INTELLIJ_HOME") {
+        () => match nonEmptyEnv("IDEA_HOME") {
+            () => List.Nil,
+            ideaHome => cons(path(ideaHome).expandUser(), List.Nil),
+        },
+        intellijHome => match nonEmptyEnv("IDEA_HOME") {
+            () => cons(path(intellijHome).expandUser(), List.Nil),
+            ideaHome => cons(path(intellijHome).expandUser(),
+                cons(path(ideaHome).expandUser(), List.Nil)),
+        },
+    }
+}
+
+fn sdkCandidates() -> List<Path> {
+    let home = homePath();
+    let local = home.join(".local").join("share").join("JetBrains");
+    let toolbox = local.join("Toolbox").join("apps").join("intellij-idea-ultimate");
+    let parents = cons(local, cons(home.join("Apps"), cons(path("/opt"),
+        cons(path("/usr/local"), List.Nil))));
+    let envCandidates = envSdkCandidates();
+    let base = appendList(envCandidates, cons(toolbox, List.Nil));
+    collectParents(parents, base)
+}
+
+fn hasJarIn(dir: Path) -> Bool {
+    if !dir.isDirectory() {
+        return false;
+    }
+    hasJarInList(listPaths(dir))
+}
+
+fn hasJarInList(files: List<Path>) -> Bool {
+    mut remaining = files;
+    while !listIsEmpty(remaining) {
+        let file = listHead(remaining);
+        if file.isFile() && fileExtension(file) == "jar" {
+            return true;
+        }
+        remaining = listTail(remaining);
+    }
+    false
+}
+
+fn isSdk(home: Path) -> Bool {
+    hasJarIn(home.join("lib"))
+}
+
+fn findSdkIn(candidates: List<Path>) -> Path {
+    match candidates {
+        List.Nil => die("build-intellij: IntelliJ SDK not found. Set INTELLIJ_HOME/IDEA_HOME to an IntelliJ installation containing lib/*.jar."),
+        List.Cons(candidate, rest) => match candidate.real() {
+            Err(_) => findSdkIn(rest),
+            resolved => if isSdk(resolved) {
+                resolved
+            } else {
+                findSdkIn(rest)
+            },
+        },
+    }
+}
+
+fn findSdk() -> Path {
+    findSdkIn(sdkCandidates())
+}
+
+fn jarTextsInto(files: List<Path>, acc: List<Text>) -> List<Text> {
+    mut remaining = files;
+    mut out = acc;
+    while !listIsEmpty(remaining) {
+        let file = listHead(remaining);
+        if file.isFile() && fileExtension(file) == "jar" {
+            out = cons(file.text(), out);
+        }
+        remaining = listTail(remaining);
+    }
+    reverseList(out)
+}
+
+fn jarTexts(dir: Path) -> List<Text> {
+    if dir.isDirectory() {
+        jarTextsInto(listPaths(dir), List.Nil)
+    } else {
+        List.Nil
+    }
+}
+
+fn joinTexts(values: List<Text>, separator: Text) -> Text {
+    mut remaining = values;
+    mut out = "";
+    while !listIsEmpty(remaining) {
+        let value = listHead(remaining);
+        remaining = listTail(remaining);
+        out = if listIsEmpty(remaining) { out + value } else { out + value + separator };
+    }
+    out
+}
+
+fn sdkClasspath(home: Path) -> Text {
+    let lib = home.join("lib");
+    let jars = appendList(appendList(jarTexts(lib), jarTexts(lib.join("modules"))),
+        jarTexts(lib.join("ext")));
+    if listIsEmpty(jars) {
+        die("build-intellij: no jars found under " + lib.text());
+    }
+    joinTexts(jars, pathSeparator())
+}
+
+fn allDigits3(text: Text, start: Int) -> Bool {
+    let c0 = text.charAt(start);
+    let c1 = text.charAt(start + 1);
+    let c2 = text.charAt(start + 2);
+    c0 >= "0" && c0 <= "9" && c1 >= "0" && c1 <= "9"
+        && c2 >= "0" && c2 <= "9"
+}
+
+fn parse3(text: Text, start: Int) -> Int {
+    (text.charAt(start).bytes().get(0) - 48) * 100
+        + (text.charAt(start + 1).bytes().get(0) - 48) * 10
+        + (text.charAt(start + 2).bytes().get(0) - 48)
+}
+
+fn findBuildNumber(text: Text, index: Int) -> Int {
+    if index + 3 > text.length {
+        return 262;
+    }
+    if allDigits3(text, index) {
+        return parse3(text, index);
+    }
+    findBuildNumber(text, index + 1)
+}
+
+fn sdkMajorBuild(home: Path) -> Int {
+    let buildFile = home.join("build.txt");
+    if buildFile.isFile() {
+        let text = buildFile.readBytes()!.toTextLossy();
+        findBuildNumber(text, 0)
+    } else {
+        262
+    }
+}
+
+fn stampPluginXml(version: Text, modernDap: Bool) -> Text {
+    let pathValue = rootDir().join("rasta-intellij").join("src").join("main")
+        .join("resources").join("META-INF").join("plugin.xml");
+    let text = pathValue.readText()!;
+    let openTag = "<version>";
+    let closeTag = "</version>";
+    let start = text.indexOf(openTag);
+    let end = text.indexOf(closeTag);
+    let stamped = if start >= 0 && end > start {
+        text.substring(0, start + openTag.length) + xmlEscape(packageVersion(version))
+            + text.substring(end, text.length)
+    } else {
+        text
+    };
+    if modernDap {
+        let adjusted = stamped.replace("since-build=\"243\" until-build=\"263.*\"",
+            "since-build=\"262\" until-build=\"263.*\"");
+        let marker = "<platform.dap.debugAdapterSupportProvider\n"
+            + "                  implementation=\"rasta.intellij.RastaDapSupportProvider\"/>";
+        if !adjusted.contains(marker) {
+            die("build-intellij: DAP extension marker missing from plugin.xml");
+        }
+        let replacement = marker + "\n        <platform.dap.launchArgumentsProvider\n"
+            + "                  implementation=\"rasta.intellij.RastaDapLaunchArgumentsProvider\"/>";
+        adjusted.replace(marker, replacement)
+    } else {
+        stamped.replace("since-build=\"243\" until-build=\"263.*\"",
+            "since-build=\"243\" until-build=\"261.*\"")
+    }
+}
+
+fn collectJavaFiles(files: List<Path>, acc: List<Path>) -> List<Path> {
+    mut remaining = files;
+    mut out = acc;
+    while !listIsEmpty(remaining) {
+        let file = listHead(remaining);
+        if file.isFile() && fileExtension(file) == "java" {
+            out = cons(file, out);
+        }
+        remaining = listTail(remaining);
+    }
+    reverseList(out)
+}
+
+fn sourceFiles(dir: Path) -> List<Path> {
+    if dir.isDirectory() {
+        collectJavaFiles(sortedWalk(dir), List.Nil)
+    } else {
+        List.Nil
+    }
+}
+
+fn sourceArgs(files: List<Path>, acc: List<Text>) -> List<Text> {
+    mut remaining = files;
+    mut out = acc;
+    while !listIsEmpty(remaining) {
+        out = cons(listHead(remaining).text(), out);
+        remaining = listTail(remaining);
+    }
+    reverseList(out)
+}
+
+
+fn addArgs(cmd: Command, args: List<Text>) -> Command {
+    mut current = cmd;
+    mut remaining = args;
+    while !listIsEmpty(remaining) {
+        current = current.arg(listHead(remaining));
+        remaining = listTail(remaining);
+    }
+    current
+}
+
+fn runStatus(cmd: Command) -> Int {
+    let status = cmd.status()!;
+    status
+}
+
+fn buildPlugin(version: Text, outdir: Path) -> Path {
+    let root = rootDir();
+    let pluginDir = root.join("rasta-intellij");
+    let pluginName = "rasta-intellij";
+    let sdk = findSdk();
+    outdir.createDirs()!;
+    let output = outdir.join(pluginName + "-" + packageVersion(version) + ".zip");
+    let build = tempDir("rasta-intellij-build-")!;
+    let classes = build.join("classes");
+    classes.createDir()!;
+    let resources = build.join("resources");
+    pluginDir.join("src").join("main").join("resources").copyTree(resources)!;
+    let license = root.join("LICENSE");
+    if license.isFile() {
+        let metaInf = resources.join("META-INF");
+        metaInf.createDirs()!;
+        license.copyTo(metaInf.join("LICENSE"))!;
+    }
+    let modernDap = sdkMajorBuild(sdk) >= 262;
+    resources.join("META-INF").join("plugin.xml")
+        .writeText(stampPluginXml(version, modernDap))!;
+    let variant = if modernDap { "java26" } else { "java24" };
+    let sources = appendList(sourceFiles(pluginDir.join("src").join("main").join("java")),
+        sourceFiles(pluginDir.join("src").join("main").join(variant)));
+    if listIsEmpty(sources) {
+        build.removeTree()!;
+        die("build-intellij: no Java sources found");
+    }
+    let javacArgs = appendList(cons("--release",
+        cons("17", cons("-encoding", cons("UTF-8", cons("-cp",
+            cons(sdkClasspath(sdk), cons("-d", cons(classes.text(), List.Nil)))))))),
+        sourceArgs(sources, List.Nil));
+    let javacStatus = runStatus(addArgs(command("javac"), javacArgs));
+    if javacStatus != 0 {
+        build.removeTree()!;
+        die("build-intellij: javac failed");
+    }
+    let jarPath = build.join(pluginName + ".jar");
+    let jarArgs = cons("--create", cons("--file",
+        cons(jarPath.text(), cons("-C", cons(classes.text(),
+            cons(".", cons("-C", cons(resources.text(), cons(".", List.Nil)))))))));
+    let jarStatus = runStatus(addArgs(command("jar"), jarArgs));
+    if jarStatus != 0 {
+        build.removeTree()!;
+        die("build-intellij: jar failed");
+    }
+    let writer = output.writer()!;
+    let zip = zipWriter(writer);
+    zip.addFile(pluginName + "/lib/" + pluginName + ".jar", jarPath, false)!;
+    if license.isFile() {
+        zip.addFile(pluginName + "/LICENSE", license, false)!;
+    }
+    zip.finish()!;
+    writer.close()!;
+    build.removeTree()!;
+    output
+}
+
+fn main() {
+    let root = rootDir();
+    let usage = "usage: scripts/build_intellij.rasta <version> [outdir]";
+    let parsed = parseVersionOutdir(usage, root);
+    print(buildPlugin(parsed.0, parsed.1));
+}

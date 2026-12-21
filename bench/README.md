@@ -1,7 +1,7 @@
 # Benchmarks
 
 Rasta vs Java comparison on compute and dread concurrency workloads. Code for each
-language lives under `bench/rasta/` and `bench/java/Bench.java`. `bench/run_bench.py`
+language lives under `bench/rasta/` and `bench/java/Bench.java`. `bench/run_bench.rasta`
 verifies identical deterministic results, measures cold and warm timings separately, and
 prints a Markdown report.
 
@@ -13,16 +13,16 @@ Build the toolchain once with GraalVM installed through `rsdk`, then run the com
 rsdk install java 25.0.5.1-graal
 rsdk default java 25.0.5.1-graal
 mvn -q package
-python3 bench/run_bench.py --output bench/results.md
+bin/rasta bench/run_bench.rasta --output bench/results.md
 ```
 
 Options:
 
 ```sh
-python3 bench/run_bench.py --tries 4
-python3 bench/run_bench.py --bench fib --bench pattern
-python3 bench/run_bench.py --bench dread_spawn --bench dread_message --bench dread_cluster
-python3 bench/run_bench.py --output bench/results.md
+bin/rasta bench/run_bench.rasta --tries 4
+bin/rasta bench/run_bench.rasta --bench fib --bench pattern
+bin/rasta bench/run_bench.rasta --bench dread_spawn --bench dread_message --bench dread_cluster
+bin/rasta bench/run_bench.rasta --output bench/results.md
 ```
 
 The script resolves GraalVM from `RASTA_BENCH_JAVA`, `GRAALVM_HOME`, the Java selected

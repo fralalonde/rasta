@@ -1,0 +1,439 @@
+// Build Rasta's native executables for the current platform with GraalVM.
+// Usage: scripts/build_native.rasta [--skip-maven]
+use std.collections.{ List, cons };
+use std.text.{ split };
+use lib.script.{
+    rootDir, die, parentOf, platformLabel, exeSuffix, argFileLine,
+    listIsEmpty, listHead, listTail, reverseList, appendList, joinArgs,
+    isWhitespace,
+};
+
+fn nativeImageIn(home: Path) -> Path | () {
+    let binDir = home.join("bin");
+    let names = if platformOs() == "windows" {
+        cons("native-image.exe", cons("native-image.cmd", cons("native-image", List.Nil)))
+    } else {
+        cons("native-image", List.Nil)
+    };
+    findExecutableIn(binDir, names)
+}
+
+fn findExecutableIn(binDir: Path, names: List<Text>) -> Path | () {
+    mut remaining = names;
+    while !listIsEmpty(remaining) {
+        let candidate = binDir.join(listHead(remaining));
+        if candidate.isFile() {
+            return candidate;
+        }
+        remaining = listTail(remaining);
+    }
+    return ();
+}
+
+fn findExistingPath(candidates: List<Path>) -> Path | () {
+    mut remaining = candidates;
+    while !listIsEmpty(remaining) {
+        let candidate = listHead(remaining);
+        if candidate.isFile() {
+            return candidate;
+        }
+        remaining = listTail(remaining);
+    }
+    return ();
+}
+
+fn isGraalHome(home: Path) -> Bool {
+    if !home.isDirectory() {
+        return false;
+    }
+    match nativeImageIn(home) {
+        () => false,
+        _ => true,
+    }
+}
+
+fn resolvePathOrSelf(pathValue: Path) -> Path {
+    match pathValue.real() {
+        Err(_) => pathValue,
+        resolved => resolved,
+    }
+}
+
+fn lastToken(text: Text) -> Text {
+    mut end = text.length;
+    while end > 0 && isWhitespace(text.charAt(end - 1)) {
+        end = end - 1;
+    }
+    mut start = end;
+    while start > 0 && !isWhitespace(text.charAt(start - 1)) {
+        start = start - 1;
+    }
+    text.substring(start, end)
+}
+
+fn isNonEmptyEnv(name: Text) -> Bool {
+    match getenv(name) {
+        () => false,
+        value => value.length > 0,
+    }
+}
+
+fn envPath(name: Text) -> Path {
+    match getenv(name) {
+        () => path(""),
+        value => path(value).expandUser(),
+    }
+}
+
+
+fn orWhich(found: Path | (), name: Text) -> Path | () {
+    match found {
+        () => which(name),
+        commandPath => commandPath,
+    }
+}
+
+fn rsdkGraalHome() -> (Path | (), Text) {
+    let rsdkHome = if isNonEmptyEnv("RSDK_HOME") {
+        envPath("RSDK_HOME")
+    } else {
+        homePath().join(".rsdk")
+    };
+    let candidates = cons(rsdkHome.join("bin").join("rsdk"),
+        cons(rsdkHome.join("bin").join("rsdk.exe"),
+            cons(rsdkHome.join("rsdk"), cons(rsdkHome.join("rsdk.exe"), List.Nil))));
+    let rsdkCommand = orWhich(findExistingPath(candidates), "rsdk");
+    match rsdkCommand {
+        () => ((), "rsdk not found"),
+        commandPath => rsdkCurrentJava(commandPath, rsdkHome),
+    }
+}
+
+
+fn rsdkCurrentJava(commandPath: Path, rsdkHome: Path) -> (Path | (), Text) {
+    let result = command(commandPath.text())
+        .arg("current")
+        .arg("java")
+        .cwd(rootDir())
+        .timeout(30000)
+        .output();
+    match result {
+        Err(_) => ((), "rsdk could not be run"),
+        output => inspectRsdkOutput(output, rsdkHome),
+    }
+}
+
+fn inspectRsdkOutput(output: ProcessOutput, rsdkHome: Path) -> (Path | (), Text) {
+    let stdout = output.stdout.toTextLossy().trim();
+    let stderr = output.stderr.toTextLossy().trim();
+    let selectedOutput = if stdout.length > 0 { stdout } else { stderr };
+    if output.status != 0 || selectedOutput.length == 0 {
+        let shown = if selectedOutput.length == 0 { "no output" } else { selectedOutput };
+        return ((), "rsdk current java failed: " + shown);
+    }
+    let selected = lastToken(selectedOutput);
+    if !selected.lower().contains("graal") {
+        return ((), "rsdk current java is " + selectedOutput + ", not GraalVM");
+    }
+    let toolsJava = rsdkHome.join("tools").join("java");
+    let current = toolsJava.join("current");
+    if isGraalHome(current) {
+        return (resolvePathOrSelf(current), selectedOutput);
+    }
+    let versionHome = toolsJava.join(selected);
+    if isGraalHome(versionHome) {
+        return (resolvePathOrSelf(versionHome), selectedOutput);
+    }
+    return ((), "rsdk selected " + selectedOutput
+        + ", but its GraalVM directory was not found");
+}
+
+fn findGraalvm() -> (Path, Path, Text) {
+    let rsdk = rsdkGraalHome();
+    let tries = graalCandidates(rsdk.0);
+    let found = findGraalCandidate(tries);
+    match found {
+        () => die(graalMissingMessage(rsdk.1)),
+        result => result,
+    }
+}
+
+fn addPathCandidate(candidates: List<(Text, Path)>, found: Path | ())
+        -> List<(Text, Path)> {
+    match found {
+        () => candidates,
+        image => cons(("PATH", parentOf(parentOf(resolvePathOrSelf(image)))), candidates),
+    }
+}
+
+fn addGraalCandidate(candidates: List<(Text, Path)>, value: Path | (),
+        source: Text) -> List<(Text, Path)> {
+    match value {
+        () => candidates,
+        home => cons((source, home), candidates),
+    }
+}
+
+fn nativeImageFromPath() -> Path | () {
+    match which("native-image") {
+        () => which("native-image.cmd"),
+        found => found,
+    }
+}
+
+fn graalCandidates(rsdkHome: Path | ()) -> List<(Text, Path)> {
+    mut candidates = List.Nil;
+    if isNonEmptyEnv("GRAALVM_HOME") {
+        candidates = cons(("GRAALVM_HOME", envPath("GRAALVM_HOME")), candidates);
+    }
+    candidates = addGraalCandidate(candidates, rsdkHome, "rsdk");
+    if isNonEmptyEnv("JAVA_HOME") {
+        candidates = cons(("JAVA_HOME", envPath("JAVA_HOME")), candidates);
+    }
+    candidates = addPathCandidate(candidates, nativeImageFromPath());
+    reverseList(candidates)
+}
+
+fn findGraalCandidate(candidates: List<(Text, Path)>) -> (Path, Path, Text) | () {
+    mut remaining = candidates;
+    while !listIsEmpty(remaining) {
+        let entry = listHead(remaining);
+        remaining = listTail(remaining);
+        let source = entry.0;
+        let home = entry.1;
+        if isGraalHome(home) {
+            match nativeImageIn(home) {
+                () => (),
+                nativeImage => return (resolvePathOrSelf(home),
+                    resolvePathOrSelf(nativeImage), source),
+            }
+        }
+    }
+    return ();
+}
+
+fn graalMissingMessage(detail: Text) -> Text {
+    "build-native: GraalVM with native-image was not found (" + detail + ").\n"
+        + "Install it with rsdk, for example:\n"
+        + "  rsdk install java 25.0.5.1-graal\n"
+        + "  rsdk default java 25.0.5.1-graal\n"
+        + "or set GRAALVM_HOME to an installed GraalVM."
+}
+
+fn findMaven() -> Text {
+    match which("mvn") {
+        found => match found {
+            () => findMavenFallback(),
+            commandPath => commandPath.text(),
+        },
+    }
+}
+
+fn findMavenFallback() -> Text {
+    match which("mvn.cmd") {
+        found => match found {
+            () => match which("mvn.bat") {
+                other => match other {
+                    () => mavenRsdkFallback(),
+                    commandPath => commandPath.text(),
+                },
+            },
+            commandPath => commandPath.text(),
+        },
+    }
+}
+
+fn mavenRsdkFallback() -> Text {
+    let rsdkHome = if isNonEmptyEnv("RSDK_HOME") {
+        envPath("RSDK_HOME")
+    } else {
+        homePath().join(".rsdk")
+    };
+    let candidate = rsdkHome.join("tools").join("maven").join("current")
+        .join("bin").join("mvn");
+    if candidate.isFile() {
+        return candidate.text();
+    }
+    let windowsCandidate = rsdkHome.join("tools").join("maven").join("current")
+        .join("bin").join("mvn.cmd");
+    if windowsCandidate.isFile() {
+        return windowsCandidate.text();
+    }
+    die("build-native: Maven (mvn) is required to prepare the build classpath.");
+}
+
+fn addCommandArgs(cmd: Command, args: List<Text>) -> Command {
+    mut current = cmd;
+    mut values = args;
+    while !listIsEmpty(values) {
+        current = current.arg(listHead(values));
+        values = listTail(values);
+    }
+    current
+}
+
+fn runWithGraalStatus(program: Text, args: List<Text>, graalHome: Path,
+        root: Path) -> Int {
+    print("+ " + program + (if listIsEmpty(args) { "" } else { " " + joinArgs(args) }));
+    let pathValue = match getenv("PATH") {
+        () => "",
+        value => value,
+    };
+    let cmd = command(program)
+        .cwd(root)
+        .env("JAVA_HOME", graalHome.text())
+        .env("PATH", graalHome.join("bin").text() + pathSeparator() + pathValue);
+    let status = addCommandArgs(cmd, args).status()!;
+    status
+}
+
+fn runWithGraal(program: Text, args: List<Text>, graalHome: Path, root: Path) {
+    let status = runWithGraalStatus(program, args, graalHome, root);
+    if status != 0 {
+        die("build-native: command failed with exit code " + status);
+    }
+}
+
+fn joinEntries(entries: List<Text>, separator: Text) -> Text {
+    mut remaining = entries;
+    mut out = "";
+    while !listIsEmpty(remaining) {
+        let value = listHead(remaining);
+        remaining = listTail(remaining);
+        out = if listIsEmpty(remaining) { out + value } else { out + value + separator };
+    }
+    out
+}
+
+fn initializeArg() -> Text {
+    "--initialize-at-build-time=rasta.lang.RastaLanguageProvider,rasta.lang.RastaPanicGen,rasta.lang.RastaPanicKeysGen,rasta.lang.RastaPanicLocalsGen,rasta.lang.RastaPanicFramesGen,rasta.lang.RastaPanicFrameViewGen,rasta.lang.RastaPanicGen$InteropLibraryExports,rasta.lang.RastaPanicGen$InteropLibraryExports$Uncached,rasta.lang.RastaPanicGen$InteropLibraryExports$Cached,rasta.lang.RastaExitGen$InteropLibraryExports,rasta.lang.RastaExitGen$InteropLibraryExports$Uncached,rasta.lang.RastaExitGen$InteropLibraryExports$Cached,rasta.lang.RastaPanicKeysGen$InteropLibraryExports,rasta.lang.RastaPanicKeysGen$InteropLibraryExports$Uncached,rasta.lang.RastaPanicKeysGen$InteropLibraryExports$Cached,rasta.lang.RastaPanicLocalsGen$InteropLibraryExports,rasta.lang.RastaPanicLocalsGen$InteropLibraryExports$Uncached,rasta.lang.RastaPanicLocalsGen$InteropLibraryExports$Cached,rasta.lang.RastaPanicFramesGen$InteropLibraryExports,rasta.lang.RastaPanicFramesGen$InteropLibraryExports$Uncached,rasta.lang.RastaPanicFramesGen$InteropLibraryExports$Cached,rasta.lang.RastaPanicFrameViewGen$InteropLibraryExports,rasta.lang.RastaPanicFrameViewGen$InteropLibraryExports$Uncached,rasta.lang.RastaPanicFrameViewGen$InteropLibraryExports$Cached"
+}
+
+fn buildClasspath(module: Path) -> Text {
+    let classes = module.join("target").join("classes");
+    let classpathFile = module.join("target").join("runtime-classpath.txt");
+    let contents = classpathFile.readText()!.trim();
+    let rawEntries = split(contents, pathSeparator());
+    mut filtered = List.Nil;
+    mut remaining = rawEntries;
+    while !listIsEmpty(remaining) {
+        let raw = listHead(remaining);
+        remaining = listTail(remaining);
+        if raw.length > 0 {
+            let normalized = raw.replace("\\", "/");
+            if !(normalized.contains("/truffle-runtime/")
+                    || normalized.contains("/truffle-compiler/")
+                    || normalized.contains("/jniutils/")) {
+                filtered = cons(raw, filtered);
+            }
+        }
+    }
+    let ordered = cons(classes.text(), reverseList(filtered));
+    let joined = joinEntries(ordered, pathSeparator());
+    if platformOs() == "windows" {
+        joined.replace("\\", "/")
+    } else {
+        joined
+    }
+}
+
+fn buildTool(tool: Text, moduleName: Text, mainClass: Text, root: Path,
+        outputDir: Path, graalHome: Path, nativeImage: Path) {
+    let module = root.join(moduleName);
+    let classes = module.join("target").join("classes");
+    let classpathFile = module.join("target").join("runtime-classpath.txt");
+    if !classes.isDirectory() || !classpathFile.isFile() {
+        die("build-native: missing build output for " + tool
+            + ". Run without --skip-maven first.");
+    }
+    let classpath = buildClasspath(module);
+    let suffix = exeSuffix();
+    let output = outputDir.join(tool + suffix);
+    let nativeOutput = if platformOs() == "windows" {
+        outputDir.join(tool)
+    } else {
+        output
+    };
+    output.remove()!;
+    if nativeOutput.text() != output.text() {
+        nativeOutput.remove()!;
+    }
+    let outputArg = if platformOs() == "windows" {
+        nativeOutput.text().replace("\\", "/")
+    } else {
+        output.text()
+    };
+    let argsFile = outputDir.join("." + tool + ".args");
+    let arguments = cons("--no-fallback", cons(initializeArg(),
+        cons("-cp", cons(classpath, cons("-o", cons(outputArg,
+            cons(mainClass, List.Nil)))))));
+    mut argsText = "";
+    mut remaining = arguments;
+    while !listIsEmpty(remaining) {
+        argsText = argsText + argFileLine(listHead(remaining)) + "\n";
+        remaining = listTail(remaining);
+    }
+    argsFile.writeText(argsText)!;
+    let relativeArgs = argsFile.relativeTo(root)!.asPosix();
+    let status = runWithGraalStatus(nativeImage.text(),
+        cons("@" + relativeArgs, List.Nil), graalHome, root);
+    argsFile.remove()!;
+    if status != 0 {
+        die("build-native: command failed with exit code " + status);
+    }
+    if !output.isFile() {
+        die("build-native: native-image did not create " + output.text());
+    }
+    print("build-native: built " + output.text());
+}
+
+fn main() {
+    let root = rootDir();
+    let usage = "usage: scripts/build_native.rasta [-h] [--skip-maven]\n"
+        + "\n"
+        + "Build Rasta's native executables for the current platform with GraalVM.\n"
+        + "\n"
+        + "options:\n"
+        + "  -h, --help     show this help message and exit\n"
+        + "  --skip-maven   Reuse existing classes and runtime-classpath.txt files";
+    let count = argCount();
+    mut skipMaven = false;
+    mut i = 0;
+    while i < count {
+        let value = arg(i);
+        if value == "--skip-maven" {
+            skipMaven = true;
+        } else if value == "-h" || value == "--help" {
+            print(usage);
+            exit(0);
+        } else {
+            writeErrLine(usage);
+            writeErrLine("build_native.rasta: error: unrecognized arguments: " + value);
+            exit(2);
+        }
+        i = i + 1;
+    }
+    let graal = findGraalvm();
+    let graalHome = graal.0;
+    let nativeImage = graal.1;
+    let source = graal.2;
+    let label = platformLabel();
+    let outputDir = root.join("build").join("native").join(label).join("bin");
+    outputDir.createDirs()!;
+    print("build-native: GraalVM from " + source + ": " + graalHome.text());
+    print("build-native: platform " + label);
+    if !skipMaven {
+        let maven = findMaven();
+        let mavenArgs = cons("-B", cons("-ntp", cons("-DskipTests",
+            cons("clean", cons("package", cons("dependency:build-classpath",
+                cons("-DincludeScope=runtime",
+                    cons("-Dmdep.outputFile=target/runtime-classpath.txt", List.Nil))))))));
+        runWithGraal(maven, mavenArgs, graalHome, root);
+    }
+    buildTool("rasta", "rasta-cli", "rasta.cli.RastaCli", root, outputDir,
+        graalHome, nativeImage);
+    buildTool("jah", "jah", "rasta.jah.Jah", root, outputDir,
+        graalHome, nativeImage);
+    buildTool("rasta-lsp", "rasta-lsp", "rasta.lsp.RastaLspServer", root, outputDir,
+        graalHome, nativeImage);
+}

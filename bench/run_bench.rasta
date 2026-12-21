@@ -1,0 +1,926 @@
+// Benchmark Rasta against Java on compute and dread concurrency workloads.
+// Usage: bin/rasta bench/run_bench.rasta [--tries N] [--bench NAME]... [--output PATH]
+use std.collections.{ List, cons };
+use std.text.{ split };
+
+struct Benchmark {
+    name: Text,
+    kind: Text,
+    operation: Text,
+    description: Text,
+    resultSize: Text,
+}
+
+struct Row {
+    bench: Benchmark,
+    result: Int,
+    rastaColdBest: Int,
+    rastaWarmBest: Int,
+    javaColdBest: Int,
+    javaWarmBest: Int,
+    rastaColdSpread: Float,
+    rastaWarmSpread: Float,
+    javaColdSpread: Float,
+    javaWarmSpread: Float,
+    rastaStartBest: Int,
+    javaStartBest: Int,
+}
+
+fn die(message: Text) -> Never {
+    writeErrLine(message);
+    exit(1);
+}
+
+fn usageError(message: Text) -> Never {
+    writeErrLine("usage: bin/rasta bench/run_bench.rasta [-h] [--tries TRIES] [--bench NAME] [--output PATH]");
+    writeErrLine("bench/run_bench.rasta: error: " + message);
+    exit(2);
+}
+
+fn parentOf(pathValue: Path) -> Path {
+    match pathValue.parent() {
+        () => die("path has no parent: " + pathValue.text()),
+        parent => parent,
+    }
+}
+
+fn rootDir() -> Path {
+    parentOf(parentOf(scriptPath()))
+}
+
+fn listIsEmpty<T>(values: List<T>) -> Bool {
+    match values {
+        List.Nil => true,
+        List.Cons(_, _) => false,
+    }
+}
+
+fn listHead<T>(values: List<T>) -> T {
+    match values {
+        List.Nil => die("list head on empty list"),
+        List.Cons(head, _) => head,
+    }
+}
+
+fn listTail<T>(values: List<T>) -> List<T> {
+    match values {
+        List.Nil => List.Nil,
+        List.Cons(_, tail) => tail,
+    }
+}
+
+fn reverseList<T>(values: List<T>) -> List<T> {
+    mut remaining = values;
+    mut out = List.Nil;
+    while !listIsEmpty(remaining) {
+        out = cons(listHead(remaining), out);
+        remaining = listTail(remaining);
+    }
+    out
+}
+
+fn appendList<T>(first: List<T>, second: List<T>) -> List<T> {
+    mut out = second;
+    mut reversed = reverseList(first);
+    while !listIsEmpty(reversed) {
+        out = cons(listHead(reversed), out);
+        reversed = listTail(reversed);
+    }
+    out
+}
+
+fn addArgs(cmd: Command, args: List<Text>) -> Command {
+    mut current = cmd;
+    mut remaining = args;
+    while !listIsEmpty(remaining) {
+        current = current.arg(listHead(remaining));
+        remaining = listTail(remaining);
+    }
+    current
+}
+
+fn addCommandArgs(cmd: Command, args: List<Text>) -> Command {
+    addArgs(cmd, args)
+}
+
+fn joinArgs(program: Text, args: List<Text>) -> Text {
+    mut out = program;
+    mut remaining = args;
+    while !listIsEmpty(remaining) {
+        out = out + " " + listHead(remaining);
+        remaining = listTail(remaining);
+    }
+    out
+}
+
+fn exeSuffix() -> Text {
+    if platformOs() == "windows" { ".exe" } else { "" }
+}
+
+fn toFloat(value: Int) -> Float {
+    value * 1.0
+}
+
+fn pathParentOrEmpty(pathValue: Path) -> Path {
+    match pathValue.parent() {
+        () => pathValue,
+        parent => parent,
+    }
+}
+
+fn applyBenchEnv(cmd: Command, javaPath: Path) -> Command {
+    let oldPath = match getenv("PATH") {
+        () => "",
+        value => value,
+    };
+    let javaHome = pathParentOrEmpty(javaPath);
+    cmd.env("PATH", javaHome.text() + pathSeparator() + oldPath)
+        .env("JAVA", javaPath.text())
+        .env("RASTA_USE_JVM", "1")
+        .env("RASTA_JAVA_OPTS", "-XX:+UseJVMCICompiler")
+}
+
+fn runPlain(program: Text, args: List<Text>, cwd: Path) -> ProcessOutput {
+    addArgs(command(program).cwd(cwd), args).output()!
+}
+
+fn runEnv(program: Text, args: List<Text>, cwd: Path,
+        javaPath: Path) -> ProcessOutput {
+    let cmd = applyBenchEnv(command(program).cwd(cwd), javaPath);
+    addArgs(cmd, args).output()!
+}
+
+fn resolvePathOrSelf(pathValue: Path) -> Path {
+    match pathValue.real() {
+        Err(_) => pathValue,
+        resolved => resolved,
+    }
+}
+
+fn envNonEmpty(name: Text) -> Bool {
+    match getenv(name) {
+        () => false,
+        value => value.length > 0,
+    }
+}
+
+fn envPath(name: Text) -> Path {
+    match getenv(name) {
+        () => path(""),
+        value => path(value),
+    }
+}
+
+fn findRsdkJava(root: Path) -> Path | () {
+    let rsdkHome = if envNonEmpty("RSDK_HOME") {
+        envPath("RSDK_HOME")
+    } else {
+        homePath().join(".rsdk")
+    };
+    let candidates = cons(rsdkHome.join("bin").join("rsdk"),
+        cons(rsdkHome.join("bin").join("rsdk.exe"),
+            cons(rsdkHome.join("rsdk"), cons(rsdkHome.join("rsdk.exe"), List.Nil))));
+    let rsdk = findExistingPath(candidates);
+    match rsdk {
+        () => (),
+        commandPath => rsdkSelectedJava(commandPath, rsdkHome, root),
+    }
+}
+
+fn findExistingPath(candidates: List<Path>) -> Path | () {
+    mut remaining = candidates;
+    while !listIsEmpty(remaining) {
+        let candidate = listHead(remaining);
+        if candidate.isFile() {
+            return candidate;
+        }
+        remaining = listTail(remaining);
+    }
+    return ();
+}
+
+fn rsdkSelectedJava(commandPath: Path, rsdkHome: Path, root: Path) -> Path | () {
+    let out = runPlain(commandPath.text(), cons("current", cons("java", List.Nil)), root);
+    let stdout = out.stdout.toTextLossy();
+    let stderr = out.stderr.toTextLossy();
+    let selected = (if stdout.length > 0 { stdout } else { stderr }).trim();
+    if out.status == 0 && selected.lower().contains("graal") {
+        let java = rsdkHome.join("tools").join("java").join("current")
+            .join("bin").join("java" + exeSuffix());
+        return java;
+    }
+    return ();
+}
+
+fn javaCandidates(root: Path) -> List<(Text, Path)> {
+    let suffix = exeSuffix();
+    mut candidates = List.Nil;
+    if envNonEmpty("RASTA_BENCH_JAVA") {
+        candidates = cons(("RASTA_BENCH_JAVA", envPath("RASTA_BENCH_JAVA")), candidates);
+    }
+    if envNonEmpty("GRAALVM_HOME") {
+        candidates = cons(("GRAALVM_HOME",
+            envPath("GRAALVM_HOME").join("bin").join("java" + suffix)), candidates);
+    }
+    candidates = addOptionalCandidate(candidates, findRsdkJava(root), "rsdk");
+    if envNonEmpty("JAVA_HOME") {
+        candidates = cons(("JAVA_HOME",
+            envPath("JAVA_HOME").join("bin").join("java" + suffix)), candidates);
+    }
+    candidates = addOptionalCandidate(candidates, which("java"), "PATH");
+    reverseList(candidates)
+}
+
+fn addOptionalCandidate(candidates: List<(Text, Path)>, value: Path | (),
+        source: Text) -> List<(Text, Path)> {
+    match value {
+        () => candidates,
+        javaPath => cons((source, javaPath), candidates),
+    }
+}
+
+fn findGraalvmJava(root: Path) -> (Path, Text) {
+    let candidates = javaCandidates(root);
+    let found = findGraalvmCandidate(candidates, root);
+    match found {
+        () => die("bench: GraalVM with JVMCI was not found. Install it with rsdk:\n"
+            + "  rsdk install java 25.0.5.1-graal\n"
+            + "  rsdk default java 25.0.5.1-graal\n"
+            + "or set RASTA_BENCH_JAVA to a GraalVM java binary."),
+        result => result,
+    }
+}
+
+fn findGraalvmCandidate(candidates: List<(Text, Path)>, root: Path)
+        -> (Path, Text) | () {
+    mut remaining = candidates;
+    while !listIsEmpty(remaining) {
+        let candidate = listHead(remaining);
+        remaining = listTail(remaining);
+        let source = candidate.0;
+        let javaPath = candidate.1;
+        if javaPath.isFile() {
+            let versionOut = runPlain(javaPath.text(), cons("-version", List.Nil), root);
+            let stderr = versionOut.stderr.toTextLossy();
+            let stdout = versionOut.stdout.toTextLossy();
+            let rawVersion = if stderr.length > 0 { stderr } else { stdout };
+            let versionText = rawVersion.trim();
+            if versionOut.status == 0 && versionText.contains("GraalVM") {
+                let check = runPlain(javaPath.text(),
+                    cons("-XX:+UseJVMCICompiler", cons("-version", List.Nil)), root);
+                if check.status == 0 {
+                    let lines = split(versionText, "\n");
+                    let label = if listIsEmpty(lines) { "Oracle GraalVM" } else { listHead(lines) };
+                    let jvmciLine = findJvmciLine(lines);
+                    let fullLabel = if jvmciLine.length > 0 {
+                        label + " / " + jvmciLine
+                    } else {
+                        label
+                    };
+                    let resolved = resolvePathOrSelf(javaPath);
+                    print("bench: using GraalVM (" + source + "): " + resolved.text());
+                    return (resolved, fullLabel);
+                }
+            }
+        }
+    }
+    return ();
+}
+
+fn findJvmciLine(lines: List<Text>) -> Text {
+    mut remaining = lines;
+    while !listIsEmpty(remaining) {
+        let line = listHead(remaining).trim();
+        if line.contains("JVMCI") {
+            return line;
+        }
+        remaining = listTail(remaining);
+    }
+    ""
+}
+
+fn readLineText(reader: Reader) -> Text {
+    match reader.readLine()! {
+        () => "",
+        line => line,
+    }
+}
+
+fn parseSignedInt(text: Text) -> Int {
+    let trimmed = text.trim();
+    if trimmed.length == 0 {
+        die("invalid integer: " + text);
+    }
+    mut i = 0;
+    mut sign = 1;
+    if trimmed.charAt(0) == "-" {
+        sign = -1;
+        i = 1;
+    }
+    if i >= trimmed.length {
+        die("invalid integer: " + text);
+    }
+    mut value = 0;
+    while i < trimmed.length {
+        let c = trimmed.charAt(i);
+        if c < "0" || c > "9" {
+            die("invalid integer: " + text);
+        }
+        value = value * 10 + (c.bytes().get(0) - 48);
+        i = i + 1;
+    }
+    value * sign
+}
+
+fn maybeParseSignedInt(text: Text) -> Int | () {
+    let trimmed = text.trim();
+    if trimmed.length == 0 {
+        return ();
+    }
+    mut i = 0;
+    if trimmed.charAt(0) == "-" {
+        i = 1;
+    }
+    if i >= trimmed.length {
+        return ();
+    }
+    mut value = 0;
+    while i < trimmed.length {
+        let c = trimmed.charAt(i);
+        if c < "0" || c > "9" {
+            return ();
+        }
+        value = value * 10 + (c.bytes().get(0) - 48);
+        i = i + 1;
+    }
+    if trimmed.charAt(0) == "-" {
+        return -value;
+    }
+    return value;
+}
+
+fn parseResultLines(label: Text, rest: Text) -> (Int, Int, Int) {
+    let lines = split(rest, "\n");
+    mut remaining = lines;
+    mut coldValue = 0;
+    mut warmValue = 0;
+    mut resultValue = 0;
+    mut hasCold = false;
+    mut hasWarm = false;
+    mut hasResult = false;
+    while !listIsEmpty(remaining) {
+        let line = listHead(remaining).trim();
+        remaining = listTail(remaining);
+        if line.startsWith("COLD ") {
+            coldValue = parseSignedInt(line.substring(5, line.length));
+            hasCold = true;
+        } else if line.startsWith("WARM ") {
+            warmValue = parseSignedInt(line.substring(5, line.length));
+            hasWarm = true;
+        } else if line.startsWith("RESULT ") {
+            resultValue = parseSignedInt(line.substring(7, line.length));
+            hasResult = true;
+        }
+    }
+    if !hasCold || !hasWarm || !hasResult {
+        die(label + " missing fields:\n" + rest);
+    }
+    return (resultValue, coldValue, warmValue);
+}
+
+fn measureProcess(commandPrefix: List<Text>, label: Text, javaPath: Path,
+        root: Path) -> (Int, Int, Int, Int) {
+    let program = listHead(commandPrefix);
+    let args = listTail(commandPrefix);
+    let clock = javaClass("java.lang.System");
+    let started = clock.nanoTime();
+    let cmd = applyBenchEnv(command(program).cwd(root), javaPath);
+    let proc = addArgs(cmd, args).spawn()!;
+    let marker = readLineText(proc.stdout);
+    let startupMs = (clock.nanoTime() - started + 500000) / 1000000;
+    let rest = proc.stdout.readAll()!.toTextLossy();
+    let stderr = proc.stderr.readAll()!.toTextLossy();
+    let code = proc.wait()!;
+    if marker.trim() != "BENCH_START" {
+        die(label + " did not print BENCH_START marker (exit " + code + "):\n"
+            + "stdout=" + marker + rest + "\nstderr=" + stderr.trim());
+    }
+    if code != 0 {
+        die(label + " failed (exit " + code + "):\n" + stderr.trim());
+    }
+    let parsed = parseResultLines(label, rest);
+    return (parsed.0, parsed.1, parsed.2, startupMs);
+}
+
+fn formatNs(ns: Int) -> Text {
+    if ns >= 1000000000 {
+        formatFloat(toFloat(ns) / 1000000000.0, 2) + " s"
+    } else {
+        formatFloat(toFloat(ns) / 1000000.0, 1) + " ms"
+    }
+}
+
+fn spreadPercent(best: Int, worst: Int) -> Float {
+    if best == 0 {
+        0.0
+    } else {
+        (toFloat(worst - best) / toFloat(best)) * 100.0
+    }
+}
+
+fn ratioText(numerator: Int, denominator: Int) -> Text {
+    if denominator <= 0 {
+        "n/a"
+    } else {
+        let value = toFloat(numerator) / toFloat(denominator);
+        if value >= 1.0 {
+            formatFloat(value, 0) + "x"
+        } else {
+            formatFloat(value, 1) + "x"
+        }
+    }
+}
+
+fn allBenchmarks() -> List<Benchmark> {
+    cons(
+        Benchmark {
+            name: "fib",
+            kind: "compute",
+            operation: "Integer recursion",
+            description: "Recursive Fibonacci fib(32): arithmetic, branches, function calls.",
+            resultSize: "F(32)",
+        },
+        cons(
+            Benchmark {
+                name: "strings",
+                kind: "compute",
+                operation: "Text and allocation",
+                description: "Recursive tree of concatenations at depth 20: Text allocation, copying, .len().",
+                resultSize: "sum of lengths",
+            },
+            cons(
+                Benchmark {
+                    name: "closures",
+                    kind: "compute",
+                    operation: "Closures and higher-order calls",
+                    description: "Depth-22 recursion creating closure pairs per node and invoking them indirectly.",
+                    resultSize: "tree value",
+                },
+                cons(
+                    Benchmark {
+                        name: "pattern",
+                        kind: "compute",
+                        operation: "Tagged unions and pattern matching",
+                        description: "Depth-20 union tree (Lit/Add) constructed then evaluated with match.",
+                        resultSize: "expression value",
+                    },
+                    cons(
+                        Benchmark {
+                            name: "dread_spawn",
+                            kind: "dread",
+                            operation: "Dread spawn and join",
+                            description: "Depth-12 dread tree spawning 4096 virtual-thread leaves and joining every scope.",
+                            resultSize: "leaf count",
+                        },
+                        cons(
+                            Benchmark {
+                                name: "dread_message",
+                                kind: "dread",
+                                operation: "Dread message passing",
+                                description: "Four producers and four consumers exchange 16000 queue messages (4000 each) through a dread scope.",
+                                resultSize: "message sum",
+                            },
+                            cons(
+                                Benchmark {
+                                    name: "dread_cluster",
+                                    kind: "dread",
+                                    operation: "Dread cluster mailboxes",
+                                    description: "Four dread worker nodes route a message 16000 hops around a mailbox ring.",
+                                    resultSize: "routed value",
+                                },
+                                List.Nil)))))))
+}
+
+fn listContains(values: List<Text>, target: Text) -> Bool {
+    mut remaining = values;
+    while !listIsEmpty(remaining) {
+        if listHead(remaining) == target {
+            return true;
+        }
+        remaining = listTail(remaining);
+    }
+    false
+}
+
+fn selectBenchmarks(all: List<Benchmark>, filters: List<Text>) -> List<Benchmark> {
+    if listIsEmpty(filters) {
+        return all;
+    }
+    mut remaining = all;
+    mut selected = List.Nil;
+    while !listIsEmpty(remaining) {
+        let bench = listHead(remaining);
+        remaining = listTail(remaining);
+        if listContains(filters, bench.name) {
+            selected = cons(bench, selected);
+        }
+    }
+    reverseList(selected)
+}
+
+fn updateBest(current: Int, value: Int) -> Int {
+    if value < current { value } else { current }
+}
+
+fn updateWorst(current: Int, value: Int) -> Int {
+    if value > current { value } else { current }
+}
+
+fn benchmarkRow(bench: Benchmark, tries: Int, rastaPrefix: List<Text>,
+        javaPrefix: List<Text>, javaPath: Path, root: Path,
+        rastaDir: Path) -> Row {
+    mut rastaResult = 0;
+    mut javaResult = 0;
+    mut haveRastaResult = false;
+    mut haveJavaResult = false;
+    mut rastaColdBest = 9223372036854775807;
+    mut rastaWarmBest = 9223372036854775807;
+    mut javaColdBest = 9223372036854775807;
+    mut javaWarmBest = 9223372036854775807;
+    mut rastaColdWorst = 0;
+    mut rastaWarmWorst = 0;
+    mut javaColdWorst = 0;
+    mut javaWarmWorst = 0;
+    mut rastaStartBest = 9223372036854775807;
+    mut javaStartBest = 9223372036854775807;
+    let script = rastaDir.join(bench.name + ".rasta");
+    let rastaCommand = appendList(rastaPrefix,
+        cons("run", cons(script.text(), List.Nil)));
+    let javaCommand = appendList(javaPrefix, cons(bench.name, List.Nil));
+    mut attempt = 0;
+    while attempt < tries {
+        let rasta = measureProcess(rastaCommand,
+            "Rasta " + bench.name + " try " + (attempt + 1), javaPath, root);
+        if haveRastaResult && rastaResult != rasta.0 {
+            die("Rasta " + bench.name + " result changed: " + rastaResult
+                + " vs " + rasta.0);
+        }
+        rastaResult = rasta.0;
+        haveRastaResult = true;
+        rastaColdBest = updateBest(rastaColdBest, rasta.1);
+        rastaWarmBest = updateBest(rastaWarmBest, rasta.2);
+        rastaColdWorst = updateWorst(rastaColdWorst, rasta.1);
+        rastaWarmWorst = updateWorst(rastaWarmWorst, rasta.2);
+        rastaStartBest = updateBest(rastaStartBest, rasta.3);
+
+        let java = measureProcess(javaCommand,
+            "Java " + bench.name + " try " + (attempt + 1), javaPath, root);
+        if haveJavaResult && javaResult != java.0 {
+            die("Java " + bench.name + " result changed: " + javaResult
+                + " vs " + java.0);
+        }
+        javaResult = java.0;
+        haveJavaResult = true;
+        javaColdBest = updateBest(javaColdBest, java.1);
+        javaWarmBest = updateBest(javaWarmBest, java.2);
+        javaColdWorst = updateWorst(javaColdWorst, java.1);
+        javaWarmWorst = updateWorst(javaWarmWorst, java.2);
+        javaStartBest = updateBest(javaStartBest, java.3);
+        attempt = attempt + 1;
+    }
+    if rastaResult != javaResult {
+        die(bench.name + " result mismatch: Rasta=" + rastaResult
+            + ", Java=" + javaResult);
+    }
+    writeErrLine("bench: " + bench.name + ": result=" + rastaResult
+        + "; Rasta cold=" + formatNs(rastaColdBest) + ", warm="
+        + formatNs(rastaWarmBest) + "; Java cold=" + formatNs(javaColdBest)
+        + ", warm=" + formatNs(javaWarmBest));
+    return Row {
+        bench: bench,
+        result: rastaResult,
+        rastaColdBest: rastaColdBest,
+        rastaWarmBest: rastaWarmBest,
+        javaColdBest: javaColdBest,
+        javaWarmBest: javaWarmBest,
+        rastaColdSpread: spreadPercent(rastaColdBest, rastaColdWorst),
+        rastaWarmSpread: spreadPercent(rastaWarmBest, rastaWarmWorst),
+        javaColdSpread: spreadPercent(javaColdBest, javaColdWorst),
+        javaWarmSpread: spreadPercent(javaWarmBest, javaWarmWorst),
+        rastaStartBest: rastaStartBest,
+        javaStartBest: javaStartBest,
+    };
+}
+
+fn benchmarkTable(rows: List<Row>, kind: Text) -> Text {
+    mut out = "";
+    mut remaining = rows;
+    while !listIsEmpty(remaining) {
+        let row = listHead(remaining);
+        remaining = listTail(remaining);
+        if row.bench.kind == kind {
+            out = out + "| `" + row.bench.name + "` | " + row.bench.operation
+                + " | " + formatNs(row.rastaColdBest) + " | "
+                + formatNs(row.rastaWarmBest) + " | "
+                + formatNs(row.javaColdBest) + " | "
+                + formatNs(row.javaWarmBest) + " | "
+                + ratioText(row.rastaColdBest, row.javaColdBest) + " | "
+                + ratioText(row.rastaWarmBest, row.javaWarmBest) + " |\n";
+        }
+    }
+    out
+}
+
+fn spreadTable(rows: List<Row>) -> Text {
+    mut out = "";
+    mut remaining = rows;
+    while !listIsEmpty(remaining) {
+        let row = listHead(remaining);
+        remaining = listTail(remaining);
+        out = out + "| `" + row.bench.name + "` | "
+            + formatFloat(row.rastaColdSpread, 1) + "% | "
+            + formatFloat(row.rastaWarmSpread, 1) + "% | "
+            + formatFloat(row.javaColdSpread, 1) + "% | "
+            + formatFloat(row.javaWarmSpread, 1) + "% |\n";
+    }
+    out
+}
+
+fn startTable(rows: List<Row>) -> Text {
+    mut out = "";
+    mut remaining = rows;
+    while !listIsEmpty(remaining) {
+        let row = listHead(remaining);
+        remaining = listTail(remaining);
+        out = out + "| `" + row.bench.name + "` | " + row.rastaStartBest
+            + " ms | " + row.javaStartBest + " ms |\n";
+    }
+    out
+}
+
+fn workloadTable(rows: List<Row>) -> Text {
+    mut out = "";
+    mut remaining = rows;
+    while !listIsEmpty(remaining) {
+        let row = listHead(remaining);
+        remaining = listTail(remaining);
+        out = out + "| `" + row.bench.name + "` | " + row.bench.description
+            + " | " + row.result + " (" + row.bench.resultSize + ") |\n";
+    }
+    out
+}
+
+fn platformDisplay() -> Text {
+    let os = platformOs();
+    if os == "linux" { "Linux" }
+    else if os == "macos" { "Darwin" }
+    else if os == "windows" { "Windows" }
+    else { os }
+}
+
+fn cpuName(root: Path) -> Text {
+    let cpuInfo = path("/proc/cpuinfo");
+    if cpuInfo.isFile() {
+        let text = cpuInfo.readText()!.trim();
+        let lines = split(text, "\n");
+        mut remaining = lines;
+        while !listIsEmpty(remaining) {
+            let line = listHead(remaining);
+            remaining = listTail(remaining);
+            if line.startsWith("model name") {
+                let colon = line.indexOf(":");
+                if colon >= 0 {
+                    let value = line.substring(colon + 1, line.length).trim();
+                    if value.length > 0 {
+                        return value;
+                    }
+                }
+            }
+        }
+    }
+    let uname = runPlain("uname", cons("-m", List.Nil), root);
+    if uname.status == 0 {
+        let value = uname.stdout.toTextLossy().trim();
+        if value.length > 0 {
+            return value;
+        }
+    }
+    let arch = javaClass("java.lang.System").getProperty("os.arch");
+    if arch.length > 0 {
+        return arch;
+    }
+    "unknown"
+}
+
+fn createParent(pathValue: Path) {
+    match pathValue.parent() {
+        () => (),
+        parent => parent.createDirs()!,
+    }
+}
+
+fn buildReport(rows: List<Row>, tries: Int, jdk: Text, cpu: Text) -> Text {
+    return "# Rasta vs Java benchmarks\n\n"
+        + "- Date (UTC): " + utcNow() + "\n"
+        + "- Platform: " + platformDisplay() + " " + platformArch() + "\n"
+        + "- CPU: " + cpu + "\n"
+        + "- JVM: " + jdk + "\n"
+        + "- JVMCI: enabled (`-XX:+UseJVMCICompiler`)\n"
+        + "- Timings: cold = first run in a fresh process; warm = best of 3 timed passes after 1 s warm-up; best of "
+        + tries + " fresh-process tries; lower is better.\n\n"
+        + "## Compute benchmarks\n\n"
+        + "| Benchmark | Operation class | Rasta cold | Rasta warm | Java cold | Java warm | Cold Rasta/Java | Warm Rasta/Java |\n"
+        + "|---|---|---:|---:|---:|---:|---:|---:|\n"
+        + benchmarkTable(rows, "compute")
+        + "\n## Dread concurrency benchmarks\n\n"
+        + "| Benchmark | Operation class | Rasta cold | Rasta warm | Java cold | Java warm | Cold Rasta/Java | Warm Rasta/Java |\n"
+        + "|---|---|---:|---:|---:|---:|---:|---:|\n"
+        + benchmarkTable(rows, "dread")
+        + "\n## Repeatability\n\n"
+        + "Spread is `(max - min) / best` across the fresh-process tries for each side.\n\n"
+        + "| Benchmark | Rasta cold spread | Rasta warm spread | Java cold spread | Java warm spread |\n"
+        + "|---|---:|---:|---:|---:|\n"
+        + spreadTable(rows)
+        + "\n## Start latency\n\n"
+        + "Best of the fresh-process tries. Wall time from process launch until the `BENCH_START` marker is read at benchmark entry, before warm-up or compute. It covers the launcher, JVM launch, class loading, Truffle context setup, and script loading/parsing.\n\n"
+        + "| Benchmark | Rasta start | Java start |\n"
+        + "|---|---:|---:|\n"
+        + startTable(rows)
+        + "\n## Workloads\n\n"
+        + "| Benchmark | Workload | Result |\n"
+        + "|---|---|---|\n"
+        + workloadTable(rows)
+        + "\n## Methodology\n\n"
+        + "- Both languages run the same algorithm, sizes, and deterministic result checks.\n"
+        + "- Both sides run on GraalVM with JVMCI and `-XX:+UseJVMCICompiler`; Rasta resolves lexically to Truffle frame slots, uses direct call targets with an inline call cache, Truffle DSL specializations, and the optimizing `truffle-runtime` provider.\n"
+        + "- Rasta timing uses `System.nanoTime()` through Java FFI around the workload; cold is the first invocation in a fresh process before any warm-up. Warm-up runs for 1 second (capped at 500 runs), then three timed passes run and the best pass is reported. The harness takes the best of `--tries` fresh-process tries per side.\n"
+        + "- Java timing uses `System.nanoTime()` around the workload with the same cold/warm split: one cold invocation, 1 second of warm-up, then three timed passes using repeated loops long enough to measure steady state, reporting the best average per invocation. The harness takes the best of `--tries` fresh-process tries per side.\n"
+        + "- Start latency is runner wall time from launching the process to reading the first line (`BENCH_START`) printed at benchmark entry, before warm-up or compute.\n"
+        + "- Dread concurrency benchmarks use Rasta `dread`/`spawn` virtual threads with native `channel()` mailboxes and `atomic()` counters; Java uses virtual threads with the same queue/atomic workloads.\n";
+}
+
+fn parseTries(value: Text) -> Int {
+    match maybeParseSignedInt(value) {
+        () => usageError("argument --tries: invalid int value: '" + value + "'"),
+        parsed => if parsed < 1 { 1 } else { parsed },
+    }
+}
+
+fn helpText() -> Text {
+    return "usage: bin/rasta bench/run_bench.rasta [-h] [--tries TRIES] [--bench NAME] [--output PATH]\n\n"
+        + "Benchmark Rasta against Java on compute and dread concurrency workloads.\n\n"
+        + "options:\n"
+        + "  -h, --help     show this help message and exit\n"
+        + "  --tries TRIES  Fresh-process tries per side (default: 4)\n"
+        + "  --bench NAME   Run only the named benchmark (repeatable)\n"
+        + "  --output PATH  Also write the Markdown report to this path\n";
+}
+
+fn main() {
+    let root = rootDir();
+    let benchDir = root.join("bench");
+    let rastaDir = benchDir.join("rasta");
+    let javaSource = benchDir.join("java").join("Bench.java");
+    let jah = root.join("bin").join("jah");
+    if !jah.isFile() {
+        writeErrLine("bench: missing bin/jah; build first with: mvn -q package");
+        exit(1);
+    }
+    let jars = cons("jah/target/jah.jar",
+        cons("rasta-lang/target/rasta-lang.jar", List.Nil));
+    let missing = missingFiles(jars, root);
+    if !listIsEmpty(missing) {
+        let first = listHead(missing);
+        writeErrLine("bench: missing " + first + "; build first with: mvn -q package");
+        exit(1);
+    }
+
+    mut tries = 4;
+    mut filters = List.Nil;
+    mut outputPath = path("");
+    mut haveOutput = false;
+    mut i = 0;
+    while i < argCount() {
+        let value = arg(i);
+        if value == "-h" || value == "--help" {
+            writeRaw(helpText());
+            exit(0);
+        } else if value == "--tries" {
+            if i + 1 >= argCount() {
+                usageError("argument --tries: expected one argument");
+            }
+            tries = parseTries(arg(i + 1));
+            i = i + 2;
+        } else if value.startsWith("--tries=") {
+            tries = parseTries(value.substring(8, value.length));
+            i = i + 1;
+        } else if value == "--bench" {
+            if i + 1 >= argCount() {
+                usageError("argument --bench: expected one argument");
+            }
+            filters = cons(validateBenchName(arg(i + 1)), filters);
+            i = i + 2;
+        } else if value.startsWith("--bench=") {
+            filters = cons(validateBenchName(value.substring(8, value.length)), filters);
+            i = i + 1;
+        } else if value == "--output" {
+            if i + 1 >= argCount() {
+                usageError("argument --output: expected one argument");
+            }
+            outputPath = path(arg(i + 1));
+            haveOutput = true;
+            i = i + 2;
+        } else if value.startsWith("--output=") {
+            outputPath = path(value.substring(9, value.length));
+            haveOutput = true;
+            i = i + 1;
+        } else {
+            usageError("unrecognized arguments: " + value);
+        }
+    }
+
+    let all = allBenchmarks();
+    let selected = selectBenchmarks(all, filters);
+    let javaInfo = findGraalvmJava(root);
+    let javaPath = javaInfo.0;
+    let jdk = javaInfo.1;
+    let javac = javacPath(javaPath);
+    let classes = tempDir("rasta-bench-")!;
+    let compile = runEnv(javac.text(),
+        cons("-d", cons(classes.text(), cons(javaSource.text(), List.Nil))),
+        root, javaPath);
+    if compile.status != 0 {
+        classes.removeTree()!;
+        writeErrLine("bench: javac failed:\n" + compile.stderr.toTextLossy());
+        exit(1);
+    }
+
+    let javaPrefix = cons(javaPath.text(),
+        cons("-XX:+UseJVMCICompiler",
+            cons("-cp", cons(classes.text(), cons("Bench", List.Nil)))));
+    let rastaPrefix = if platformOs() == "windows" {
+        cons(javaPath.text(),
+            cons("-XX:+UseJVMCICompiler",
+                cons("--enable-native-access=ALL-UNNAMED",
+                    cons("--sun-misc-unsafe-memory-access=allow",
+                        cons("-jar", cons(root.join("jah").join("target")
+                            .join("jah.jar").text(), List.Nil))))))
+    } else {
+        cons(jah.text(), List.Nil)
+    };
+
+    let benchmarks = selected;
+    mut rows = List.Nil;
+    mut benchRemaining = benchmarks;
+    while !listIsEmpty(benchRemaining) {
+        let bench = listHead(benchRemaining);
+        benchRemaining = listTail(benchRemaining);
+        let row = benchmarkRow(bench, tries, rastaPrefix, javaPrefix, javaPath,
+            root, rastaDir);
+        rows = cons(row, rows);
+    }
+    let orderedRows = reverseList(rows);
+    classes.removeTree()!;
+
+    let cpu = cpuName(root);
+    let report = buildReport(orderedRows, tries, jdk, cpu);
+    writeRaw(report);
+    if haveOutput {
+        createParent(outputPath);
+        outputPath.writeText(report)!;
+    }
+}
+
+fn missingFiles(relativePaths: List<Text>, root: Path) -> List<Text> {
+    mut out = List.Nil;
+    let reversed = reverseList(relativePaths);
+    mut remaining = reversed;
+    while !listIsEmpty(remaining) {
+        let value = listHead(remaining);
+        remaining = listTail(remaining);
+        if !root.join(value).isFile() {
+            out = cons(value, out);
+        }
+    }
+    out
+}
+
+fn validateBenchName(name: Text) -> Text {
+    let all = allBenchmarks();
+    let matching = selectBenchmarks(all, cons(name, List.Nil));
+    if listIsEmpty(matching) {
+        usageError("argument --bench: invalid choice: '" + name + "'");
+    }
+    name
+}
+
+fn javacPath(javaPath: Path) -> Path {
+    let sibling = pathParentOrEmpty(javaPath).join("javac" + exeSuffix());
+    if sibling.isFile() {
+        return sibling;
+    }
+    match which("javac") {
+        () => path("javac"),
+        found => found,
+    }
+}

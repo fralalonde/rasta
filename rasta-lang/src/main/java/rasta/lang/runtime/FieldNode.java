@@ -274,6 +274,16 @@ public final class FieldNode extends RastaNode {
             });
             case "indexOf" -> RastaFunction.builtin("indexOf", 2,
                     (args) -> (long) text.indexOf(textArg(args, 2, "indexOf")));
+            case "lastIndexOf" -> RastaFunction.builtin("lastIndexOf", 2,
+                    (args) -> (long) text.lastIndexOf(textArg(args, 2, "lastIndexOf")));
+            case "charAt" -> RastaFunction.builtin("charAt", 2, (args) -> {
+                long index = RastaValues.asInt(args[2], "charAt");
+                if (index < 0 || index >= text.length()) {
+                    throw new RastaPanic("charAt out of bounds: " + index + " (length "
+                            + text.length() + ")");
+                }
+                return text.substring((int) index, (int) index + 1);
+            });
             case "repeat" -> RastaFunction.builtin("repeat", 2, (args) -> {
                 long count = RastaValues.asInt(args[2], "repeat");
                 if (count < 0 || count > 1_000_000L) {

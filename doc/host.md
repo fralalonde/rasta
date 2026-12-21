@@ -2,7 +2,9 @@
 
 Rasta's bootstrap runtime exposes a native host layer for system scripts. Values are
 implemented directly on Java NIO, Java streams, and `ProcessBuilder`, so they work in the
-Truffle runtime and in GraalVM Native Image builds.
+Truffle runtime and in GraalVM Native Image builds. The repository's build, package,
+release, smoke, and benchmark scripts are written directly against this runtime
+(`scripts/*.rasta`, `scripts/lib/*.rasta`, and `bench/run_bench.rasta`).
 
 I/O failures are returned as `Err<IOException>`. Use `try`, `!`, `?`, or `match` to handle
 them. Integer filesystem metadata and process exit codes are ordinary `Int` values.

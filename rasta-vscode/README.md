@@ -66,7 +66,7 @@ downloaded package.
 From the repository root, build a local package with the release version stamped in:
 
 ```sh
-python3 scripts/package_vsix.py vX.Y.Z dist
+bin/rasta scripts/package_vsix.rasta vX.Y.Z dist
 code --install-extension dist/rasta-vscode-X.Y.Z.vsix
 ```
 

@@ -1,0 +1,53 @@
+// Package the asdf plugin for Rasta.
+// Usage: scripts/package_asdf.rasta <version> [outdir]
+use std.collections.{ List };
+use lib.script.{
+    rootDir, parseVersionOutdir, packageVersion, sortedWalk, relativePosix,
+    fileExtension, parentName,
+};
+
+fn executableEntry(file: Path) -> Bool {
+    parentName(file) == "bin" || fileExtension(file) == "sh"
+}
+
+fn addPluginFile(zip: ZipWriter, file: Path, rest: List<Path>,
+        pluginDir: Path) -> List<Path> {
+    if file.isFile() {
+        zip.addFile(relativePosix(file, pluginDir), file, executableEntry(file))!;
+    }
+    rest
+}
+
+fn addPluginFiles(zip: ZipWriter, files: List<Path>, pluginDir: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => addPluginFiles(
+            zip,
+            addPluginFile(zip, file, rest, pluginDir),
+            pluginDir),
+    }
+}
+
+fn buildAsdf(version: Text, outdir: Path) -> Path {
+    let root = rootDir();
+    outdir.createDirs()!;
+    let output = outdir.join("asdf-rasta-" + packageVersion(version) + ".zip");
+    let writer = output.writer()!;
+    let zip = zipWriter(writer);
+    let pluginDir = root.join("asdf-rasta");
+    addPluginFiles(zip, sortedWalk(pluginDir), pluginDir);
+    let license = root.join("LICENSE");
+    if license.isFile() {
+        zip.addFile("LICENSE", license, false)!;
+    }
+    zip.finish()!;
+    writer.close()!;
+    output
+}
+
+fn main() {
+    let root = rootDir();
+    let usage = "usage: scripts/package_asdf.rasta <version> [outdir]";
+    let parsed = parseVersionOutdir(usage, root);
+    print(buildAsdf(parsed.0, parsed.1));
+}

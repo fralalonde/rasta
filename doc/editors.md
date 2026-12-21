@@ -68,7 +68,7 @@ If `jah` is outside `PATH`, point the extension at the installed binary:
 From the repository root, package a local VSIX with the release version stamped in:
 
 ```sh
-python3 scripts/package_vsix.py vX.Y.Z dist
+bin/rasta scripts/package_vsix.rasta vX.Y.Z dist
 code --install-extension dist/rasta-vscode-X.Y.Z.vsix
 ```
 
@@ -102,7 +102,7 @@ and debug defaults under **Settings | Tools | Rasta**.
 From the repository root:
 
 ```sh
-python3 scripts/build_intellij.py vX.Y.Z dist
+bin/rasta scripts/build_intellij.rasta vX.Y.Z dist
 ```
 
 Set `INTELLIJ_HOME` or `IDEA_HOME` to an IntelliJ installation when the SDK sits outside

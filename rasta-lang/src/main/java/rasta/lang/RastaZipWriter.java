@@ -107,7 +107,7 @@ public final class RastaZipWriter implements RastaHostObject {
         write(local.toByteArray());
         offset += local.size();
 
-        int mode = executable ? 0100755 : 0100644;
+        int mode = executable ? 0755 : 0644;
         ByteArrayOutputStream c = new ByteArrayOutputStream();
         le32(c, 0x02014b50L);
         le16(c, (3 << 8) | 20); // Unix, version 2.0

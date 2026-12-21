@@ -42,7 +42,7 @@ public final class RastaCommand implements RastaHostObject {
             });
             case "env" -> RastaHost.method("env", 2, args -> {
                 String key = RastaHost.text(args, 0, "env");
-                String value = RastaHost.text(args, 0, "env");
+                String value = RastaHost.text(args, 1, "env");
                 environment.put(key, value);
                 removedEnvironment.remove(key);
                 return this;

@@ -14,7 +14,7 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 DEV_VERSION="${RASTA_DEV_VERSION:-dev}"
 SKIP_BUILD=no
 INSTALL_ARGS=""
-SHELL_PYTHON="${PYTHON:-python3}"
+RASTA="$ROOT/bin/rasta"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -44,7 +44,7 @@ case "$(uname -s)" in
   Linux) platform_os=linux ;;
   Darwin) platform_os=macos ;;
   *)
-    echo "Unsupported platform: $(uname -s). Use scripts/package_dist.py on your host." >&2
+    echo "Unsupported platform: $(uname -s). Use scripts/package_dist.rasta on your host." >&2
     exit 1
     ;;
 esac
@@ -61,8 +61,11 @@ platform="${platform_os}-${platform_arch}"
 cd "$ROOT"
 
 if [ "$SKIP_BUILD" != yes ]; then
+  if [ ! -f "$ROOT/rasta-cli/target/rasta.jar" ] && [ ! -x "$ROOT/build/native/${platform}/bin/rasta" ]; then
+    mvn -B -ntp -DskipTests package
+  fi
   printf 'Building native Rasta for local development...\n'
-  "$SHELL_PYTHON" "$ROOT/scripts/build_native.py"
+  "$RASTA" "$ROOT/scripts/build_native.rasta"
 fi
 
 tmp="$(mktemp -d)"
@@ -70,7 +73,7 @@ cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT HUP INT TERM
 
 printf 'Packaging local development release %s...\n' "$DEV_VERSION"
-"$SHELL_PYTHON" "$ROOT/scripts/package_dist.py" "$DEV_VERSION" "$tmp" >/dev/null
+"$RASTA" "$ROOT/scripts/package_dist.rasta" "$DEV_VERSION" "$tmp" >/dev/null
 
 safe_version="$(printf '%s' "$DEV_VERSION" | tr '/+' '--')"
 archive="$tmp/rasta-${safe_version}-${platform}.zip"

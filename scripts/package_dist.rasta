@@ -1,0 +1,385 @@
+// Package Rasta's native toolchain for the current platform.
+// Usage: scripts/package_dist.rasta <version> [outdir]
+//        scripts/package_dist.rasta --checksums [outdir]
+use std.collections.{ List, cons };
+use lib.script.{
+    rootDir, parseVersionOutdir, resolveOutdir, platformLabel, exeSuffix,
+    sortedWalk, listPaths, relativePosix, pathFileName, joinArgs, listIsEmpty,
+};
+use package_vsix.{ buildVsix };
+
+fn isArchiveName(name: Text) -> Bool {
+    name.endsWith(".zip") || name.endsWith(".vsix")
+}
+
+fn sha256File(file: Path) -> Text {
+    let reader = file.reader()!;
+    let digest = hashSha256Reader(reader)!;
+    reader.close()!;
+    digest
+}
+
+fn appendChecksums(files: List<Path>, text: Text) -> Text {
+    match files {
+        List.Nil => text,
+        List.Cons(file, rest) => appendChecksum(file, rest, text),
+    }
+}
+
+fn appendChecksum(file: Path, rest: List<Path>, text: Text) -> Text {
+    if file.isFile() && isArchiveName(pathFileName(file)) {
+        appendChecksums(rest, text + sha256File(file) + "  " + pathFileName(file) + "\n")
+    } else {
+        appendChecksums(rest, text)
+    }
+}
+
+fn writeChecksums(outdir: Path) -> Path {
+    let target = outdir.join("SHA256SUMS");
+    let text = appendChecksums(listPaths(outdir), "");
+    target.writeText(text)!;
+    target
+}
+
+fn copyExecutable(source: Path, destination: Path) {
+    parentDirCreate(destination);
+    source.copyTo(destination)!;
+    if platformOs() != "windows" {
+        destination.chmod(493)!;
+    }
+}
+
+fn parentDirCreate(path: Path) {
+    match path.parent() {
+        () => (),
+        parent => parent.createDirs()!,
+    }
+}
+
+fn nativeTools() -> List<Text> {
+    cons("rasta", cons("jah", cons("rasta-lsp", List.Nil)))
+}
+
+fn libraryJars() -> List<Text> {
+    cons("rasta-lang/target/rasta-lang.jar", cons("rasta-cli/target/rasta.jar",
+        cons("rasta-lsp/target/rasta-lsp.jar", cons("jah/target/jah.jar", List.Nil))))
+}
+
+fn vscodeFiles() -> List<Text> {
+    cons("package.json", cons("extension.js",
+        cons("language-configuration.json", cons("README.md",
+            cons("syntaxes/rasta.tmLanguage.json", List.Nil)))))
+}
+
+fn missingTools(tools: List<Text>, base: Path, suffix: Text) -> List<Text> {
+    match tools {
+        List.Nil => List.Nil,
+        List.Cons(tool, rest) => missingTool(tool, rest, base, suffix),
+    }
+}
+
+fn missingTool(tool: Text, rest: List<Text>, base: Path, suffix: Text) -> List<Text> {
+    let candidate = base.join(tool + suffix);
+    let tail = missingTools(rest, base, suffix);
+    if !candidate.isFile() {
+        cons(candidate.text(), tail)
+    } else {
+        tail
+    }
+}
+
+fn missingJars(jars: List<Text>, root: Path) -> List<Text> {
+    match jars {
+        List.Nil => List.Nil,
+        List.Cons(jar, rest) => missingJar(jar, rest, root),
+    }
+}
+
+fn missingJar(jar: Text, rest: List<Text>, root: Path) -> List<Text> {
+    let candidate = root.join(jar);
+    let tail = missingJars(rest, root);
+    if !candidate.isFile() {
+        cons(candidate.text(), tail)
+    } else {
+        tail
+    }
+}
+
+fn copyNativeTool(tool: Text, rest: List<Text>, nativeBin: Path, suffix: Text,
+        destination: Path) -> List<Text> {
+    copyExecutable(nativeBin.join(tool + suffix), destination.join(tool + suffix));
+    rest
+}
+
+fn copyTools(tools: List<Text>, nativeBin: Path, suffix: Text, destination: Path) {
+    match tools {
+        List.Nil => (),
+        List.Cons(tool, rest) => copyTools(
+            copyNativeTool(tool, rest, nativeBin, suffix, destination),
+            nativeBin, suffix, destination),
+    }
+}
+
+fn copyLibraryJar(jar: Text, rest: List<Text>, root: Path,
+        destination: Path) -> List<Text> {
+    let source = root.join(jar);
+    source.copyTo(destination.join(pathFileName(source)))!;
+    rest
+}
+
+fn copyLibraryJars(jars: List<Text>, root: Path, destination: Path) {
+    match jars {
+        List.Nil => (),
+        List.Cons(jar, rest) => copyLibraryJars(
+            copyLibraryJar(jar, rest, root, destination), root, destination),
+    }
+}
+
+fn copyFixedFile(name: Text, rest: List<Text>, root: Path,
+        destination: Path) -> List<Text> {
+    root.join(name).copyTo(destination.join(name))!;
+    rest
+}
+
+fn copyFixedFiles(names: List<Text>, root: Path, destination: Path) {
+    match names {
+        List.Nil => (),
+        List.Cons(name, rest) => copyFixedFiles(
+            copyFixedFile(name, rest, root, destination), root, destination),
+    }
+}
+
+fn copyVscodeFile(name: Text, rest: List<Text>, root: Path,
+        destination: Path) -> List<Text> {
+    let source = root.join("rasta-vscode").join(name);
+    let target = destination.join(name);
+    parentDirCreate(target);
+    source.copyTo(target)!;
+    rest
+}
+
+fn copyVscodeFiles(names: List<Text>, root: Path, destination: Path) {
+    match names {
+        List.Nil => (),
+        List.Cons(name, rest) => copyVscodeFiles(
+            copyVscodeFile(name, rest, root, destination), root, destination),
+    }
+}
+
+fn copyIntellijExtras(files: List<Path>, destination: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => copyIntellijExtras(
+            copyIntellijExtra(file, rest, destination), destination),
+    }
+}
+
+fn copyIntellijExtra(file: Path, rest: List<Path>, destination: Path) -> List<Path> {
+    let name = pathFileName(file);
+    if file.isFile() && name.startsWith("rasta-intellij-") && name.endsWith(".zip") {
+        file.copyTo(destination.join(name))!;
+    }
+    rest
+}
+
+fn copyAsdfTree(files: List<Path>, asdfDir: Path, destination: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => copyAsdfTree(
+            copyAsdfEntry(file, rest, asdfDir, destination), asdfDir, destination),
+    }
+}
+
+fn copyAsdfEntry(file: Path, rest: List<Path>, asdfDir: Path,
+        destination: Path) -> List<Path> {
+    if file.isFile() {
+        let relative = relativePosix(file, asdfDir);
+        let target = destination.join(relative);
+        parentDirCreate(target);
+        file.copyTo(target)!;
+        if relative.startsWith("bin/") {
+            target.chmod(493)!;
+        }
+    }
+    rest
+}
+
+fn copyDocFiles(files: List<Path>, docDir: Path, destination: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => copyDocFiles(
+            copyDocEntry(file, rest, docDir, destination), docDir, destination),
+    }
+}
+
+fn copyDocEntry(file: Path, rest: List<Path>, docDir: Path,
+        destination: Path) -> List<Path> {
+    if file.isFile() && fileExtensionIs(file, "md") {
+        file.copyTo(destination.join(pathFileName(file)))!;
+    }
+    rest
+}
+
+fn fileExtensionIs(file: Path, extension: Text) -> Bool {
+    match file.extension() {
+        () => false,
+        value => value == extension,
+    }
+}
+
+fn copyHandbookFiles(files: List<Path>, handbook: Path, destination: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => copyHandbookFiles(
+            copyHandbookEntry(file, rest, handbook, destination), handbook, destination),
+    }
+}
+
+fn copyHandbookEntry(file: Path, rest: List<Path>, handbook: Path,
+        destination: Path) -> List<Path> {
+    if file.isFile() {
+        let relative = relativePosix(file, handbook);
+        if !relative.startsWith("book/") {
+            let target = destination.join(relative);
+            parentDirCreate(target);
+            file.copyTo(target)!;
+        }
+    }
+    rest
+}
+
+fn copyExampleFiles(files: List<Path>, examples: Path, destination: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => copyExampleFiles(
+            copyExampleEntry(file, rest, examples, destination), examples, destination),
+    }
+}
+
+fn copyExampleEntry(file: Path, rest: List<Path>, examples: Path,
+        destination: Path) -> List<Path> {
+    if file.isFile() && fileExtensionIs(file, "rasta") {
+        let target = destination.join(relativePosix(file, examples));
+        parentDirCreate(target);
+        file.copyTo(target)!;
+    }
+    rest
+}
+
+fn addStageFile(zip: ZipWriter, file: Path, rest: List<Path>,
+        stage: Path) -> List<Path> {
+    if file.isFile() {
+        zip.addFile(relativePosix(file, stage), file, file.isExecutable())!;
+    }
+    rest
+}
+
+fn addStageFiles(zip: ZipWriter, files: List<Path>, stage: Path) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => addStageFiles(
+            zip, addStageFile(zip, file, rest, stage), stage),
+    }
+}
+
+fn writeStage(version: Text, outdir: Path, label: Text, suffix: Text,
+        root: Path, vsix: Path) -> Path {
+    let nativeBin = root.join("build").join("native").join(label).join("bin");
+    let safeVersion = version.replace("/", "-").replace("+", "-");
+    let topName = "rasta-" + safeVersion + "-" + label;
+    let archive = outdir.join(topName + ".zip");
+    if archive.exists() {
+        archive.remove()!;
+    }
+    let stage = outdir.tempDir(".rasta-package-")!;
+    let stagedRoot = stage.join(topName);
+    stagedRoot.join("bin").createDirs()!;
+    stagedRoot.join("lib").createDirs()!;
+    stagedRoot.join("doc").createDirs()!;
+    stagedRoot.join("examples").createDirs()!;
+    stagedRoot.join("rasta-vscode").createDirs()!;
+
+    copyTools(nativeTools(), nativeBin, suffix, stagedRoot.join("bin"));
+    copyLibraryJars(libraryJars(), root, stagedRoot.join("lib"));
+    root.join("README.md").copyTo(stagedRoot.join("README.md"))!;
+    root.join("LICENSE").copyTo(stagedRoot.join("LICENSE"))!;
+    root.join("Jahfile").copyTo(stagedRoot.join("Jahfile"))!;
+    vsix.copyTo(stagedRoot.join(pathFileName(vsix)))!;
+    copyIntellijExtras(listPaths(outdir), stagedRoot);
+
+    let asdfDir = root.join("asdf-rasta");
+    if asdfDir.isDirectory() {
+        copyAsdfTree(sortedWalk(asdfDir), asdfDir, stagedRoot.join("asdf-rasta"));
+    }
+    let docDir = root.join("doc");
+    if docDir.isDirectory() {
+        copyDocFiles(listPaths(docDir), docDir, stagedRoot.join("doc"));
+    }
+    let handbook = root.join("handbook");
+    if handbook.isDirectory() {
+        copyHandbookFiles(sortedWalk(handbook), handbook, stagedRoot.join("handbook"));
+    }
+    let examples = root.join("examples");
+    if examples.isDirectory() {
+        copyExampleFiles(sortedWalk(examples), examples, stagedRoot.join("examples"));
+    }
+    copyVscodeFiles(vscodeFiles(), root, stagedRoot.join("rasta-vscode"));
+    stagedRoot.join("VERSION").writeText(version + "\n")!;
+
+    let writer = archive.writer()!;
+    let zip = zipWriter(writer);
+    addStageFiles(zip, sortedWalk(stagedRoot), stage);
+    zip.finish()!;
+    writer.close()!;
+    stage.removeTree()!;
+    archive
+}
+
+fn main() {
+    let root = rootDir();
+    if argCount() >= 1 && arg(0) == "--checksums" {
+        let outdir = if argCount() >= 2 {
+            resolveOutdir(arg(1), root)
+        } else {
+            root.join("dist")
+        };
+        outdir.createDirs()!;
+        print(writeChecksums(outdir));
+        exit(0);
+    }
+    let usage = "usage: scripts/package_dist.rasta <version> [outdir]";
+    let parsed = parseVersionOutdir(usage, root);
+    let version = parsed.0;
+    let outdir = parsed.1;
+    outdir.createDirs()!;
+    let label = platformLabel();
+    let suffix = exeSuffix();
+    let nativeBin = root.join("build").join("native").join(label).join("bin");
+    let missing = missingTools(nativeTools(), nativeBin, suffix);
+    if !listIsEmpty(missing) {
+        writeErrLine("package-dist: missing native executables: " + joinArgs(missing)
+            + ". Run: bin/rasta scripts/build_native.rasta");
+        exit(1);
+    }
+    let missingJarList = missingJars(libraryJars(), root);
+    if !listIsEmpty(missingJarList) {
+        writeErrLine("package-dist: missing jars: " + joinArgs(missingJarList)
+            + ". Run: mvn package");
+        exit(1);
+    }
+
+    let vsix = buildVsix(version, outdir);
+    let archive = writeStage(version, outdir, label, suffix, root, vsix);
+    let installSh = root.join("scripts").join("install.sh");
+    if installSh.isFile() {
+        installSh.copyTo(outdir.join("install.sh"))!;
+    }
+    let installPs1 = root.join("scripts").join("install.ps1");
+    if installPs1.isFile() {
+        installPs1.copyTo(outdir.join("install.ps1"))!;
+    }
+    let checksums = writeChecksums(outdir);
+    print("Packaged Rasta " + version + " for " + label + " into " + archive);
+    print(archive);
+    print(checksums);
+}

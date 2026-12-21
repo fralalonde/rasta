@@ -147,16 +147,16 @@ See [jah-release.md](jah-release.md#versioning) for the versioning and release p
 | Module | Executable? | Notes |
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
-| `rasta-cli` | yes | Language interpreter CLI (`rasta`): direct file execution; native executable via `scripts/build_native.py`. |
+| `rasta-cli` | yes | Language interpreter CLI (`rasta`): direct file execution; native executable via `scripts/build_native.rasta`. |
 | `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah; also built as native `rasta-lsp`. |
-| `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve` and DAP to `jah debug`. |
-| `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.py`. |
-| `asdf-rasta` | plugin | asdf plugin scripts; packaged by `scripts/package_asdf.py`. |
-| `jah` | yes | project and build tool CLI: run, check, test, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
+| `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.rasta`; speaks LSP to `jah serve` and DAP to `jah debug`. |
+| `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.rasta`. |
+| `asdf-rasta` | plugin | asdf plugin scripts; packaged by `scripts/package_asdf.rasta`. |
+| `jah` | yes | project and build tool CLI: run, check, test, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.rasta` |
 
 Each executable gets a module and a launcher in `bin/` for source checkouts. Add a new
-executable = new module + `bin/` launcher + entry in `scripts/build_native.py`. `mvn -q
-package` builds all jars; `mvn test` runs all tests. `python3 scripts/build_native.py`
+executable = new module + `bin/` launcher + entry in `scripts/build_native.rasta`. `mvn -q
+package` builds all jars; `mvn test` runs all tests. `bin/rasta scripts/build_native.rasta`
 builds native executables for the host platform into `build/native/<os>-<arch>/bin/`
 using GraalVM installed with `rsdk` (or `GRAALVM_HOME`/`JAVA_HOME`).
 

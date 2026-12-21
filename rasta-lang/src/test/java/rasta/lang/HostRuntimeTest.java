@@ -138,6 +138,33 @@ class HostRuntimeTest {
 
 
     @Test
+    void commandEnvAndTempFileSuffix() {
+        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
+        String shell = windows ? "cmd" : "sh";
+        String flag = windows ? "/c" : "-c";
+        String expression = windows ? "echo %RASTA_TEST_ENV%"
+                : "printf '%s' \"$RASTA_TEST_ENV\"";
+        String result = RastaTestSupport.evalText("""
+                fn run() -> Text {
+                    let temp = tempFile("rv-probe-", ".txt")!;
+                    let name = match temp.name() {
+                        () => "",
+                        value => value,
+                    };
+                    let exists = temp.isFile();
+                    temp.remove()!;
+                    let output = command(%s).arg(%s).arg(%s)
+                        .env("RASTA_TEST_ENV", "env-ok")
+                        .output()!;
+                    "env=" + output.stdout.toText() + " status=" + output.status
+                        + " temp=" + exists + " suffix=" + name.endsWith(".txt")
+                }
+                run()
+                """.formatted(quote(shell), quote(flag), quote(expression)));
+        assertEquals("env=env-ok status=0 temp=true suffix=true", result);
+    }
+
+    @Test
     void zipUnzipAndJdkDeflateCrcRoundTrip() {
         String result = RastaTestSupport.evalText("""
                 fn run() -> Text {

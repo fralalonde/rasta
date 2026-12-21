@@ -1,0 +1,388 @@
+// Shared helpers for the Rasta build/package scripts.
+use std.collections.{ List, cons, reverse };
+
+pub fn die(message: Text) -> Never {
+    writeErrLine(message);
+    exit(1);
+}
+
+pub fn usageError(message: Text) -> Never {
+    writeErrLine(message);
+    exit(2);
+}
+
+pub fn parentOf(path: Path) -> Path {
+    match path.parent() {
+        () => die("path has no parent: " + path.toString()),
+        parent => parent,
+    }
+}
+
+pub fn rootDir() -> Path {
+    parentOf(parentOf(scriptPath()))
+}
+
+pub fn requireText(value: Text | (), message: Text) -> Text {
+    match value {
+        () => die(message),
+        text => text,
+    }
+}
+
+pub fn isDigit(c: Text) -> Bool {
+    c >= "0" && c <= "9"
+}
+
+pub fn isAlpha(c: Text) -> Bool {
+    (c >= "a" && c <= "z") || (c >= "A" && c <= "Z")
+}
+
+pub fn isSemverChar(c: Text) -> Bool {
+    isAlpha(c) || isDigit(c) || c == "." || c == "-"
+}
+
+fn allDigits(text: Text) -> Bool {
+    if text.length == 0 {
+        return false;
+    }
+    mut i = 0;
+    while i < text.length {
+        if !isDigit(text.charAt(i)) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+fn semverCore(raw: Text) -> Bool {
+    mut i = 0;
+    mut parts = 0;
+    while true {
+        let start = i;
+        while i < raw.length && isDigit(raw.charAt(i)) {
+            i = i + 1;
+        }
+        if i == start {
+            return false;
+        }
+        parts = parts + 1;
+        if i < raw.length && raw.charAt(i) == "." && parts < 3 {
+            i = i + 1;
+            continue;
+        }
+        break;
+    }
+    if parts != 3 {
+        return false;
+    }
+    if i == raw.length {
+        return true;
+    }
+    let marker = raw.charAt(i);
+    if marker != "-" && marker != "+" {
+        return false;
+    }
+    i = i + 1;
+    let suffixStart = i;
+    while i < raw.length && isSemverChar(raw.charAt(i)) {
+        i = i + 1;
+    }
+    if i == suffixStart {
+        return false;
+    }
+    if marker == "+" {
+        return i == raw.length;
+    }
+    if i < raw.length && raw.charAt(i) == "+" {
+        i = i + 1;
+        let buildStart = i;
+        while i < raw.length && isSemverChar(raw.charAt(i)) {
+            i = i + 1;
+        }
+        if i == buildStart {
+            return false;
+        }
+    }
+    i == raw.length;
+}
+
+pub fn packageVersion(version: Text) -> Text {
+    let raw = if version.startsWith("v") {
+        version.substring(1, version.length)
+    } else {
+        version
+    };
+    if semverCore(raw) {
+        return raw;
+    }
+    let safe = bytesBuilder();
+    mut inRun = false;
+    mut i = 0;
+    while i < raw.length {
+        let c = raw.charAt(i);
+        if isSemverChar(c) {
+            safe.writeText(c);
+            inRun = false;
+        } else if !inRun {
+            safe.writeText("-");
+            inRun = true;
+        }
+        i = i + 1;
+    }
+    let text = safe.build().toTextLossy();
+    mut start = 0;
+    let length = text.length;
+    while start < length && (text.charAt(start) == "-" || text.charAt(start) == ".") {
+        start = start + 1;
+    }
+    mut end = length;
+    while end > start && (text.charAt(end - 1) == "-" || text.charAt(end - 1) == ".") {
+        end = end - 1;
+    }
+    if start == end {
+        return "0.0.0";
+    }
+    "0.0.0-snapshot." + text.substring(start, end)
+}
+
+pub fn vsixFilename(version: Text) -> Text {
+    "rasta-vscode-" + packageVersion(version).replace("+", "-") + ".vsix"
+}
+
+pub fn xmlEscape(text: Text) -> Text {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+pub fn xmlAttr(text: Text) -> Text {
+    "\"" + xmlEscape(text).replace("\"", "&quot;") + "\""
+}
+
+pub fn exeSuffix() -> Text {
+    if platformOs() == "windows" { ".exe" } else { "" }
+}
+
+pub fn platformLabel() -> Text {
+    platformOs() + "-" + platformArch()
+}
+
+pub fn joinArgs(values: List<Text>) -> Text {
+    match values {
+        List.Nil => "",
+        List.Cons(head, tail) => match tail {
+            List.Nil => head,
+            List.Cons(_, _) => head + " " + joinArgs(tail),
+        },
+    }
+}
+
+pub fn isWhitespace(c: Text) -> Bool {
+    c == " " || c == "\t" || c == "\n" || c == "\r"
+}
+
+pub fn containsWhitespace(text: Text) -> Bool {
+    mut i = 0;
+    while i < text.length {
+        if isWhitespace(text.charAt(i)) {
+            return true;
+        }
+        i = i + 1;
+    }
+    false
+}
+
+pub fn argFileLine(value: Text) -> Text {
+    if value == "" || containsWhitespace(value) || value.contains("\"") {
+        "\"" + value.replace("\"", "\\\"") + "\""
+    } else {
+        value
+    }
+}
+
+pub fn sortedTexts(values: List<Text>) -> List<Text> {
+    mut remaining = values;
+    mut out = List.Nil;
+    while !listIsEmpty(remaining) {
+        let smallest = smallestText(remaining);
+        out = cons(smallest, out);
+        remaining = removeFirstText(remaining, smallest);
+    }
+    reverseList(out)
+}
+
+fn smallestText(values: List<Text>) -> Text {
+    match values {
+        List.Nil => "",
+        List.Cons(head, tail) => smallestAgainst(head, tail),
+    }
+}
+
+fn smallestAgainst(candidate: Text, rest: List<Text>) -> Text {
+    match rest {
+        List.Nil => candidate,
+        List.Cons(next, tail) => smallestAgainst(
+            if next < candidate { next } else { candidate }, tail),
+    }
+}
+
+fn removeFirstText(values: List<Text>, target: Text) -> List<Text> {
+    match values {
+        List.Nil => List.Nil,
+        List.Cons(head, tail) => if head == target {
+            tail
+        } else {
+            cons(head, removeFirstText(tail, target))
+        },
+    }
+}
+
+pub fn listIsEmpty<T>(list: List<T>) -> Bool {
+    match list {
+        List.Nil => true,
+        List.Cons(_, _) => false,
+    }
+}
+
+pub fn listHead<T>(list: List<T>) -> T {
+    match list {
+        List.Nil => die("list head on empty list"),
+        List.Cons(head, _) => head,
+    }
+}
+
+pub fn listTail<T>(list: List<T>) -> List<T> {
+    match list {
+        List.Nil => List.Nil,
+        List.Cons(_, tail) => tail,
+    }
+}
+
+pub fn reverseList<T>(list: List<T>) -> List<T> {
+    mut remaining = list;
+    mut out = List.Nil;
+    while !listIsEmpty(remaining) {
+        out = cons(listHead(remaining), out);
+        remaining = listTail(remaining);
+    }
+    out
+}
+
+pub fn appendList<T>(first: List<T>, second: List<T>) -> List<T> {
+    mut out = second;
+    mut reversed = reverseList(first);
+    while !listIsEmpty(reversed) {
+        out = cons(listHead(reversed), out);
+        reversed = listTail(reversed);
+    }
+    out
+}
+
+fn requirePath(value: Path | ()) -> Path {
+    match value {
+        () => die("path iterator ended early"),
+        pathValue => pathValue,
+    }
+}
+
+pub fn pathNames(iter: PathIter) -> List<Text> {
+    let count = iter.length;
+    mut i = 0;
+    mut out = List.Nil;
+    while i < count {
+        let child = requirePath(iter.next());
+        out = cons(pathFileName(child), out);
+        i = i + 1;
+    }
+    reverseList(out)
+}
+
+pub fn listPaths(path: Path) -> List<Path> {
+    let iter = path.list()!;
+    let count = iter.length;
+    mut i = 0;
+    mut out = List.Nil;
+    while i < count {
+        out = cons(requirePath(iter.next()), out);
+        i = i + 1;
+    }
+    reverseList(out)
+}
+
+pub fn walkPaths(path: Path) -> List<Path> {
+    let iter = path.walk()!;
+    let count = iter.length;
+    mut i = 0;
+    mut out = List.Nil;
+    while i < count {
+        out = cons(requirePath(iter.next()), out);
+        i = i + 1;
+    }
+    reverseList(out)
+}
+
+pub fn pathFileName(path: Path) -> Text {
+    match path.name() {
+        () => "",
+        name => name,
+    }
+}
+
+pub fn relativePosix(path: Path, base: Path) -> Text {
+    path.relativeTo(base)!.asPosix()
+}
+
+pub fn parseVersionOutdir(usage: Text, root: Path) -> (Text, Path) {
+    let count = argCount();
+    if count < 1 || count > 2 {
+        writeErrLine(usage);
+        exit(2);
+    }
+    let first = arg(0);
+    if first == "-h" || first == "--help" {
+        writeErrLine(usage);
+        if count == 1 {
+            exit(0);
+        }
+        exit(2);
+    }
+    let out = if count == 2 {
+        resolveOutdir(arg(1), root)
+    } else {
+        root.join("dist")
+    };
+    (first, out)
+}
+
+pub fn resolveOutdir(value: Text, root: Path) -> Path {
+    let candidate = path(value).expandUser();
+    if candidate.isAbsolute() {
+        candidate.normalize()
+    } else {
+        root.join(candidate).normalize()
+    }
+}
+
+pub fn fileExtension(path: Path) -> Text {
+    match path.extension() {
+        () => "",
+        extension => extension,
+    }
+}
+
+pub fn parentName(path: Path) -> Text {
+    match path.parent() {
+        () => "",
+        parent => pathFileName(parent),
+    }
+}
+
+pub fn sortedWalk(root: Path) -> List<Path> {
+    walkPaths(root)
+}
+
+pub fn optionalText(value: Text | (), fallback: Text) -> Text {
+    match value {
+        () => fallback,
+        text => text,
+    }
+}

@@ -1,8 +1,9 @@
 # Bytes, files, and processes
 
 Rasta's host layer provides built-in bytes, streams, Java NIO paths, process control,
-script arguments, and SHA-256 hashing. These APIs are designed for real system scripts
-such as the repository's packaging and build tools. The full member tables live in the
+script arguments, and JDK-backed hashing, compression, and ZIP helpers. The repository's
+build, package, release, smoke, and benchmark scripts use these APIs directly. The full
+member tables live in the
 [host runtime reference](https://github.com/fralalonde/rasta/blob/main/doc/host.md).
 
 ## Bytes

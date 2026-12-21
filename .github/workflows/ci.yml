@@ -79,7 +79,6 @@ jobs:
           sh -n bin/rasta
           sh -n bin/jah
           for script in asdf-rasta/bin/*; do sh -n "$script"; done
-          python3 -m py_compile scripts/build_intellij.py scripts/fetch_intellij_sdk.py scripts/package_asdf.py scripts/package_dist.py scripts/package_vsix.py scripts/smoke_native.py
 
       - name: Smoke run examples with bootstrap CLI
         run: |
@@ -101,15 +100,15 @@ jobs:
           rm -rf smoke-app
 
       - name: Build native executables
-        run: python scripts/build_native.py
+        run: bin/rasta scripts/build_native.rasta
 
       - name: Smoke native executables
-        run: python scripts/smoke_native.py
+        run: bin/rasta scripts/smoke_native.rasta
 
       - name: Package VS Code extension
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: python3 scripts/package_vsix.py "$VERSION" dist
+        run: bin/rasta scripts/package_vsix.rasta "$VERSION" dist
 
       - name: Cache IntelliJ SDK
         id: idea-cache
@@ -120,22 +119,22 @@ jobs:
 
       - name: Fetch IntelliJ SDK
         if: steps.idea-cache.outputs.cache-hit != 'true'
-        run: python3 scripts/fetch_intellij_sdk.py 2026.2.3 /opt/ideaIC-2026.2.3
+        run: bin/rasta scripts/fetch_intellij_sdk.rasta 2026.2.3 /opt/ideaIC-2026.2.3
 
       - name: Package IntelliJ plugin
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: INTELLIJ_HOME=/opt/ideaIC-2026.2.3 python3 scripts/build_intellij.py "$VERSION" dist
+        run: INTELLIJ_HOME=/opt/ideaIC-2026.2.3 bin/rasta scripts/build_intellij.rasta "$VERSION" dist
 
       - name: Package asdf plugin
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: python3 scripts/package_asdf.py "$VERSION" dist
+        run: bin/rasta scripts/package_asdf.rasta "$VERSION" dist
 
       - name: Package platform archive
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: python scripts/package_dist.py "$VERSION" dist
+        run: bin/rasta scripts/package_dist.rasta "$VERSION" dist
 
       - name: Smoke release installer
         env:
@@ -217,15 +216,15 @@ jobs:
         run: java -jar jah/target/jah.jar release ci prepare
 
       - name: Build native executables
-        run: python scripts/build_native.py
+        run: bin/rasta scripts/build_native.rasta
 
       - name: Smoke native executables
-        run: python scripts/smoke_native.py
+        run: bin/rasta scripts/smoke_native.rasta
 
       - name: Package platform archive
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: python scripts/package_dist.py "$VERSION" dist
+        run: bin/rasta scripts/package_dist.rasta "$VERSION" dist
 
       - name: Upload platform artifact
         uses: actions/upload-artifact@v4
@@ -274,15 +273,15 @@ jobs:
           arch: x64
 
       - name: Build native executables
-        run: python scripts/build_native.py
+        run: bin/rasta scripts/build_native.rasta
 
       - name: Smoke native executables
-        run: python scripts/smoke_native.py
+        run: bin/rasta scripts/smoke_native.rasta
 
       - name: Package platform archive
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: python scripts/package_dist.py "$VERSION" dist
+        run: bin/rasta scripts/package_dist.rasta "$VERSION" dist
 
       - name: Smoke PowerShell installers
         shell: pwsh
@@ -361,7 +360,7 @@ jobs:
           merge-multiple: true
 
       - name: Write combined checksums
-        run: python3 scripts/package_dist.py --checksums dist
+        run: bin/rasta scripts/package_dist.rasta --checksums dist
 
       - name: Add release installers
         run: cp scripts/install.sh scripts/install.ps1 dist/

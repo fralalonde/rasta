@@ -1,0 +1,188 @@
+// Package the Rasta VS Code extension as a standard .vsix release asset.
+// Usage: scripts/package_vsix.rasta <version> [outdir]
+use std.collections.{ List };
+use lib.script.{
+    rootDir, parseVersionOutdir, packageVersion, vsixFilename, sortedWalk,
+    relativePosix, xmlEscape, xmlAttr,
+};
+use lib.json.{
+    Json, parse, get, getText, getStringList, replaceVersionField,
+};
+
+fn isExcluded(relative: Text) -> Bool {
+    relative == ".gitignore" || relative == ".git-versioned-pom.xml"
+        || relative == ".vscodeignore" || relative == "pom.xml"
+        || relative.startsWith("target/") || relative.startsWith(".git/")
+        || relative.startsWith(".vscode/") || relative.startsWith("node_modules/")
+}
+
+fn propertyLine(key: Text, value: Text) -> Text {
+    "\t\t\t\t<Property Id=" + xmlAttr(key) + " Value=" + xmlAttr(value) + " />"
+}
+
+fn joinWith(values: List<Text>, separator: Text) -> Text {
+    match values {
+        List.Nil => "",
+        List.Cons(head, rest) => match rest {
+            List.Nil => head,
+            List.Cons(_, _) => head + separator + joinWith(rest, separator),
+        },
+    }
+}
+
+fn joinDependencyLine(line: Text, tail: Text) -> Text {
+    if tail == "" { line } else { line + "\n" + tail }
+}
+
+fn dependencyXml(dependencies: List<Text>) -> Text {
+    match dependencies {
+        List.Nil => "",
+        List.Cons(dependency, rest) => joinDependencyLine(
+            if dependency == "kdl-org.kdl" {
+                "\t\t<Dependency Id=" + xmlAttr(dependency) + " Version="
+                    + xmlAttr("2.1.3") + " />"
+            } else {
+                "\t\t<Dependency Id=" + xmlAttr(dependency) + " />"
+            },
+            dependencyXml(rest)),
+    }
+}
+
+fn manifestXml(package: Json, version: Text) -> Text {
+    let packageId = getText(package, "name", "");
+    let displayName = getText(package, "displayName", packageId);
+    let description = getText(package, "description", "");
+    let categories = joinWith(getStringList(package, "categories"), ", ");
+    let engines = get(package, "engines");
+    let engine = getText(engines, "vscode", "*");
+    let repository = get(package, "repository");
+    let repoUrl = match repository {
+        Json.JStr(text) => text,
+        _ => getText(repository, "url", ""),
+    };
+    let dependencies = getStringList(package, "extensionDependencies");
+    let tags = packageId + "," + displayName + ",__ext_" + packageId;
+    let publisher = getText(package, "publisher", "");
+    let dependencyEntries = dependencyXml(dependencies);
+    let dependenciesXml = if dependencyEntries == "" {
+        "<Dependencies />"
+    } else {
+        "<Dependencies>\n" + dependencyEntries + "\n\t</Dependencies>"
+    };
+    let repositoryProperties = if repoUrl == "" {
+        ""
+    } else {
+        let base = if repoUrl.endsWith(".git") {
+            repoUrl.substring(0, repoUrl.length - 4)
+        } else {
+            repoUrl
+        };
+        propertyLine("Microsoft.VisualStudio.Services.Links.Source", repoUrl) + "\n"
+            + propertyLine("Microsoft.VisualStudio.Services.Links.Getstarted", repoUrl) + "\n"
+            + propertyLine("Microsoft.VisualStudio.Services.Links.GitHub", repoUrl) + "\n"
+            + propertyLine("Microsoft.VisualStudio.Services.Links.Support", base + "/issues") + "\n"
+            + propertyLine("Microsoft.VisualStudio.Services.Links.Learn", base + "#readme") + "\n"
+    };
+    let properties =
+        propertyLine("Microsoft.VisualStudio.Code.Engine", engine) + "\n"
+        + propertyLine("Microsoft.VisualStudio.Code.ExtensionDependencies",
+            joinWith(dependencies, ",")) + "\n"
+        + propertyLine("Microsoft.VisualStudio.Code.ExtensionPack", "") + "\n"
+        + propertyLine("Microsoft.VisualStudio.Code.ExtensionKind", "workspace") + "\n"
+        + propertyLine("Microsoft.VisualStudio.Code.LocalizedLanguages", "") + "\n"
+        + propertyLine("Microsoft.VisualStudio.Code.EnabledApiProposals", "") + "\n"
+        + propertyLine("Microsoft.VisualStudio.Code.ExecutesCode", "true") + "\n"
+        + repositoryProperties
+        + propertyLine("Microsoft.VisualStudio.Services.GitHubFlavoredMarkdown", "true") + "\n"
+        + propertyLine("Microsoft.VisualStudio.Services.Content.Pricing", "Free");
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        + "<PackageManifest Version=\"2.0.0\" xmlns=\"http://schemas.microsoft.com/developer/vsx-schema/2011\" xmlns:d=\"http://schemas.microsoft.com/developer/vsx-schema-design/2011\">\n"
+        + "\t<Metadata>\n"
+        + "\t\t<Identity Language=\"en-US\" Id=" + xmlAttr(packageId)
+        + " Version=" + xmlAttr(packageVersion(version)) + " Publisher="
+        + xmlAttr(publisher) + " />\n"
+        + "\t\t<DisplayName>" + xmlEscape(displayName) + "</DisplayName>\n"
+        + "\t\t<Description xml:space=\"preserve\">" + xmlEscape(description)
+        + "</Description>\n"
+        + "\t\t<Tags>" + xmlEscape(tags) + "</Tags>\n"
+        + "\t\t<Categories>" + xmlEscape(categories) + "</Categories>\n"
+        + "\t\t<GalleryFlags>Public</GalleryFlags>\n"
+        + "\t\t<Properties>\n" + properties + "\n\t\t</Properties>\n"
+        + "\t</Metadata>\n"
+        + "\t<Installation>\n\t\t<InstallationTarget Id=\"Microsoft.VisualStudio.Code\" />\n"
+        + "\t</Installation>\n"
+        + "\t" + dependenciesXml + "\n"
+        + "\t<Assets>\n"
+        + "\t\t<Asset Type=\"Microsoft.VisualStudio.Code.Manifest\" Path=\"extension/package.json\" Addressable=\"true\" />\n"
+        + "\t\t<Asset Type=\"Microsoft.VisualStudio.Services.Content.Details\" Path=\"extension/readme.md\" Addressable=\"true\" />\n"
+        + "\t</Assets>\n"
+        + "</PackageManifest>\n"
+}
+
+fn contentTypes() -> Text {
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+        + "<Default Extension=\".js\" ContentType=\"application/javascript\"/>"
+        + "<Default Extension=\".json\" ContentType=\"application/json\"/>"
+        + "<Default Extension=\".md\" ContentType=\"text/markdown\"/>"
+        + "<Default Extension=\".vsixmanifest\" ContentType=\"text/xml\"/></Types>\n"
+}
+
+fn addExtensionFile(zip: ZipWriter, file: Path, rest: List<Path>, extDir: Path,
+        updatedPackage: Text) -> List<Path> {
+    if file.isFile() {
+        let relative = relativePosix(file, extDir);
+        if !isExcluded(relative) && !relative.endsWith(".vsix") {
+            if relative == "README.md" {
+                zip.addFile("extension/readme.md", file, false)!;
+            } else if relative == "package.json" {
+                zip.addText("extension/package.json", updatedPackage, false)!;
+            } else {
+                zip.addFile("extension/" + relative, file, false)!;
+            }
+        }
+    }
+    rest
+}
+
+fn addExtensionFiles(zip: ZipWriter, files: List<Path>, extDir: Path,
+        updatedPackage: Text) {
+    match files {
+        List.Nil => (),
+        List.Cons(file, rest) => addExtensionFiles(
+            zip,
+            addExtensionFile(zip, file, rest, extDir, updatedPackage),
+            extDir,
+            updatedPackage),
+    }
+}
+
+pub fn buildVsix(version: Text, outdir: Path) -> Path {
+    let root = rootDir();
+    let extDir = root.join("rasta-vscode");
+    outdir.createDirs()!;
+    let output = outdir.join(vsixFilename(version));
+    let packageText = extDir.join("package.json").readText()!;
+    let package = parse(packageText)!;
+    let pkgVersion = packageVersion(version);
+    let updatedPackage = replaceVersionField(packageText, pkgVersion);
+    let writer = output.writer()!;
+    let zip = zipWriter(writer);
+    zip.addText("extension.vsixmanifest", manifestXml(package, version), false)!;
+    zip.addText("[Content_Types].xml", contentTypes(), false)!;
+    addExtensionFiles(zip, sortedWalk(extDir), extDir, updatedPackage);
+    let license = root.join("LICENSE");
+    if license.isFile() {
+        zip.addFile("extension/LICENSE", license, false)!;
+    }
+    zip.finish()!;
+    writer.close()!;
+    output
+}
+
+fn main() {
+    let root = rootDir();
+    let usage = "usage: scripts/package_vsix.rasta <version> [outdir]";
+    let parsed = parseVersionOutdir(usage, root);
+    print(buildVsix(parsed.0, parsed.1));
+}

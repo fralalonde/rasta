@@ -26,7 +26,7 @@ launch API. Build against an IntelliJ IDEA Ultimate 2024.3 SDK to produce the le
 Build the plugin locally from the repository root:
 
 ```sh
-python3 scripts/build_intellij.py vX.Y.Z dist
+bin/rasta scripts/build_intellij.rasta vX.Y.Z dist
 ```
 
 Set `INTELLIJ_HOME` (or `IDEA_HOME`) to an IntelliJ installation when the SDK sits outside

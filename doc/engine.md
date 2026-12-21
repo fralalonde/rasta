@@ -196,15 +196,15 @@ RastaRootNode
   menus, LSP settings, KDL dependency, activation on Rasta files and `Jahfile`.
 - `language-configuration.json`, `syntaxes/rasta.tmLanguage.json`: editor fallback coloring
   and comment/bracket behavior.
-- Packaged as a standard `.vsix` by `scripts/package_vsix.py`; included in release assets and platform archives.
-- IntelliJ plugin: `rasta-intellij/` (built by `scripts/build_intellij.py`) uses platform LSP
+- Packaged as a standard `.vsix` by `scripts/package_vsix.rasta`; included in release assets and platform archives.
+- IntelliJ plugin: `rasta-intellij/` (built by `scripts/build_intellij.rasta`) uses platform LSP
   (`com.intellij.platform.lsp.api`) and DAP (`com.intellij.platform.dap`) APIs. It provides
   a language/file type, lexer/highlighter/commenter, LSP server descriptor, run
   configuration/actions, DAP provider/descriptor, breakpoint types, and settings. Source
   variants support both 2024.3 and 2026.2+ DAP launch APIs.
 - asdf plugin: `asdf-rasta/bin/{list-all,latest-stable,download,install}` resolves releases,
   verifies `SHA256SUMS`, and installs official platform archives; packaged by
-  `scripts/package_asdf.py`.
+  `scripts/package_asdf.rasta`.
 - `scripts/install.sh`, `scripts/install.ps1`, `scripts/install-dev.sh`, and
   `scripts/install-dev.ps1`: versioned release
   installers and the local `dev` deploy script. Installs live under

@@ -51,6 +51,18 @@ public final class RastaPath implements RastaHostObject {
             case "stem" -> RastaHost.method("stem", 0, args -> stem());
             case "extension" -> RastaHost.method("extension", 0, args -> extension());
             case "isAbsolute" -> RastaHost.method("isAbsolute", 0, args -> path.isAbsolute());
+            case "isExecutable" -> RastaHost.method("isExecutable", 0,
+                    args -> Files.isExecutable(path));
+            case "expandUser" -> RastaHost.method("expandUser", 0, args -> {
+                String text = path.toString();
+                if ("~".equals(text) || text.startsWith("~/") || text.startsWith("~\\")) {
+                    Path home = Path.of(System.getProperty("user.home"));
+                    String rest = text.length() == 1 ? "" : text.substring(2);
+                    return new RastaPath(rest.isEmpty() ? home.normalize()
+                            : home.resolve(rest).normalize());
+                }
+                return this;
+            });
             case "normalize" -> RastaHost.method("normalize", 0,
                     args -> new RastaPath(path.normalize()));
             case "absolute" -> RastaHost.method("absolute", 0,
@@ -85,11 +97,11 @@ public final class RastaPath implements RastaHostObject {
             case "asPosix" -> RastaHost.method("asPosix", 0,
                     args -> path.toString().replace('\\', '/'));
             case "exists" -> RastaHost.method("exists", 0,
-                    args -> Files.exists(path, LinkOption.NOFOLLOW_LINKS));
+                    args -> Files.exists(path));
             case "isFile" -> RastaHost.method("isFile", 0,
-                    args -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS));
+                    args -> Files.isRegularFile(path));
             case "isDirectory" -> RastaHost.method("isDirectory", 0,
-                    args -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS));
+                    args -> Files.isDirectory(path));
             case "size" -> RastaHost.method("size", 0, args -> {
                 try {
                     return Files.size(path);
@@ -266,7 +278,7 @@ public final class RastaPath implements RastaHostObject {
             });
             case "tempFile" -> RastaHost.method("tempFile", 2, args -> {
                 String prefix = RastaHost.text(args, 0, "tempFile");
-                String suffix = RastaHost.text(args, 0, "tempFile");
+                String suffix = RastaHost.text(args, 1, "tempFile");
                 try {
                     Files.createDirectories(path);
                     return new RastaPath(Files.createTempFile(path, prefix, suffix));

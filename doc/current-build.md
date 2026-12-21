@@ -1,6 +1,6 @@
 # Current build
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 This page records the implemented state of the bootstrap v0 toolchain. The living plan
 and sequencing stay in [roadmap.md](roadmap.md).
@@ -32,6 +32,8 @@ Bootstrap v0 is alive and tested:
   streams, Java NIO `Path`/filesystem operations, `Command`/`Process` capture and pipes,
   script arguments/path/exit, JDK-backed SHA-256, raw DEFLATE/CRC32, and deterministic ZIP
   read/write helpers.
+- Repository build, package, release, smoke, and benchmark scripts are written in Rasta
+  (`scripts/*.rasta` with shared helpers in `scripts/lib/`, plus `bench/run_bench.rasta`).
 - Runnable standard-library examples for every bundled module under `examples/stdlib/`.
 - LSP `textDocument/definition` plus VS Code definition provider support for Ctrl-click
   go-to-definition across locals, types, enum variants, and imported modules.

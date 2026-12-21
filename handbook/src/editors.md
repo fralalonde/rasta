@@ -55,7 +55,7 @@ For extension development, open `rasta-vscode/` in VS Code and press F5 to launc
 extension development host. Packaging a local VSIX uses:
 
 ```sh
-python3 scripts/package_vsix.py vX.Y.Z dist
+bin/rasta scripts/package_vsix.rasta vX.Y.Z dist
 ```
 
 ## IntelliJ IDEA
@@ -78,7 +78,7 @@ with default debug stop options.
 To build the plugin locally from the repository root:
 
 ```sh
-python3 scripts/build_intellij.py vX.Y.Z dist
+bin/rasta scripts/build_intellij.rasta vX.Y.Z dist
 ```
 
 Set `INTELLIJ_HOME` or `IDEA_HOME` when the IDE installation is outside standard paths.

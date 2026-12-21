@@ -56,8 +56,8 @@ From a source checkout, see [build.md](build.md):
 
 ```sh
 mvn -q package                     # jars plus JVM launchers
-python3 scripts/build_native.py    # native rasta, jah, rasta-lsp
-python3 scripts/smoke_native.py
+bin/rasta scripts/build_native.rasta    # native rasta, jah, rasta-lsp
+bin/rasta scripts/smoke_native.rasta
 ```
 
 Set `RASTA_USE_JVM=1` to force the JVM launcher or `RASTA_JAVA_OPTS`/`JAVA` to select JVM

@@ -1,0 +1,418 @@
+// Download the IntelliJ SDK libraries needed to compile the Rasta plugin.
+// Usage: scripts/fetch_intellij_sdk.rasta [version] [target-dir]
+use std.collections.{ List, cons };
+use std.text.{ split };
+use lib.script.{
+    die, listPaths, pathFileName, fileExtension, listIsEmpty, listHead,
+    listTail, reverseList, relativePosix,
+};
+
+struct CentralEntry {
+    name: Text,
+    method: Int,
+    compressed: Int,
+    uncompressed: Int,
+    localOffset: Int,
+}
+
+fn defaultVersion() -> Text {
+    "2026.2.3"
+}
+
+fn repoBase() -> Text {
+    "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea"
+}
+
+fn ultimateJars() -> List<Text> {
+    cons("lib/intellij.platform.dap.jar",
+        cons("lib/eclipse.lsp4j.debug.jar",
+            cons("lib/eclipse.lsp4j.jsonrpc.debug.jar", List.Nil)))
+}
+
+fn resolveUrl(url: Text) -> Text {
+    let output = command("curl").arg("-fsSLI").arg("--retry").arg("3")
+        .arg("-o").arg("/dev/null").arg("-w").arg("%{url_effective}").arg(url)
+        .output()!;
+    let stdout = output.stdout.toTextLossy().trim();
+    if output.status != 0 || stdout.length == 0 {
+        die("cannot resolve " + url + ": " + output.stderr.toTextLossy().trim());
+    }
+    stdout
+}
+
+fn httpRange(url: Text, start: Int, end: Int) -> Bytes {
+    let range = "" + start + "-" + end;
+    let output = command("curl").arg("-fsSL").arg("--retry").arg("3")
+        .arg("-r").arg(range).arg(url).output()!;
+    if output.status != 0 {
+        die("range request failed: " + output.stderr.toTextLossy());
+    }
+    output.stdout
+}
+
+fn headerSizeFrom(lines: List<Text>, fallback: Int) -> Int {
+    mut result = fallback;
+    mut remaining = lines;
+    while !listIsEmpty(remaining) {
+        let line = listHead(remaining).trim().lower();
+        if line.startsWith("content-range:") {
+            let slash = line.indexOf("/");
+            if slash >= 0 {
+                let suffix = line.substring(slash + 1, line.length).trim();
+                if suffix.length > 0 {
+                    result = parseDigits(suffix);
+                }
+            }
+        }
+        remaining = listTail(remaining);
+    }
+    result
+}
+
+fn parseDigits(text: Text) -> Int {
+    mut value = 0;
+    mut i = 0;
+    while i < text.length {
+        let c = text.charAt(i);
+        if c < "0" || c > "9" {
+            die("cannot determine remote zip size");
+        }
+        value = value * 10 + (c.bytes().get(0) - 48);
+        i = i + 1;
+    }
+    value
+}
+
+fn remoteSize(url: Text) -> Int {
+    let output = command("curl").arg("-fsSL").arg("--retry").arg("3")
+        .arg("-r").arg("0-0").arg("-D").arg("-").arg("-o").arg("/dev/null").arg(url)
+        .output()!;
+    if output.status != 0 {
+        die("size request failed: " + output.stderr.toTextLossy().trim());
+    }
+    let headers = output.stdout.toTextLossy();
+    let lines = split(headers, "\n");
+    let size = headerSizeFrom(lines, -1);
+    if size < 0 {
+        die("cannot determine remote zip size");
+    }
+    size
+}
+
+fn zip64CentralHeader(url: Text, tail: Bytes, locator: Int) -> (Int, Int) {
+    let zip64Offset = tail.readU64Le(locator + 8);
+    let header = httpRange(url, zip64Offset, zip64Offset + 55);
+    let cdSize = header.readU64Le(40);
+    let cdOffset = header.readU64Le(48);
+    return (cdSize, cdOffset);
+}
+
+fn addZip64Entry(extra: Bytes, compressed: Int, uncompressed: Int,
+        localOffset: Int) -> (Int, Int, Int) {
+    let maxU32 = 4294967295;
+    mut comp = compressed;
+    mut uncomp = uncompressed;
+    mut local = localOffset;
+    mut cursor = 0;
+    while cursor + 4 <= extra.length {
+        let tag = extra.readU16Le(cursor);
+        let length = extra.readU16Le(cursor + 2);
+        let payload = extra.slice(cursor + 4, cursor + 4 + length);
+        cursor = cursor + 4 + length;
+        if tag == 1 {
+            mut position = 0;
+            if uncomp == maxU32 && position + 8 <= payload.length {
+                uncomp = payload.readU64Le(position);
+                position = position + 8;
+            }
+            if comp == maxU32 && position + 8 <= payload.length {
+                comp = payload.readU64Le(position);
+                position = position + 8;
+            }
+            if local == maxU32 && position + 8 <= payload.length {
+                local = payload.readU64Le(position);
+            }
+            return (comp, uncomp, local);
+        }
+    }
+    return (comp, uncomp, local);
+}
+
+fn parseCentralDirectory(url: Text, directory: Bytes) -> List<CentralEntry> {
+    let maxU32 = 4294967295;
+    mut entries = List.Nil;
+    mut offset = 0;
+    while offset + 46 <= directory.length
+            && directory.slice(offset, offset + 4) == b"PK\x01\x02" {
+        let method = directory.readU16Le(offset + 10);
+        let compressedRaw = directory.readU32Le(offset + 20);
+        let uncompressedRaw = directory.readU32Le(offset + 24);
+        let nameLen = directory.readU16Le(offset + 28);
+        let extraLen = directory.readU16Le(offset + 30);
+        let commentLen = directory.readU16Le(offset + 32);
+        let localRaw = directory.readU32Le(offset + 42);
+        let nameStart = offset + 46;
+        let name = directory.slice(nameStart, nameStart + nameLen).toTextLossy();
+        let extra = directory.slice(nameStart + nameLen,
+            nameStart + nameLen + extraLen);
+        mut compressed = compressedRaw;
+        mut uncompressed = uncompressedRaw;
+        mut localOffset = localRaw;
+        if compressed == maxU32 || uncompressed == maxU32 || localOffset == maxU32 {
+            let adjusted = addZip64Entry(extra, compressed, uncompressed, localOffset);
+            compressed = adjusted.0;
+            uncompressed = adjusted.1;
+            localOffset = adjusted.2;
+        }
+        let entry = CentralEntry {
+            name: name,
+            method: method,
+            compressed: compressed,
+            uncompressed: uncompressed,
+            localOffset: localOffset,
+        };
+        entries = cons(entry, entries);
+        offset = offset + 46 + nameLen + extraLen + commentLen;
+    }
+    reverseList(entries)
+}
+
+fn centralEntries(url: Text) -> List<CentralEntry> {
+    let size = remoteSize(url);
+    let tailStart = if size > 262144 { size - 262144 } else { 0 };
+    let tail = httpRange(url, tailStart, size - 1);
+    let eocd = tail.lastIndexOf(b"PK\x05\x06");
+    if eocd < 0 {
+        die("zip end-of-central-directory record missing");
+    }
+    mut cdSize = tail.readU32Le(eocd + 12);
+    mut cdOffset = tail.readU32Le(eocd + 16);
+    if cdSize == 4294967295 || cdOffset == 4294967295 {
+        let locator = tail.lastIndexOf(b"PK\x06\x07");
+        if locator < 0 {
+            die("zip64 locator missing");
+        }
+        let sizes = zip64CentralHeader(url, tail, locator);
+        cdSize = sizes.0;
+        cdOffset = sizes.1;
+    }
+    let directory = httpRange(url, cdOffset, cdOffset + cdSize - 1);
+    parseCentralDirectory(url, directory)
+}
+
+fn findEntry(entries: List<CentralEntry>, name: Text) -> CentralEntry | () {
+    mut remaining = entries;
+    while !listIsEmpty(remaining) {
+        let entry = listHead(remaining);
+        if entry.name == name {
+            return entry;
+        }
+        remaining = listTail(remaining);
+    }
+    return ();
+}
+
+fn createParent(pathValue: Path) {
+    match pathValue.parent() {
+        () => (),
+        parent => parent.createDirs()!,
+    }
+}
+
+fn requireEntry(maybeEntry: CentralEntry | (), name: Text, url: Text) -> CentralEntry {
+    match maybeEntry {
+        () => die(name + " is missing from " + url),
+        found => found,
+    }
+}
+
+fn fetchRemoteEntry(url: Text, name: Text, destination: Path,
+        entries: List<CentralEntry>) {
+    let entry = requireEntry(findEntry(entries, name), name, url);
+    let header = httpRange(url, entry.localOffset, entry.localOffset + 29);
+    if header.slice(0, 4) != b"PK\x03\x04" {
+        die("bad local header for " + name);
+    }
+    let nameLen = header.readU16Le(26);
+    let extraLen = header.readU16Le(28);
+    let dataOffset = entry.localOffset + 30 + nameLen + extraLen;
+    let payload = if entry.compressed == 0 {
+        b""
+    } else {
+        httpRange(url, dataOffset, dataOffset + entry.compressed - 1)
+    };
+    let data = if entry.method == 0 {
+        payload
+    } else if entry.method == 8 {
+        inflateRaw(payload)!
+    } else {
+        die("unsupported compression method " + entry.method + " for " + name);
+    };
+    if data.length != entry.uncompressed {
+        die("size mismatch for " + name + ": " + data.length + " vs "
+            + entry.uncompressed);
+    }
+    createParent(destination);
+    destination.writeBytes(data)!;
+}
+
+fn hasAnyJar(dir: Path) -> Bool {
+    if !dir.isDirectory() {
+        return false;
+    }
+    let files = listPaths(dir);
+    mut remaining = files;
+    while !listIsEmpty(remaining) {
+        let file = listHead(remaining);
+        if file.isFile() && fileExtension(file) == "jar" {
+            return true;
+        }
+        remaining = listTail(remaining);
+    }
+    false
+}
+
+fn allFilesExist(files: List<Path>) -> Bool {
+    mut remaining = files;
+    while !listIsEmpty(remaining) {
+        if !listHead(remaining).isFile() {
+            return false;
+        }
+        remaining = listTail(remaining);
+    }
+    true
+}
+
+fn ultimateDestinations(target: Path) -> List<Path> {
+    mut out = List.Nil;
+    mut remaining = ultimateJars();
+    while !listIsEmpty(remaining) {
+        let name = listHead(remaining);
+        remaining = listTail(remaining);
+        out = cons(target.join("lib").join(pathOfName(name)), out);
+    }
+    reverseList(out)
+}
+
+fn pathOfName(name: Text) -> Text {
+    let slash = name.lastIndexOf("/");
+    if slash < 0 { name } else { name.substring(slash + 1, name.length) }
+}
+
+fn missingLibPrefix(reader: ZipReader) -> Text {
+    reader.close()!;
+    die("fetch-intellij-sdk: archive did not contain lib/");
+}
+
+fn extractCommunityArchive(archive: Path, target: Path, version: Text) {
+    let reader = zipOpen(archive)!;
+    let namesText = reader.namesReader().readAll()!.toTextLossy();
+    let names = split(namesText, "\n");
+    let libPrefix = findLibPrefix(names);
+    let prefix = match libPrefix {
+        () => missingLibPrefix(reader),
+        found => found,
+    };
+    let prefixRoot = prefix.substring(0, prefix.length - 4);
+    let libDestination = target.join("lib");
+    libDestination.createDirs()!;
+    mut remaining = names;
+    while !listIsEmpty(remaining) {
+        let name = listHead(remaining);
+        remaining = listTail(remaining);
+        if name.length > 0 && !name.endsWith("/") {
+            if name.startsWith(prefix) {
+                let relative = name.substring(prefix.length, name.length);
+                let destination = libDestination.join(relative);
+                createParent(destination);
+                destination.writeBytes(reader.read(name)!)!;
+            } else if name == "build.txt" || name == prefixRoot + "build.txt" {
+                target.join("build.txt").writeBytes(reader.read(name)!)!;
+            }
+        }
+    }
+    reader.close()!;
+}
+
+fn findLibPrefix(names: List<Text>) -> Text | () {
+    mut remaining = names;
+    while !listIsEmpty(remaining) {
+        let name = listHead(remaining);
+        remaining = listTail(remaining);
+        if name.length == 0 {
+            continue;
+        }
+        if name.startsWith("lib/") {
+            return "lib/";
+        }
+        let parts = split(name, "/");
+        if !listIsEmpty(parts) && !listIsEmpty(listTail(parts)) {
+            let first = listHead(parts);
+            let second = listHead(listTail(parts));
+            if second == "lib" {
+                return first + "/lib/";
+            }
+        }
+    }
+    return ();
+}
+
+fn main() {
+    let count = argCount();
+    let version = if count >= 1 { arg(0) } else { defaultVersion() };
+    let targetText = if count >= 2 {
+        arg(1)
+    } else {
+        "/opt/ideaIC-" + version
+    };
+    let target = path(targetText).expandUser();
+    let requiredFiles = ultimateDestinations(target);
+    if hasAnyJar(target.join("lib")) && allFilesExist(requiredFiles) {
+        print("fetch-intellij-sdk: " + target.text() + " already has IntelliJ libraries");
+        exit(0);
+    }
+    let base = repoBase();
+    let icUrl = base + "/ideaIC/" + version + "/ideaIC-" + version + ".zip";
+    let iuUrl = base + "/ideaIU/" + version + "/ideaIU-" + version + ".zip";
+    target.createDirs()!;
+    if !hasAnyJar(target.join("lib")) {
+        let temp = tempDir("rasta-idea-sdk-")!;
+        let archive = temp.join("ideaIC.zip");
+        print("fetch-intellij-sdk: downloading " + icUrl);
+        let status = command("curl").arg("-fL").arg("--retry").arg("3")
+            .arg("--silent").arg("--show-error")
+            .arg("-o").arg(archive.text()).arg(icUrl).status()!;
+        if status != 0 {
+            temp.removeTree()!;
+            writeErrLine("fetch-intellij-sdk: download failed");
+            exit(1);
+        }
+        print("fetch-intellij-sdk: extracting lib/");
+        extractCommunityArchive(archive, target, version);
+        temp.removeTree()!;
+    }
+    if !target.join("build.txt").isFile() {
+        target.join("build.txt").writeText("IU-" + version + "\n")!;
+    }
+    print("fetch-intellij-sdk: range-fetching Ultimate DAP jars");
+    let resolvedIuUrl = resolveUrl(iuUrl);
+    let entries = centralEntries(resolvedIuUrl);
+    let legacyJars = ultimateJars();
+    let destinationFiles = ultimateDestinations(target);
+    mut names = legacyJars;
+    mut destinations = destinationFiles;
+    while !listIsEmpty(names) {
+        let name = listHead(names);
+        names = listTail(names);
+        let destination = listHead(destinations);
+        destinations = listTail(destinations);
+        if !destination.isFile() {
+            fetchRemoteEntry(resolvedIuUrl, name, destination, entries);
+        }
+    }
+    if !hasAnyJar(target.join("lib")) {
+        writeErrLine("fetch-intellij-sdk: extracted lib/ is empty");
+        exit(1);
+    }
+    print("fetch-intellij-sdk: ready at " + target.text());
+}

@@ -1,0 +1,257 @@
+// Smoke-test the native Rasta executables for the current platform.
+use std.collections.{ List, cons };
+use lib.script.{
+    rootDir, die, platformLabel, exeSuffix, listPaths, pathFileName,
+    fileExtension, listIsEmpty, listHead, listTail, joinArgs,
+};
+use lib.json.{ parse, get, getRawText, getText };
+
+fn addArgs(cmd: Command, args: List<Text>) -> Command {
+    mut current = cmd;
+    mut remaining = args;
+    while !listIsEmpty(remaining) {
+        current = current.arg(listHead(remaining));
+        remaining = listTail(remaining);
+    }
+    current
+}
+
+fn withInput(cmd: Command, inputText: Text | ()) -> Command {
+    match inputText {
+        () => cmd,
+        text => cmd.input(bytes(text)),
+    }
+}
+
+fn run(program: Text, args: List<Text>, cwd: Path, inputText: Text | ()) -> Text {
+    let fullArgs = cons(program, args);
+    let cmd = withInput(
+        addArgs(command(program).cwd(cwd).timeout(120000), args),
+        inputText);
+    let output = cmd.output()!;
+    if output.status != 0 {
+        let stderrText = output.stderr.toTextLossy().trim();
+        let stdoutText = output.stdout.toTextLossy().trim();
+        let detail = if stderrText.length > 0 { stderrText } else { stdoutText };
+        die("smoke-native: command failed (" + output.status + "): "
+            + joinArgs(fullArgs) + "\n" + detail);
+    }
+    output.stdout.toTextLossy()
+}
+
+fn expectTrim(actual: Text, expected: Text, label: Text) {
+    if actual.trim() != expected {
+        die("smoke-native: unexpected " + label + " output: " + actual);
+    }
+}
+
+fn expectContains(actual: Text, needle: Text, label: Text) {
+    if !actual.contains(needle) {
+        die("smoke-native: unexpected " + label + " output: " + actual);
+    }
+}
+
+fn readLineText(reader: Reader) -> Text {
+    match reader.readLine()! {
+        () => "",
+        line => line,
+    }
+}
+
+fn parseLength(text: Text) -> Int {
+    mut value = 0;
+    mut i = 0;
+    while i < text.length {
+        let c = text.charAt(i);
+        if c < "0" || c > "9" {
+            die("smoke-native: invalid Content-Length: " + text);
+        }
+        value = value * 10 + (c.bytes().get(0) - 48);
+        i = i + 1;
+    }
+    value
+}
+
+fn sendMessage(writer: Writer, message: Text) {
+    writer.writeText("Content-Length: " + message.byteLength + "\r\n\r\n" + message)!;
+    writer.flush()!;
+}
+
+fn receiveMessage(reader: Reader, requestId: Text) -> Text {
+    while true {
+        mut contentLength = -1;
+        while true {
+            let line = readLineText(reader);
+            if line.length == 0 {
+                break;
+            }
+            let lower = line.lower();
+            if lower.startsWith("content-length:") {
+                let value = lower.substring(15, lower.length).trim();
+                contentLength = parseLength(value);
+            }
+        }
+        if contentLength < 0 {
+            die("smoke-native: LSP response missing Content-Length");
+        }
+        let payload = reader.readExact(contentLength)!;
+        let body = payload.toTextLossy();
+        let parsed = parse(body)!;
+        if getRawText(parsed, "id", "") == requestId {
+            return body;
+        }
+    }
+    ""
+}
+
+fn lspRoundtrip(binary: Path) {
+    let root = rootDir();
+    let proc = command(binary.text()).cwd(root).spawn()!;
+    let initialized = lspInitialize(proc, binary);
+    lspShutdown(proc);
+    let finished = proc.waitTimeout(15000)!;
+    if !finished {
+        proc.kill();
+        die("smoke-native: rasta-lsp timed out");
+    }
+    let code = match proc.exitCode() {
+        () => -1,
+        value => value,
+    };
+    if code != 0 {
+        die("smoke-native: rasta-lsp exited nonzero");
+    }
+    let stderrText = proc.stderr.readAll()!.toTextLossy().trim();
+    if stderrText.length > 0 {
+        writeErrLine(stderrText);
+    }
+}
+
+fn lspInitialize(proc: Process, binary: Path) -> Text {
+    sendMessage(proc.stdin,
+        "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {}}");
+    let initialized = receiveMessage(proc.stdout, "1");
+    let parsed = parse(initialized)!;
+    let serverInfo = get(get(parsed, "result"), "serverInfo");
+    if getText(serverInfo, "name", "") != "rasta-lsp" {
+        die("smoke-native: unexpected LSP initialize response: " + initialized);
+    }
+    initialized
+}
+
+fn lspShutdown(proc: Process) {
+    sendMessage(proc.stdin,
+        "{\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"shutdown\", \"params\": {}}");
+    receiveMessage(proc.stdout, "2");
+    sendMessage(proc.stdin,
+        "{\"jsonrpc\": \"2.0\", \"method\": \"exit\", \"params\": {}}");
+    proc.stdin.close()!;
+}
+
+fn runStdlibExamples(jah: Path, root: Path) {
+    let dir = root.join("examples").join("stdlib");
+    let files = listPaths(dir);
+    mut remaining = files;
+    while !listIsEmpty(remaining) {
+        let file = listHead(remaining);
+        remaining = listTail(remaining);
+        if file.isFile() && fileExtension(file) == "rasta" {
+            run(jah.text(), cons("run", cons(file.text(), List.Nil)), root, ());
+        }
+    }
+}
+
+fn makeProbeScript(work: Path) -> Path {
+    let probe = work.join("fs_probe.rasta");
+    let probeData = work.join("probe.txt").asPosix();
+    let source = "use std.fs.{ writeText, appendText, readText, delete };\n"
+        + "use std.test.assertEqual;\n"
+        + "fn main() {\n"
+        + "    let path = \"" + probeData + "\";\n"
+        + "    writeText(path, \"one\")!;\n"
+        + "    appendText(path, \" love\")!;\n"
+        + "    assertEqual(readText(path)!, \"one love\", \"fs\");\n"
+        + "    print(delete(path));\n"
+        + "}\n";
+    probe.writeText(source)!;
+    probe
+}
+
+fn verifyNewApp(rasta: Path, jah: Path, root: Path) {
+    let work = tempDir("rasta-native-smoke-")!;
+    run(jah.text(), cons("new", cons("smoke-app", List.Nil)), work, ());
+    let app = work.join("smoke-app");
+    let output = run(rasta.text(), cons(app.join("src").join("main.rasta").text(),
+        List.Nil), app, ());
+    expectTrim(output, "One love from smoke-app", "new-app");
+    let build = run(jah.text(), cons("build", cons("validate", List.Nil)), app, ());
+    expectContains(build, "BUILD SUCCESS", "embedded Maven");
+
+    let probe = makeProbeScript(work);
+    let fsDemo = run(jah.text(), cons("run", cons(probe.text(), List.Nil)), work, ());
+    let fsTrimmed = fsDemo.trim();
+    if fsTrimmed != "true" || work.join("probe.txt").exists() {
+        die("smoke-native: unexpected fs output: " + fsTrimmed);
+    }
+
+    let argsProbe = work.join("args_probe.rasta");
+    argsProbe.writeText(
+        "print(argCount());\nprint(arg(0));\nprint(arg(1));\nprint(scriptPath().name()!);\n")!;
+    let argsOut = run(rasta.text(), cons(argsProbe.text(),
+        cons("--flag", cons("value", List.Nil))), work, ());
+    expectTrim(argsOut, "2\n--flag\nvalue\nargs_probe.rasta", "script args");
+    work.removeTree()!;
+}
+
+fn main() {
+    let root = rootDir();
+    let label = platformLabel();
+    let suffix = exeSuffix();
+    let binDir = root.join("build").join("native").join(label).join("bin");
+    let rasta = binDir.join("rasta" + suffix);
+    let jah = binDir.join("jah" + suffix);
+    let lsp = binDir.join("rasta-lsp" + suffix);
+    if !rasta.isFile() || !jah.isFile() || !lsp.isFile() {
+        die("smoke-native: missing native executable; run scripts/build_native.rasta first");
+    }
+    if !run(rasta.text(), cons("version", List.Nil), root, ()).startsWith("rasta ") {
+        die("smoke-native: rasta version failed");
+    }
+    let helloScript = root.join("examples").join("hello.rasta").text();
+    let directHello = run(rasta.text(), cons(helloScript, List.Nil), root, ());
+    expectTrim(directHello, "One love from Rasta", "rasta direct");
+    if !run(jah.text(), cons("version", List.Nil), root, ()).startsWith("jah ") {
+        die("smoke-native: jah version failed");
+    }
+    let check = run(jah.text(), cons("check", cons(helloScript, List.Nil)), root, ());
+    expectTrim(check, "irie: hello.rasta", "jah check");
+    expectTrim(run(rasta.text(), cons("-c", cons("print(6 * 7)", List.Nil)), root, ()),
+        "42", "rasta -c");
+    expectTrim(run(rasta.text(), cons("--command", cons("print(6 * 8)", List.Nil)), root, ()),
+        "48", "rasta --command");
+    expectTrim(run(rasta.text(), List.Nil, root, "print(6 * 9)\n"),
+        "54", "rasta stdin REPL");
+    expectTrim(run(rasta.text(), cons("-c",
+        cons("print(b\"PK\\x05\\x06\".toHex())", List.Nil)), root, ()),
+        "504b0506", "rasta bytes");
+    expectTrim(run(rasta.text(), cons("-c",
+        cons("print(hashSha256Bytes(\"hello\".bytes()))", List.Nil)), root, ()),
+        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "rasta hash");
+    expectTrim(run(rasta.text(), cons("-c",
+        cons("let b = bytesBuilder(); let z = zipWriter(b.writer()); z.addText(\"a.txt\", \"hi\", false)!; z.finish()!; let r = zipOpenBytes(b.build())!; print(r.read(\"a.txt\")!.toText())", List.Nil)), root, ()),
+        "hi", "rasta zip");
+
+    let hello = run(jah.text(), cons("run", cons(helloScript, List.Nil)), root, ());
+    expectTrim(hello, "One love from Rasta", "hello");
+    let javaDemo = run(jah.text(),
+        cons("run", cons(root.join("examples").join("java.rasta").text(), List.Nil)), root, ());
+    expectContains(javaDemo, "foreign reflection = foreign", "Java FFI");
+    let stdlibDemo = run(jah.text(),
+        cons("run", cons(root.join("examples").join("stdlib.rasta").text(), List.Nil)), root, ());
+    expectContains(stdlibDemo, "stdlib ok", "stdlib");
+    runStdlibExamples(jah, root);
+    lspRoundtrip(lsp);
+    verifyNewApp(rasta, jah, root);
+    print("smoke-native: " + label + " ok");
+}
