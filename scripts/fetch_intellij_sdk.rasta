@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Download the IntelliJ SDK libraries needed to compile the Rasta plugin.
 // Usage: scripts/fetch_intellij_sdk.rasta [version] [target-dir]
 use std.collections.{ List, cons };

@@ -16,6 +16,7 @@ import java.util.Map;
 import org.jdom.Element;
 
 public class RastaRunConfiguration extends RunConfigurationBase<Element> {
+    private static final long serialVersionUID = 1L;
 
     private String program = "";
     private boolean stopOnEntry = true;

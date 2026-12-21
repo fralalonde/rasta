@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Package the Rasta VS Code extension as a standard .vsix release asset.
 // Usage: scripts/package_vsix.rasta <version> [outdir]
 use std.collections.{ List };

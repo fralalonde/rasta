@@ -10,6 +10,7 @@ import java.util.Map;
 /** IntelliJ 2024.3 DAP attaches launch arguments through the run configuration itself. */
 public final class RastaRunConfiguration24 extends RastaRunConfiguration
         implements DapLaunchArgumentsProvider {
+    private static final long serialVersionUID = 1L;
     public RastaRunConfiguration24(Project project, ConfigurationFactory factory, String name) {
         super(project, factory, name);
     }

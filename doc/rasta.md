@@ -37,12 +37,34 @@ validated through the normal checker; errors are printed without ending the sess
 | Command | Role |
 |---|---|
 | `rasta` | Language interpreter: files, `-c`/`--command` text, stdin REPL |
-| `jah` | Project and build tool: `run`, `check`, `test`, `new`, `build`, `serve`, `debug`, `release` |
+| `jah` | Project and build tool: `run`, `check`, `test`, `format`, `new`, `build`, `serve`, `debug`, `release` |
 | `rasta-lsp` | Language server used by editors through `jah serve` |
 
 Everything beyond execution belongs to `jah`: project entry resolution, checking, tests,
 builds, releases, and editor servers. See [jah.md](jah.md).
 The planned JVM bytecode backend belongs to `jah` tooling as well.
+
+## Executable scripts
+
+A Rasta script can begin with a shebang line such as `#!/usr/bin/env rasta`; the parser
+skips that first line. With `rasta` on `PATH` (for a checkout, add `bin/` to `PATH`), the
+script can be executed directly and receives its trailing arguments verbatim:
+
+```rasta
+#!/usr/bin/env rasta
+fn main() {
+    print(scriptPath().name()!);
+    print(argCount());
+}
+```
+
+```sh
+chmod +x tool.rasta
+./tool.rasta --flag value
+```
+
+The repository's build, package, release, smoke, and benchmark scripts use this header.
+`jah format` preserves a leading shebang line.
 
 ## Startup
 

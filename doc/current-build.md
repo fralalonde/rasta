@@ -33,7 +33,15 @@ Bootstrap v0 is alive and tested:
   script arguments/path/exit, JDK-backed SHA-256, raw DEFLATE/CRC32, and deterministic ZIP
   read/write helpers.
 - Repository build, package, release, smoke, and benchmark scripts are written in Rasta
-  (`scripts/*.rasta` with shared helpers in `scripts/lib/`, plus `bench/run_bench.rasta`).
+  (`scripts/*.rasta` with shared helpers in `scripts/lib/`, plus `bench/run_bench.rasta`)
+  and carry executable `#!/usr/bin/env rasta` headers. Python scripts are removed.
+- `jah format` formats Rasta sources with configurable indentation, width, newline, trailing
+  newline, and blank-line limits; overrides come from per-module `.jahfmt`/`Jahfile`
+  config and inline `// jahfmt:` directives (including `off`/`on`). Comments, literals,
+  and shebangs are preserved, and formatting is idempotent.
+- Maven and IntelliJ plugin compilation promote javac lint warnings to errors
+  (`-Xlint:all -Werror`, excluding unclaimed Truffle annotation processing warnings); only
+  targeted unavoidable compatibility warnings are suppressed.
 - Runnable standard-library examples for every bundled module under `examples/stdlib/`.
 - LSP `textDocument/definition` plus VS Code definition provider support for Ctrl-click
   go-to-definition across locals, types, enum variants, and imported modules.

@@ -1,7 +1,7 @@
 package rasta.intellij;
 
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.components.PersistentStateComponent;
-import com.intellij.openapi.components.ServiceManager;
 import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
 
@@ -20,7 +20,7 @@ public final class RastaSettings implements PersistentStateComponent<RastaSettin
     private SettingsState state = new SettingsState();
 
     public static RastaSettings getInstance() {
-        return ServiceManager.getService(RastaSettings.class);
+        return ApplicationManager.getApplication().getService(RastaSettings.class);
     }
 
     @Override

@@ -22,6 +22,7 @@ public final class RastaLineBreakpointType extends XLineBreakpointType<RastaBrea
     }
 
     @Override
+    @SuppressWarnings("removal") // Legacy overload kept for IntelliJ 2024.3 compatibility.
     public XDebuggerEditorsProvider getEditorsProvider() {
         return new RastaDebuggerEditorsProvider();
     }

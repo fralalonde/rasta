@@ -32,6 +32,8 @@ public final class RastaDebugger {
 
     /** Thrown on the debuggee thread to unwind when a debug session terminates. */
     public static final class DebugTerminate extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
         public DebugTerminate() {
             super("debug session terminated");
         }

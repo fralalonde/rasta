@@ -39,6 +39,16 @@ Run the test suite with:
 mvn test
 ```
 
+Maven compiles all modules and tests with javac lint warnings promoted to errors
+(`-Xlint:all` and `-Werror`). The annotation-processing lint category is excluded because
+Truffle marker annotations are intentionally unclaimed; individual compatibility
+overrides suppress only specific unavoidable warnings. The IntelliJ plugin build likewise
+compiles with `-Xlint:all` and `-Werror` (excluding annotation-processing lint).
+
+The repository's Rasta scripts begin with `#!/usr/bin/env rasta`. With `bin/` on `PATH`
+they can run directly (`./scripts/package_asdf.rasta --help`); `bin/rasta scripts/...`
+also works without changing `PATH`.
+
 To use `rasta` and `jah` from any directory, add the checkout's `bin/`
 directory to your `PATH`:
 

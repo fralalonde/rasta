@@ -60,6 +60,7 @@ jah new myapp               # create a KDL project
 cd myapp
 jah run                     # run the project entry
 jah check                   # parse and type check
+jah format                  # format sources with sane defaults
 jah test                    # run discovered tests
 jah build validate          # validate through embedded Maven 4
 jah serve                   # start the LSP server on stdin/stdout
@@ -67,8 +68,10 @@ jah serve                   # start the LSP server on stdin/stdout
 
 `rasta` is the fast Rasta language interpreter: it runs a source file, evaluates command
 text with `-c`/`--command`, or starts a REPL on stdin (also usable with piped input).
-`jah` is the project and build tool for run, check, test, new, build, serve, debug, and
-release. `rasta-lsp` is the language server started by `jah serve`.
+`jah` is the project and build tool for run, check, format, test, new, build, serve,
+debug, and release. `rasta-lsp` is the language server started by `jah serve`. Rasta
+scripts may begin with `#!/usr/bin/env rasta` (the parser skips the header), and
+`jah format` preserves it.
 
 ## Editor support
 

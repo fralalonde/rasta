@@ -4,6 +4,8 @@ import com.oracle.truffle.api.exception.AbstractTruffleException;
 
 /** Bad syntax. Blunt message: file, line, column, what is wrong. */
 public class RastaSyntaxException extends AbstractTruffleException {
+    private static final long serialVersionUID = 1L;
+
 
     private final String sourceName;
     private final int line;

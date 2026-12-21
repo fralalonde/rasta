@@ -19,6 +19,7 @@ import picocli.CommandLine.Parameters;
 import picocli.CommandLine.ParentCommand;
 import picocli.CommandLine.Spec;
 import picocli.CommandLine.Model.CommandSpec;
+import rasta.jah.format.FormatterCli;
 import rasta.jah.kdl.KdlException;
 import rasta.lang.RastaErrors;
 import rasta.lang.RastaExit;
@@ -43,6 +44,7 @@ import rasta.lsp.RastaLspServer;
                 Jah.BuildCommand.class,
                 Jah.ServeCommand.class,
                 Jah.DebugCommand.class,
+                Jah.FormatCommand.class,
                 Jah.ReleaseCommand.class,
                 Jah.VersionCommand.class,
                 CommandLine.HelpCommand.class
@@ -57,6 +59,7 @@ import rasta.lsp.RastaLspServer;
                 "  jah new myapp",
                 "  jah run myapp",
                 "  jah check myapp",
+                "  jah format .",
                 "  jah test myapp",
                 "  jah build validate",
                 "  jah serve",
@@ -267,6 +270,50 @@ public final class Jah implements Callable<Integer> {
         @Override
         public Integer call() {
             return cmdDebug(target, parent.out, parent.err, parent.cwd);
+        }
+    }
+
+    @Command(name = "format",
+            description = "Format Rasta sources using sane defaults, per-module config, or inline directives.",
+            synopsisHeading = "Usage: ", descriptionHeading = "%n", optionListHeading = "%nOptions:%n", parameterListHeading = "%nParameters:%n")
+    public static final class FormatCommand implements Callable<Integer> {
+        @ParentCommand
+        Jah parent;
+        @Option(names = {"-h", "--help"}, usageHelp = true,
+                description = "Show this help message and exit.")
+        boolean helpRequested;
+        @Option(names = {"--check"},
+                description = "Check formatting without writing; exit 1 when a file needs changes.")
+        boolean check;
+        @Option(names = {"--stdout", "--print"},
+                description = "Print formatted source for one target to stdout instead of writing.")
+        boolean stdout;
+        @Option(names = {"--indent"}, paramLabel = "N",
+                description = "Indent width in spaces (1..16).")
+        Integer indent;
+        @Option(names = {"--max-width"}, paramLabel = "N",
+                description = "Soft line width before wrapping (20..1000).")
+        Integer maxWidth;
+        @Option(names = {"--config"}, paramLabel = "FILE",
+                description = "Use this format config file instead of discovering .jahfmt.")
+        Path configPath;
+        @Option(names = {"--no-config"},
+                description = "Ignore .jahfmt and Jahfile format configuration.")
+        boolean noConfig;
+        @Parameters(index = "0", arity = "0..*", paramLabel = "TARGET",
+                description = "Files or directories to format (default: current directory).")
+        List<String> targets = new ArrayList<>();
+
+        @Override
+        public Integer call() {
+            if (check && stdout) {
+                parent.err.println("jah: --check and --stdout cannot be combined");
+                return 2;
+            }
+            return FormatterCli.run(targets,
+                    new FormatterCli.Options(check, stdout, indent, maxWidth,
+                            configPath, noConfig),
+                    parent.cwd, parent.out, parent.err);
         }
     }
 

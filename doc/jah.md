@@ -7,6 +7,7 @@ Built-in build tool. Maven 4 engine. KDL manifest. No Gradle. Ever.
 ```sh
 jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry.
 jah check [file.rasta | dir]  # parse and type check the module graph. No run.
+jah format [--check] [target...]  # format sources (in place) with sane defaults
 jah test [file.rasta | dir]   # run tests (tests/**/*.rasta or *_test.rasta)
 jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
@@ -29,7 +30,7 @@ jah serve
 `jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `fn main()`, it runs it.
 `rasta` is the direct language interpreter for a source file (`rasta file.rasta`); see
 [rasta.md](rasta.md). `jah` owns the rest of the workflow: run, check, test, new,
-build, serve, debug, and release. The source `bin/rasta` and `bin/jah` launchers prefer a
+build, format, serve, debug, and release. The source `bin/rasta` and `bin/jah` launchers prefer a
 built native executable under `build/native/<os>-<arch>/bin/` for millisecond startup,
 with `RASTA_USE_JVM=1` forcing the JVM launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM
 options or selecting the JVM binary.
@@ -39,6 +40,40 @@ source root (plus bundled `std` modules) as one module graph. `jah check` report
 visibility, missing-import, duplicate-definition, cycle, and type errors with source
 locations. Source snippets run through `rasta -c`/`--command` or the `rasta` REPL; see
 [rasta.md](rasta.md). See [modules.md](modules.md).
+
+`jah format` formats `.rasta` files with four-space indentation, 100-column soft
+wrapping, LF line endings, a final newline, and at most one consecutive blank line.
+With no targets it formats the current directory recursively (skipping build and VCS
+directories). By default it writes changed files in place; `--check` reports files that
+need formatting and exits 1, and `--stdout`/`--print` prints one file's formatted source
+without writing. `--indent N`, `--max-width N`, `--config FILE`, and `--no-config` are
+also available. Comments, literals, and a leading shebang line are preserved.
+
+Per-module defaults come from the nearest ancestor `.jahfmt`, `.jahfmt.kdl`, or
+`jahfmt.kdl` file, or from a `format { ... }` block in the nearest `Jahfile`:
+
+```kdl
+format {
+    indent 2
+    max-width 80
+    newline lf            // lf or crlf
+    trailing-newline true
+    max-blank-lines 1
+}
+```
+
+Inline directives override from their line onward and are kept in the source:
+
+```rasta
+// jahfmt: indent=2, max-width=80
+// jahfmt: off
+fn     generated( ){  print(  1 )  }
+// jahfmt: on
+```
+
+Precedence is defaults, then per-module config (or `--config`), then CLI flags, then
+inline directives. `// jahfmt: off` preserves the raw layout until `// jahfmt: on`.
+The formatter validates parsing and formatting is idempotent.
 
 `jah test` runs an explicit test file, all `.rasta` files under `tests/`, or
 `*_test.rasta` files elsewhere in the target directory. It prints `ok: <path>` per
@@ -98,6 +133,7 @@ Keys:
 | `description` | empty | Maven description |
 | `properties { key "value" }` | — | extra Maven properties |
 | `dependencies { dependency "g:a:v" }` | — | Maven deps; `version=`/`scope=` props |
+| `format { ... }` | formatter defaults | Per-module `jah format` options |
 
 `entry` maps to Maven property `rasta.entry`. `.mvn/` directory marks project root for
 Maven 4 (`jah new` creates it).
@@ -152,7 +188,7 @@ See [jah-release.md](jah-release.md#versioning) for the versioning and release p
 | `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.rasta`; speaks LSP to `jah serve` and DAP to `jah debug`. |
 | `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.rasta`. |
 | `asdf-rasta` | plugin | asdf plugin scripts; packaged by `scripts/package_asdf.rasta`. |
-| `jah` | yes | project and build tool CLI: run, check, test, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.rasta` |
+| `jah` | yes | project and build tool CLI: run, check, test, format, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.rasta` |
 
 Each executable gets a module and a launcher in `bin/` for source checkouts. Add a new
 executable = new module + `bin/` launcher + entry in `scripts/build_native.rasta`. `mvn -q

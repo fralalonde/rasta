@@ -10,6 +10,8 @@ import java.util.List;
 /** Explicit script exit request raised by the {@code exit(code)} builtin. */
 @ExportLibrary(InteropLibrary.class)
 public final class RastaExit extends AbstractTruffleException {
+    private static final long serialVersionUID = 1L;
+
 
     private static final List<String> MEMBERS = List.of("exitCode");
 

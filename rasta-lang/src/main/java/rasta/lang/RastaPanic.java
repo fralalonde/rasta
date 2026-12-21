@@ -17,18 +17,21 @@ import rasta.lang.debug.RastaDebugger;
  */
 @ExportLibrary(InteropLibrary.class)
 public class RastaPanic extends AbstractTruffleException {
+    private static final long serialVersionUID = 1L;
+
 
     private static final List<String> MEMBERS = List.of(
             "reason", "location", "source", "line", "column", "stack_trace", "frames");
 
     private final String reason;
-    private RastaSourceLocation location;
-    private final List<RastaStackFrame> frames;
+    private transient RastaSourceLocation location;
+    private final transient List<RastaStackFrame> frames;
 
     public RastaPanic(String message) {
         this(message, null);
     }
 
+    @SuppressWarnings("this-escape") // Debugger capture deliberately observes this panic at construction.
     public RastaPanic(String message, RastaSourceLocation location) {
         super(message);
         this.reason = message;

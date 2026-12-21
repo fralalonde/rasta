@@ -31,6 +31,7 @@ projects and builds, serves LSP/DAP to editors, and prepares releases:
 ```sh
 jah run [file.rasta | dir]    # run the application
 jah check [file.rasta | dir]  # check the module graph
+jah format [target...]        # format sources with sane defaults
 jah test [file.rasta | dir]   # run tests
 jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah serve                     # LSP server on stdin/stdout
@@ -47,6 +48,29 @@ Maven model, so normal Maven goals and arguments work. The default goal is `pack
 `jah build validate` quickly validates the model without running the full lifecycle. The
 first plugin-using build can download Maven plugins from
 [Maven Central](https://central.sonatype.com/).
+
+### Formatting
+
+`jah format` formats `.rasta` files in place (or checks with `--check`, prints one file
+with `--stdout`, or overrides `--indent N` and `--max-width N`). Defaults are four-space
+indentation, 100-column soft wrapping, LF endings, a final newline, and at most one blank
+line between statements. A leading `#!/usr/bin/env rasta` shebang is preserved, so
+executable Rasta scripts can run directly when `rasta` is on `PATH`.
+
+Per-module defaults live in the nearest ancestor `.jahfmt`/`.jahfmt.kdl` or in a
+`format { ... }` block in the nearest `Jahfile`:
+
+```kdl
+format {
+    indent 2
+    max-width 80
+}
+```
+
+Inline directives in comments override the config from that point onward:
+`// jahfmt: indent=2, max-width=80`; `// jahfmt: off` and `// jahfmt: on` preserve a
+generated range unchanged. Comments and literal spellings stay intact, and formatting is
+idempotent.
 
 ### The `Jahfile`
 
@@ -165,8 +189,8 @@ documents the rules and commands in full.
 
 - `rasta` is the fast language interpreter for source files, `-c`/`--command` text, and
   stdin REPL sessions.
-- `jah` manages KDL projects, runs checks, tests, and builds, embeds Maven 4, serves LSP
-  and DAP through `rasta-lsp`, and prepares releases.
+- `jah` manages KDL projects, runs checks, formats, tests, and builds, embeds Maven 4,
+  serves LSP and DAP through `rasta-lsp`, and prepares releases.
 - Release installs provide native executables; source builds and packaging are described
   in the build and release documentation.
 

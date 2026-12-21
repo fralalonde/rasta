@@ -81,6 +81,14 @@ class RastaCliTest {
     }
 
     @Test
+    void runsScriptWithShebangHeader() throws Exception {
+        write("script.rasta", "#!/usr/bin/env rasta\nprint(\"shebang ok\");\n");
+        Result result = run("script.rasta");
+        assertEquals(0, result.code(), result.err());
+        assertEquals("shebang ok", result.out());
+    }
+
+    @Test
     void reportsSyntaxPanicsAndMissingFiles() throws Exception {
         write("bad.rasta", "let x = ;\n");
         Result bad = run("bad.rasta");

@@ -84,6 +84,8 @@ public final class Release {
     }
 
     public static final class ReleaseError extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public ReleaseError(String message) {
             super(message);
         }

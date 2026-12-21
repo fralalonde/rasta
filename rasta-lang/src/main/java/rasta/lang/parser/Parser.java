@@ -29,13 +29,20 @@ public final class Parser {
 
     public BlockNode parseProgram() {
         List<ExprNode> statements = new ArrayList<>();
+        List<Integer> statementLines = new ArrayList<>();
+        List<Integer> statementColumns = new ArrayList<>();
         Token start = current();
         skipSemis();
         while (!check(Type.EOF)) {
+            Token statementStart = current();
             statements.add(parseStatement());
+            statementLines.add(statementStart.line);
+            statementColumns.add(statementStart.col);
             skipSemis();
         }
-        return at(new BlockNode(statements.toArray(new ExprNode[0])), start);
+        return at(new BlockNode(statements.toArray(new ExprNode[0]),
+                statementLines.stream().mapToInt(Integer::intValue).toArray(),
+                statementColumns.stream().mapToInt(Integer::intValue).toArray()), start);
     }
 
     private ExprNode parseStatement() {
@@ -365,18 +372,25 @@ public final class Parser {
     private BlockNode parseBlock() {
         Token start = expect(Type.LBRACE, "want '{'");
         List<ExprNode> statements = new ArrayList<>();
+        List<Integer> statementLines = new ArrayList<>();
+        List<Integer> statementColumns = new ArrayList<>();
         blockDepth++;
         try {
             skipSemis();
             while (!check(Type.RBRACE) && !check(Type.EOF)) {
+                Token statementStart = current();
                 statements.add(parseStatement());
+                statementLines.add(statementStart.line);
+                statementColumns.add(statementStart.col);
                 skipSemis();
             }
         } finally {
             blockDepth--;
         }
         expect(Type.RBRACE, "want '}'");
-        return at(new BlockNode(statements.toArray(new ExprNode[0])), start);
+        return at(new BlockNode(statements.toArray(new ExprNode[0]),
+                statementLines.stream().mapToInt(Integer::intValue).toArray(),
+                statementColumns.stream().mapToInt(Integer::intValue).toArray()), start);
     }
 
     private boolean isDeclarationStart(Token token) {

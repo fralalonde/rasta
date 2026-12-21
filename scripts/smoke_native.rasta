@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Smoke-test the native Rasta executables for the current platform.
 use std.collections.{ List, cons };
 use lib.script.{
@@ -200,6 +201,16 @@ fn verifyNewApp(rasta: Path, jah: Path, root: Path) {
     let argsOut = run(rasta.text(), cons(argsProbe.text(),
         cons("--flag", cons("value", List.Nil))), work, ());
     expectTrim(argsOut, "2\n--flag\nvalue\nargs_probe.rasta", "script args");
+
+    let formatProbe = work.join("format_probe.rasta");
+    formatProbe.writeText("fn main(){print( 1 )}\n")!;
+    run(jah.text(), cons("format", cons(formatProbe.text(), List.Nil)), work, ());
+    let formattedProbe = formatProbe.readText()!;
+    if formattedProbe != "fn main() {\n    print(1)\n}\n" {
+        die("smoke-native: unexpected format output: " + formattedProbe);
+    }
+    run(jah.text(), cons("format", cons("--check",
+        cons(formatProbe.text(), List.Nil))), work, ());
     work.removeTree()!;
 }
 

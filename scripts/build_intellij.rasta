@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Compile and package the Rasta IntelliJ plugin without Gradle.
 // Usage: scripts/build_intellij.rasta <version> [outdir]
 use std.collections.{ List, cons };
@@ -302,10 +303,13 @@ fn buildPlugin(version: Text, outdir: Path) -> Path {
         build.removeTree()!;
         die("build-intellij: no Java sources found");
     }
-    let javacArgs = appendList(cons("--release",
-        cons("17", cons("-encoding", cons("UTF-8", cons("-cp",
-            cons(sdkClasspath(sdk), cons("-d", cons(classes.text(), List.Nil)))))))),
-        sourceArgs(sources, List.Nil));
+    let javacOptions = cons("-Xlint:all",
+        cons("-Xlint:-processing", cons("-Werror",
+            cons("--release", cons("17",
+                cons("-encoding", cons("UTF-8",
+                    cons("-cp", cons(sdkClasspath(sdk),
+                        cons("-d", cons(classes.text(), List.Nil)))))))))));
+    let javacArgs = appendList(javacOptions, sourceArgs(sources, List.Nil));
     let javacStatus = runStatus(addArgs(command("javac"), javacArgs));
     if javacStatus != 0 {
         build.removeTree()!;

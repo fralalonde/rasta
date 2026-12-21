@@ -79,6 +79,7 @@ jobs:
           sh -n bin/rasta
           sh -n bin/jah
           for script in asdf-rasta/bin/*; do sh -n "$script"; done
+          PATH="$PWD/bin:$PATH" RASTA_USE_JVM=1 ./scripts/package_asdf.rasta --help >/dev/null 2>&1
 
       - name: Smoke run examples with bootstrap CLI
         run: |

@@ -43,6 +43,18 @@ class LexerTest {
     }
 
     @Test
+    void skipsShebangLine() {
+        List<Token> tokens = new Lexer("#!/usr/bin/env rasta\nprint(1)\n", "script.rasta")
+                .tokenize();
+        assertEquals(Type.IDENT, tokens.get(0).type);
+        assertEquals("print", tokens.get(0).lexeme);
+        assertEquals(2, tokens.get(0).line);
+        assertEquals(1, tokens.get(0).col);
+        assertEquals(Type.EOF, tokens.get(tokens.size() - 1).type);
+        assertEquals(3, tokens.get(tokens.size() - 1).line);
+    }
+
+    @Test
     void rejectsBadCharacterWithLocation() {
         RastaSyntaxException e = assertThrows(RastaSyntaxException.class,
                 () -> new Lexer("let x = 1;\n@", "bad.rasta").tokenize());

@@ -55,6 +55,11 @@ public final class Lexer {
     }
 
     public List<Token> tokenize() {
+        if (pos == 0 && peek(0) == '#' && peek(1) == '!') {
+            while (!atEnd() && peek(0) != '\n') {
+                advance();
+            }
+        }
         while (!atEnd()) {
             char c = peek(0);
             if (Character.isWhitespace(c)) {

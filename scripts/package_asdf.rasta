@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Package the asdf plugin for Rasta.
 // Usage: scripts/package_asdf.rasta <version> [outdir]
 use std.collections.{ List };

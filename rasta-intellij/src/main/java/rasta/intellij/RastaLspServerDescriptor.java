@@ -7,6 +7,7 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.platform.lsp.api.LspServerDescriptor;
 import com.intellij.platform.lsp.api.customization.LspSemanticTokensSupport;
 
+@SuppressWarnings("deprecation") // Descriptor API deprecated in 2026.2; shared with 2024.3+.
 public final class RastaLspServerDescriptor extends LspServerDescriptor {
     public RastaLspServerDescriptor(Project project, String presentableName, VirtualFile... roots) {
         super(project, presentableName, roots);

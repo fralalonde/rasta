@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Benchmark Rasta against Java on compute and dread concurrency workloads.
 // Usage: bin/rasta bench/run_bench.rasta [--tries N] [--bench NAME]... [--output PATH]
 use std.collections.{ List, cons };

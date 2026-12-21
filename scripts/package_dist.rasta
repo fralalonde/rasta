@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Package Rasta's native toolchain for the current platform.
 // Usage: scripts/package_dist.rasta <version> [outdir]
 //        scripts/package_dist.rasta --checksums [outdir]

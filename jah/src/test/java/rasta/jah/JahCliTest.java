@@ -208,6 +208,7 @@ class JahCliTest {
         assertEquals(0, help.code());
         assertTrue(help.out().contains("Usage: jah"), help.out());
         assertTrue(help.out().contains("serve"), help.out());
+        assertTrue(help.out().contains("format"), help.out());
         assertTrue(help.out().contains("release"), help.out());
         Result v = run(dir, "version");
         assertEquals(0, v.code());

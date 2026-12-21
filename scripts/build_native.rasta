@@ -1,3 +1,4 @@
+#!/usr/bin/env rasta
 // Build Rasta's native executables for the current platform with GraalVM.
 // Usage: scripts/build_native.rasta [--skip-maven]
 use std.collections.{ List, cons };
