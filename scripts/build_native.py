@@ -24,7 +24,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = (
     ("rasta", "rasta-cli", "rasta.cli.RastaCli"),
     ("jah", "jah", "rasta.jah.Jah"),
-    ("rastac", "rastac", "rasta.rastac.Rastac"),
     ("rasta-lsp", "rasta-lsp", "rasta.lsp.RastaLspServer"),
 )
 

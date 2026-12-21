@@ -46,12 +46,11 @@ relative to the test file's directory to import modules in the project, or impor
 
 ## Running tests
 
-The test runner is available through both `rasta test` and `jah test`:
+The test runner is `jah test`:
 
 ```sh
-rasta test                       # discover and run tests in the project or directory
-rasta test tests/math_test.rasta # run one test file
 jah test                         # discover and run tests from the current project
+jah test tests/math_test.rasta   # run one test file
 jah test path/to/test_file.rasta # run one test file
 jah test some/directory          # run tests below a directory
 ```
@@ -60,7 +59,7 @@ Discovery rules for a target directory:
 
 - Every `.rasta` file under `tests/` is a test.
 - Files elsewhere in the target directory whose names end with `_test.rasta` are tests.
-- An explicit file passed to `rasta test` or `jah test` runs regardless of its name.
+- An explicit file passed to `jah test` runs regardless of its name.
 - Test files run as normal module roots with the usual checks and imports.
 
 For a single project, put tests under `tests/`:
@@ -78,13 +77,7 @@ Then run them from the project directory:
 jah test
 ```
 
-Or with the interpreter command:
-
-```sh
-rasta test
-```
-
-`rasta test` also works in a directory containing test files even without a `Jahfile`, so
+`jah test` also works in a directory containing test files even without a `Jahfile`, so
 it is convenient for quick checks during development.
 
 ## Output and exit status
@@ -130,8 +123,8 @@ functions that call it in branches where an error is a defect.
 ## Summary
 
 - Write tests as ordinary Rasta programs using `std.test` assertions.
-- `rasta test` and `jah test` discover files under `tests/`, files ending in
-  `_test.rasta`, or an explicit file or directory.
+- `jah test` discovers files under `tests/`, files ending in `_test.rasta`, or an
+  explicit file or directory.
 - Passing files print `ok: <path>`, failures print `not ok: <path>` with diagnostics, and
   a passing run ends with `irie: <n> tests passed`.
 - Static checks run before test execution.

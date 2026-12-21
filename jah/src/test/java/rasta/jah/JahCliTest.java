@@ -62,6 +62,16 @@ class JahCliTest {
     }
 
     @Test
+    void evalRunsSourceText() {
+        Result eval = run(dir, "eval", "print(6 * 7)");
+        assertEquals(0, eval.code(), eval.err());
+        assertEquals("42", eval.out());
+        Result missing = run(dir, "eval");
+        assertEquals(2, missing.code());
+        assertTrue(missing.err().contains("eval wants source text"), missing.err());
+    }
+
+    @Test
     void runDirectFileAndShowPanic() throws Exception {
         Path good = dir.resolve("good.rasta");
         Files.writeString(good, "fn main() { print(6 * 7); }\n");

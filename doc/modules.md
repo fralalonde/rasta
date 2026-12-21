@@ -54,8 +54,8 @@ Status: **implemented v1** (2026-12-19). Keep [roadmap.md](roadmap.md) in sync.
    The bundled standard library now covers `core`, `math`, `collections`, `text`, `io`,
    `fs`, `os`, `time`, `sync`, and `testing`; see [stdlib.md](stdlib.md).
 9. **Packages and tooling.** `Jahfile` selects the entry file, and `jah run`, `jah check`,
-   `rastac run`, `rastac check`, and LSP diagnostics share the same module loader and type
-   checker. The module graph reachable from the entry is validated as a unit with source
+   `jah test`, `jah eval`, `rasta` direct execution, and LSP diagnostics share the same
+   module loader and type checker. The module graph reachable from the entry is validated as a unit with source
    names on every diagnostic.
 
 ## Diagnostics
@@ -83,8 +83,8 @@ Non-root module types and traits carry module-qualified runtime identities (for 
 - [x] Located diagnostics for missing modules/items, private items, duplicate definitions,
   cycles, nested module syntax, and executable statements in library modules.
 - [x] Single-file compatibility preserved as the trivial root module.
-- [x] `jah run`/`check`, `rastac run`/`check`, and LSP diagnostics use the module graph.
-- [x] Broad test coverage in `rasta-lang` (`ModulesTest`), `jah`, `rastac`, and
+- [x] `rasta`, `jah run`/`check`/`eval`/`test`, and LSP diagnostics use the module graph.
+- [x] Broad test coverage in `rasta-lang` (`ModulesTest`), `rasta-cli`, `jah`, and
   `rasta-lsp`.
 
 ## Future work

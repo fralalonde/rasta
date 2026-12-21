@@ -8,6 +8,7 @@ Built-in build tool. Maven 4 engine. KDL manifest. No Gradle. Ever.
 jah run [file.rasta | dir]    # run app. no args = cwd/Jahfile entry.
 jah check [file.rasta | dir]  # parse and type check the module graph. No run.
 jah test [file.rasta | dir]   # run tests (tests/**/*.rasta or *_test.rasta)
+jah eval <code>               # evaluate source text
 jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah new <name>                # scaffold: KDL Jahfile, src/main.rasta, .mvn/
 jah build [maven args...]     # embedded Maven 4 on KDL model. default goal: package
@@ -27,17 +28,18 @@ jah serve
 ```
 
 `jah run` executes Rasta directly on `rasta-lang`. For a zero-arg `fn main()`, it runs it.
-The primary interpreter command is `rasta` (`rasta file.rasta`, `rasta run`, `rasta check`,
-`rasta test`, `rasta eval`); see [rasta.md](rasta.md). The source `bin/rasta`, `bin/jah`,
-and `bin/rastac` launchers prefer a built native executable under
-`build/native/<os>-<arch>/bin/` for millisecond startup, with `RASTA_USE_JVM=1` forcing
-the JVM launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM options or selecting the JVM
-binary.
+`rasta` is the direct language interpreter for a source file (`rasta file.rasta`); see
+[rasta.md](rasta.md). `jah` owns the rest of the workflow: run, check, test, eval, new,
+build, serve, debug, and release. The source `bin/rasta` and `bin/jah` launchers prefer a
+built native executable under `build/native/<os>-<arch>/bin/` for millisecond startup,
+with `RASTA_USE_JVM=1` forcing the JVM launcher and `RASTA_JAVA_OPTS`/`JAVA` passing JVM
+options or selecting the JVM binary.
 
 `jah run` and `jah check` load the entry file and its explicit `use` imports from the entry
 source root (plus bundled `std` modules) as one module graph. `jah check` reports
 visibility, missing-import, duplicate-definition, cycle, and type errors with source
-locations. See [modules.md](modules.md).
+locations. `jah eval <code>` (or `-e`) evaluates source text directly on the same runtime.
+See [modules.md](modules.md).
 
 `jah test` runs an explicit test file, all `.rasta` files under `tests/`, or
 `*_test.rasta` files elsewhere in the target directory. It prints `ok: <path>` per
@@ -127,7 +129,7 @@ exception. Runtime build tool is Maven 4.
 ## Versionless artifacts
 
 Built jars have fixed names, no version: `rasta-cli/target/rasta.jar`,
-`rastac/target/rastac.jar`, `jah/target/jah.jar`, `rasta-lang/target/rasta-lang.jar`,
+`jah/target/jah.jar`, `rasta-lang/target/rasta-lang.jar`,
 `rasta-lsp/target/rasta-lsp.jar`. POMs carry placeholder `0.0.0-SNAPSHOT`.
 
 Version comes from git tags via [qoomon/maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
@@ -146,13 +148,12 @@ See [jah-release.md](jah-release.md#versioning) for the versioning and release p
 | Module | Executable? | Notes |
 |---|---|---|
 | `rasta-lang` | library | Truffle language engine. Shaded into CLIs. |
-| `rasta-cli` | yes | Primary interpreter CLI (`rasta`): run/check/test/eval; native executable via `scripts/build_native.py`. |
+| `rasta-cli` | yes | Language interpreter CLI (`rasta`): direct file execution; native executable via `scripts/build_native.py`. |
 | `rasta-lsp` | library | LSP server. Started by `jah serve`; shaded into jah; also built as native `rasta-lsp`. |
 | `rasta-vscode` | extension | VS Code extension packaged as `.vsix` by `scripts/package_vsix.py`; speaks LSP to `jah serve` and DAP to `jah debug`. |
 | `rasta-intellij` | plugin | IntelliJ IDEA plugin using platform LSP/DAP; packaged as `.zip` by `scripts/build_intellij.py`. |
 | `asdf-rasta` | plugin | asdf plugin scripts; packaged by `scripts/package_asdf.py`. |
-| `rastac` | yes | compiler front-end CLI: `check`, `run`; native executable via `scripts/build_native.py` |
-| `jah` | yes | build tool CLI: embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
+| `jah` | yes | project and build tool CLI: run, check, test, eval, new, build, serve, debug, release; embeds Maven 4, `rasta-lang`, `rasta-lsp`; native executable via `scripts/build_native.py` |
 
 Each executable gets a module and a launcher in `bin/` for source checkouts. Add a new
 executable = new module + `bin/` launcher + entry in `scripts/build_native.py`. `mvn -q
@@ -163,6 +164,6 @@ using GraalVM installed with `rsdk` (or `GRAALVM_HOME`/`JAVA_HOME`).
 ## Roadmap
 
 The living plan is [roadmap.md](roadmap.md). Near-term tooling work includes dependency
-editing in KDL (`jah add` with a lockfile), publishing to a package registry, and the
-`rastac` bytecode backend for compiled application jars. `jah test`, release management,
+editing in KDL (`jah add` with a lockfile), publishing to a package registry, and a
+future JVM bytecode backend for compiled application jars. `jah test`, release management,
 the LSP server, the DAP debugger, and native executables are implemented.

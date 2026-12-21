@@ -31,7 +31,6 @@ cd rasta
 mvn -q package
 bin/rasta version
 bin/jah version
-bin/rastac version
 ```
 
 Run the test suite with:
@@ -40,7 +39,7 @@ Run the test suite with:
 mvn test
 ```
 
-To use `rasta`, `jah`, and `rastac` from any directory, add the checkout's `bin/`
+To use `rasta` and `jah` from any directory, add the checkout's `bin/`
 directory to your `PATH`:
 
 ```sh
@@ -53,10 +52,9 @@ it across sessions, then verify:
 ```sh
 rasta version
 jah version
-rastac version
 ```
 
-`bin/rasta`, `bin/jah`, and `bin/rastac` prefer a built native executable under
+`bin/rasta` and `bin/jah` prefer a built native executable under
 `build/native/<os>-<arch>/bin/` automatically. Set `RASTA_USE_JVM=1` to force the JVM
 launcher and pass JVM options through `RASTA_JAVA_OPTS` or select the Java binary with
 `JAVA`. Native `rasta file.rasta` starts in about 2–4 ms versus about 0.4–0.55 s through
@@ -99,7 +97,7 @@ python3 scripts/smoke_native.py
 
 `scripts/build_native.py` resolves GraalVM from `GRAALVM_HOME`, the Java selected by
 `rsdk`, `JAVA_HOME`, or `native-image` on `PATH`. Local builds target the host operating
-system and architecture and write `rasta`, `jah`, `rastac`, and `rasta-lsp` (`.exe` on
+system and architecture and write `rasta`, `jah`, and `rasta-lsp` (`.exe` on
 Windows) under `build/native/<os>-<arch>/bin/`. Native Image links against the host
 toolchain, so CI builds each platform on its own runner. The build uses the unshaded
 runtime classpath, initializes the generated Truffle language provider at build time, and
@@ -110,13 +108,12 @@ carries reachability metadata under each module's `META-INF/native-image/`.
 | Module | Purpose | Artifact |
 |---|---|---|
 | `rasta-lang/` | [Truffle](https://www.graalvm.org/latest/graalvm-as-a-platform/language-implementation-framework/) language engine | `rasta-lang/target/rasta-lang.jar`, native metadata |
-| `rasta-cli/` | Primary `rasta` interpreter CLI | `rasta-cli/target/rasta.jar`, native `rasta` executable |
+| `rasta-cli/` | Language interpreter CLI (`rasta`): direct file execution | `rasta-cli/target/rasta.jar`, native `rasta` executable |
 | `rasta-lsp/` | Language server for `jah serve` | `rasta-lsp/target/rasta-lsp.jar`, native `rasta-lsp` executable |
 | `rasta-vscode/` | VS Code extension using the LSP server and DAP debugger | packaged `.vsix`, archive support files |
 | `rasta-intellij/` | IntelliJ IDEA plugin using platform LSP and DAP APIs | packaged `.zip`, archive support files |
 | `asdf-rasta/` | asdf plugin for installing Rasta releases | packaged `asdf-rasta-<version>.zip`, archive support files |
-| `rastac/` | Compiler front-end CLI (`check`/`run`; bytecode backend later) | `rastac/target/rastac.jar`, native `rastac` executable |
-| `jah/` | Build tool CLI | `jah/target/jah.jar`, native `jah` executable |
+| `jah/` | Project and build tool CLI: run, check, test, eval, build, LSP/DAP, release | `jah/target/jah.jar`, native `jah` executable |
 | `examples/` | Runnable programs, from small to substantial | — |
 | `handbook/` | The Rasta Handbook (mdBook sources) | — |
 | `doc/` | Reference and design notes | — |

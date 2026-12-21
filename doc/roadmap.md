@@ -88,7 +88,7 @@ specified and covered by tests, with examples that need no private runtime trick
 - [x] Bundled `std` namespace plumbing with the initial `std.math` module.
 
 Exit criterion met: a multi-file project imports a user library and a `std` module with
-clear visibility and cycle errors, and `jah check`, `rastac check`, and LSP diagnostics
+clear visibility and cycle errors, and `jah check`, `jah eval`, direct `rasta`, and LSP diagnostics
 validate the module graph as a unit.
 
 ## 3. Standard library v0 — complete

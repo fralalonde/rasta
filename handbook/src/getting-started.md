@@ -30,7 +30,6 @@ Verify the installation:
 ```sh
 rasta version
 jah version
-rastac version
 ```
 
 Release manager metadata, archives, and installer options are documented in
@@ -58,12 +57,11 @@ rasta hello.rasta
 Hello from Rasta
 ```
 
-`rasta` runs a source file directly. `rasta run` behaves the same way when given a file,
-and inside a project directory it resolves the project entry. Before running, the compiler
-parses the file and checks its types. To check without executing:
+`rasta` is the language interpreter: it runs a source file directly. Before running, the
+compiler parses the file and checks its types. To check without executing, use `jah`:
 
 ```sh
-rasta check hello.rasta
+jah check hello.rasta
 ```
 
 A successful check prints:
@@ -72,10 +70,10 @@ A successful check prints:
 irie: hello.rasta
 ```
 
-Use `rasta eval` for a quick expression or statement:
+Use `jah eval` for a quick expression or statement:
 
 ```sh
-rasta eval 'print(6 * 7)'
+jah eval 'print(6 * 7)'
 ```
 
 ```text
@@ -111,42 +109,30 @@ Hello, Rasta!
 
 ## A tour of the commands
 
-The `rasta` command is the shortest path from a file to execution:
+The `rasta` command is the fast language interpreter and the shortest path from a source
+file to execution:
 
 ```sh
-rasta hello.rasta               # run a source file
-rasta run [file.rasta | dir]    # run a file or the project entry
-rasta check [file.rasta | dir]  # parse and type check the module graph
-rasta test [file.rasta | dir]   # run tests
-rasta eval 'print(6 * 7)'       # evaluate source text
+rasta hello.rasta    # run a source file
 rasta version
 rasta help
 ```
 
-`jah` is the project and build tool. It reads a KDL manifest named `Jahfile` (or
-`Jahfile.kdl`) and embeds Maven 4 for builds:
+`jah` is the project and build tool. It owns project entry resolution, checking, tests,
+evaluation, builds, releases, and editor servers. It reads a KDL manifest named `Jahfile`
+(or `Jahfile.kdl`) and embeds Maven 4 for builds:
 
 ```sh
 jah new myapp                   # create a project
 cd myapp
 jah run                         # run the project entry
-rasta run                       # same entry through rasta
 jah check                       # parse and type check
 jah test                        # run tests
+jah eval 'print(6 * 7)'         # evaluate source text
 jah build validate              # validate through embedded Maven 4
 jah serve                       # start the LSP server on stdin/stdout
 jah debug                       # start the DAP debug server on stdin/stdout
 ```
-
-`rastac` is the compiler front end:
-
-```sh
-rastac check hello.rasta
-rastac run hello.rasta
-```
-
-`rasta-lsp` is the language server process that `jah serve` starts for editors. You
-normally reach it through `jah serve` rather than invoking it directly.
 
 ## Create a project
 
@@ -175,9 +161,9 @@ The generated `src/main.rasta` contains a `fn main()`. Run it:
 jah run
 ```
 
-Inside the project directory, `rasta run` finds the entry declared in the `Jahfile` and
-runs it through the interpreter. `jah build validate` builds and validates the
-project model through embedded Maven 4. The first plugin-using build may download Maven
+Inside the project directory, `jah run` finds the entry declared in the `Jahfile` and
+runs it through the runtime; `rasta src/main.rasta` runs the entry file directly. `jah
+build validate` builds and validates the project model through embedded Maven 4. The first plugin-using build may download Maven
 plugins from [Maven Central](https://central.sonatype.com/); the embedded model keeps
 validation quick by avoiding the external `mvn` command.
 
@@ -187,13 +173,12 @@ Rasta's commands have distinct jobs:
 
 | Command | Use it for |
 |---|---|
-| `rasta` | Running and checking programs directly; evaluating source snippets; running tests |
-| `jah` | Managing projects, running builds, serving LSP/DAP to editors, preparing releases |
-| `rastac` | Checking or running a file through the compiler front end |
+| `rasta` | Language interpreter: run a `.rasta` file directly |
+| `jah` | Project and build tool: run, check, test, eval, new, build, serve, debug, release |
 | `rasta-lsp` | Language-server implementation launched by `jah serve` |
 
-All three launchers (`rasta`, `jah`, `rastac`) prefer a built native executable when one
-is present and otherwise use the JVM. Installed releases and local development installs
+The `bin/rasta` and `bin/jah` launchers prefer a built native executable when one is
+present and otherwise use the JVM. Installed releases and local development installs
 contain native executables, so `rasta hello.rasta` starts in a few milliseconds.
 
 ## Installing editors

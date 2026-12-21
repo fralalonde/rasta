@@ -23,8 +23,9 @@ The bootstrap v0 implementation includes:
 - Structured concurrency with `dread`/`spawn` on virtual threads, snapshots, native
   channels, and atomic counters.
 - Runtime reflection over values and type handles.
-- `rasta`, `jah`, `rastac`, and `rasta-lsp` command-line tools, KDL `Jahfile` projects with
-  embedded Maven 4, the LSP server, and the DAP debugger.
+- `rasta`, `jah`, and `rasta-lsp` command-line tools, with `rasta` as the direct language
+  interpreter and `jah` owning projects, checks, tests, eval, builds, releases, and
+  editor servers via KDL `Jahfile` and embedded Maven 4.
 - VS Code and IntelliJ IDEA integrations, an asdf plugin, native executables, and a
   release pipeline with installers and checksums.
 
@@ -97,7 +98,7 @@ The bootstrap v0 release has deliberate limits:
 ## Contributing
 
 The repository keeps working code, tests, and documentation together. Before sending a
-change, run the test suite with `mvn test`, check examples with `rasta check`, and update
+change, run the test suite with `mvn test`, check examples with `jah check`, and update
 the living roadmap when a tracked slice lands. `jah` versioning and release mechanics live
 in `doc/jah-release.md`, Rasta's published releases and artifacts live in
 `doc/release.md`, and build instructions live in `doc/build.md`.

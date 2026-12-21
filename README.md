@@ -49,26 +49,25 @@ Open a new shell, then verify the tools:
 ```sh
 rasta version
 jah version
-rastac version
 ```
 
 ## Quick start
 
 ```sh
 rasta hello.rasta           # run a source file
-rasta eval 'print(6 * 7)'   # evaluate source text
-rasta check hello.rasta     # parse and type check
+jah eval 'print(6 * 7)'     # evaluate source text
 jah new myapp               # create a KDL project
 cd myapp
 jah run                     # run the project entry
-rasta run                   # run the project entry with rasta
-rasta test                  # run discovered tests
+jah check                   # parse and type check
+jah test                    # run discovered tests
 jah build validate          # validate through embedded Maven 4
 jah serve                   # start the LSP server on stdin/stdout
 ```
 
-`rasta` is the primary interpreter command. `jah` is the project and build tool. `rastac`
-is the compiler front end, and `rasta-lsp` is the language server started by `jah serve`.
+`rasta` is the fast Rasta language interpreter: it runs a source file directly. `jah` is
+the project and build tool for run, check, test, eval, new, build, serve, debug, and
+release. `rasta-lsp` is the language server started by `jah serve`.
 
 ## Editor support
 
@@ -139,9 +138,10 @@ fn main() {
 - **Java interop.** `javaClass("java.lang.StringBuilder").new("one")` exposes public
   constructors, methods, and fields through postfix calls. Checked exceptions become
   `Err`; runtime exceptions panic unless caught with `?`; Java `null` maps to `()`.
-- **Toolchain.** `rasta` runs files directly, `jah` embeds Maven 4 for KDL projects and
-  serves LSP/DAP to editors, and `rastac` is the compiler front end. Releases include
-  native executables for Linux, macOS, and Windows.
+- **Toolchain.** `rasta` is the fast language interpreter for source files. `jah` owns
+  projects, checks, tests, eval, builds, releases, and editor servers, embedding Maven 4
+  for KDL projects and serving LSP/DAP. Releases include native executables for Linux,
+  macOS, and Windows.
 
 The [Rasta Handbook](handbook/README.md) elaborates each topic with complete explanations
 and examples.

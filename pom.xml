@@ -24,7 +24,6 @@
     <module>rasta-lang</module>
     <module>rasta-cli</module>
     <module>rasta-lsp</module>
-    <module>rastac</module>
     <module>jah</module>
     <module>rasta-vscode</module>
   </modules>

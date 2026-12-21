@@ -137,8 +137,8 @@ Import cycles are rejected with a located diagnostic of the form:
 import cycle: a -> b -> a
 ```
 
-The module loader, type checker, `jah check`, `rastac check`, and LSP diagnostics all
-validate the reachable module graph as a unit. An error in a dependency reports using the
+The module loader, type checker, `jah check`, `rasta`, and LSP diagnostics all validate
+the reachable module graph as a unit. An error in a dependency reports using the
 dependency's source file and location.
 
 ## Bundled `std` modules
@@ -161,9 +161,9 @@ describes each module.
 ## Modules in projects and tests
 
 `Jahfile` selects the project entry (`entry "src/main.rasta"` by default). `jah run` and
-`jah check` resolve imports from the entry file's source root, while `rasta run` and
-`rasta check` use the same loader. `jah test` runs each test file as an ordinary module
-root, so tests can import the code under test with normal `use` declarations.
+`jah check` resolve imports from the entry file's source root. `rasta` uses the same
+loader when given a source file directly. `jah test` runs each test file as an ordinary
+module root, so tests can import the code under test with normal `use` declarations.
 
 Editor features use the same module graph: completion, hover, definition navigation, and
 diagnostics resolve imported symbols and report visibility errors.

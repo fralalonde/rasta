@@ -33,7 +33,7 @@ asdf current rasta
 ```
 
 Installed binaries live under `$ASDF_DATA_DIR/installs/rasta/<version>/bin`, and asdf
-shims expose `jah`, `rastac`, and `rasta-lsp`. The plugin downloads
+shims expose `rasta`, `jah`, and `rasta-lsp`. The plugin downloads
 `rasta-v<version>-<os>-<arch>.zip` from the official GitHub release and supports
 `RASTA_DOWNLOAD_BASE_URL` for mirrors and local tests.
 

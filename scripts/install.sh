@@ -169,7 +169,7 @@ if [ ! -d "$extracted" ]; then
   echo "Release archive is missing $archive_root" >&2
   exit 1
 fi
-for required in bin/jah bin/rastac bin/rasta-lsp VERSION; do
+for required in bin/rasta bin/jah bin/rasta-lsp VERSION; do
   if [ ! -f "$extracted/$required" ]; then
     echo "Release archive is missing $archive_root/$required" >&2
     exit 1

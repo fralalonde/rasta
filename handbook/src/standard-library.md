@@ -264,7 +264,7 @@ inside `dread` scopes; see [Structured concurrency with dreads](dreads.md).
 
 ## `std.test`
 
-`std.test` provides assertion helpers for tests run by `jah test` or `rasta test`:
+`std.test` provides assertion helpers for tests run by `jah test`:
 
 ```rasta
 use std.test.{ assertTrue, assertFalse, assertEqual, assertNotEqual };

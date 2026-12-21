@@ -235,15 +235,15 @@ RastaRootNode
 - Config `.mvn/maven-git-versioning-extension.xml`: tag `vX.Y.Z` → `X.Y.Z`;
   branch/rev → `${commit.short}${dirty.snapshot}`. No git → untouched placeholder.
 - Artifact names fixed: `rasta-cli/target/rasta.jar`, `jah/target/jah.jar`,
-  `rastac/target/rastac.jar`, `rasta-lsp/target/rasta-lsp.jar`,
-  `rasta-lang/target/rasta-lang.jar`.
+  `rasta-lsp/target/rasta-lsp.jar`, `rasta-lang/target/rasta-lang.jar`.
 - Native Image builds use the unshaded runtime classpath, initialize the generated Truffle
   language provider at build time, and carry reachability metadata under each module's
   `META-INF/native-image/` for Java FFI and embedded Maven 4. Host-platform executables
-  (`rasta`, `jah`, `rastac`, `rasta-lsp`) land in `build/native/<os>-<arch>/bin/`; native
-  `rasta` starts in a few milliseconds.
-- `rasta-cli` is the primary interpreter CLI (`rasta.cli.RastaCli`) with direct file run,
-  `run`, `check`, `test`, `eval`, and `version`; `rastac` stays the compiler front end.
+  (`rasta`, `jah`, `rasta-lsp`) land in `build/native/<os>-<arch>/bin/`; native `rasta`
+  starts in a few milliseconds.
+- `rasta-cli` is the language interpreter CLI (`rasta.cli.RastaCli`): direct file
+  execution, `version`, and `help`. `jah` owns run, check, test, eval, projects, builds,
+  releases, and editor servers.
 
 ## Known bootstrap gaps (ordered)
 
@@ -257,8 +257,8 @@ RastaRootNode
    are live; open subjects retain runtime matching. [patterns.md](patterns.md).
 6. Graal partial-evaluation and polymorphic cache tuning for deeper frameless closure
    capture and dynamic call-site workloads.
-7. No bytecode generation; `rastac` front-end only. The JVM backend lowers declared unions
-   to sealed interfaces with one record per variant; bootstrap uses `RastaUnionValue`.
+7. No bytecode generation yet. A future JVM backend lowers declared unions to sealed
+   interfaces with one record per variant; bootstrap uses `RastaUnionValue`.
 8. Lists, maps, and sets live in `std.collections`; destructuring beyond match patterns
    remains ahead. Recursion, loops, modules, bitsets, and standard library v0 work.
 9. Closures shared across dreads can mutate captured `mut`; direct spawn assignments

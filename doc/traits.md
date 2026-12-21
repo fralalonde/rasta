@@ -126,6 +126,6 @@ Live in bootstrap v0: `trait` and `interface` declarations, bodyless and default
 methods, `give` implementations, generic function type parameters with multi-trait bounds,
 rigid-body checking, satisfaction diagnostics, interface coercions, interface value
 unions/narrowing, and runtime dispatch for non-generic target types from
-`TypeChecker`-checked programs (`jah run`, `rastac check/run`, LSP diagnostics). Generic
+`TypeChecker`-checked programs (`rasta`, `jah run`, `jah check`, LSP diagnostics). Generic
 `give` targets, module coherence/orphan rules, and bytecode monomorphization/fat pointers
 remain future work.

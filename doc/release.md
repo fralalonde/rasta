@@ -13,7 +13,7 @@ versioned archive per platform along with editor and tooling packages:
 
 | Asset | Contents |
 |---|---|
-| `rasta-<version>-<os>-<arch>.zip` | Native `bin/rasta`, `bin/jah`, `bin/rastac`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, `doc/`, `handbook/`, `examples/`, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `LICENSE`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
+| `rasta-<version>-<os>-<arch>.zip` | Native `bin/rasta`, `bin/jah`, and `bin/rasta-lsp` (`.exe` on Windows), `lib/*.jar`, `doc/`, `handbook/`, `examples/`, `rasta-vscode-<X.Y.Z>.vsix`, `rasta-vscode/` extension sources, `asdf-rasta/`, `README.md`, `LICENSE`, `Jahfile`, and `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
 | `install.sh` / `install.ps1` | Release installers for POSIX shells and Windows PowerShell |
 | `rasta-vscode-<X.Y.Z>.vsix` | Standard [VS Code](https://code.visualstudio.com/) extension package with LSP features and DAP debugging, installable with `code --install-extension` |
 | `rasta-intellij-<X.Y.Z>.zip` | IntelliJ IDEA plugin with syntax, LSP diagnostics/completion/hover/definition/semantic tokens, Run action, and native DAP debugging |
@@ -99,7 +99,6 @@ the tools:
 ```sh
 rasta version
 jah version
-rastac version
 ```
 
 Install a specific release or leave your shell profile unchanged:
@@ -123,7 +122,7 @@ manager sees `dev` like any other version. `--skip-build` reuses existing artifa
 
 ### Native executables
 
-`scripts/build_native.py` builds `rasta`, `jah`, `rastac`, and `rasta-lsp` for the host
+`scripts/build_native.py` builds `rasta`, `jah`, and `rasta-lsp` for the host
 platform with GraalVM `native-image`. Release jobs build those executables on their target
 platform before packaging because Native Image links against the host toolchain. See
 [build.md](build.md#native-executables) for local requirements, commands, and the
@@ -138,7 +137,7 @@ updates `outdir/SHA256SUMS`:
 
 | Archive | Layout |
 |---|---|
-| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{rasta,jah,rastac,rasta-lsp}` (`.exe` on Windows), `lib/{rasta,jah,rastac,rasta-lang,rasta-lsp}.jar`, `doc/`, `handbook/`, `examples/`, `rasta-vscode/`, `rasta-vscode-<X.Y.Z>.vsix`, `asdf-rasta/`, `README.md`, `LICENSE`, `Jahfile`, `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
+| `rasta-<safe-version>-<os>-<arch>.zip` | `rasta-<safe-version>-<os>-<arch>/bin/{rasta,jah,rasta-lsp}` (`.exe` on Windows), `lib/{rasta,jah,rasta-lang,rasta-lsp}.jar`, `doc/`, `handbook/`, `examples/`, `rasta-vscode/`, `rasta-vscode-<X.Y.Z>.vsix`, `asdf-rasta/`, `README.md`, `LICENSE`, `Jahfile`, `VERSION`; the Linux archive also embeds `rasta-intellij-<X.Y.Z>.zip` |
 | `SHA256SUMS` | SHA-256 checksums for the platform archives and editor/tooling packages in the output directory |
 
 Platform labels are `linux`/`macos`/`windows` plus `x86_64`/`arm64`, for example

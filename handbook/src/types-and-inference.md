@@ -10,11 +10,9 @@ chapter explains the type system, how inference behaves, and how to annotate bou
 The checker runs in every execution and editor path:
 
 ```sh
-rasta check file.rasta
 rasta file.rasta
-jah check
-jah run
-rastac check file.rasta
+jah run file.rasta
+jah check file.rasta
 ```
 
 It validates the module graph, checks imports and visibility, infers and verifies types,

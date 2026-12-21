@@ -38,47 +38,22 @@ class RastaCliTest {
     }
 
     @Test
-    void runsDirectFilesAndEval() throws Exception {
+    void runsDirectFilesOnly() throws Exception {
         write("hello.rasta", "print(\"one love\");\n");
         Result direct = run("hello.rasta");
         assertEquals(0, direct.code(), direct.err());
         assertEquals("one love", direct.out());
 
-        Result run = run("run", "hello.rasta");
-        assertEquals(0, run.code(), run.err());
-        assertEquals("one love", run.out());
-
-        Result eval = run("eval", "print(6 * 7)");
-        assertEquals(0, eval.code(), eval.err());
-        assertEquals("42", eval.out());
+        write("args.rasta", "print(\"args\");\n");
+        Result extra = run("args.rasta", "extra");
+        assertEquals(2, extra.code());
+        assertTrue(extra.err().contains("expected one source file"), extra.err());
     }
 
     @Test
-    void resolvesProjectEntryAndChecks() throws Exception {
-        write("Jahfile", """
-                project {
-                    name "demo"
-                    entry "src/main.rasta"
-                }
-                """);
-        write("src/main.rasta", "fn main() { print(\"from project\"); }\n");
-        Result project = run("run");
-        assertEquals(0, project.code(), project.err());
-        assertEquals("from project", project.out());
-
-        Result defaultProject = run();
-        assertEquals(0, defaultProject.code(), defaultProject.err());
-        assertEquals("from project", defaultProject.out());
-
-        Result check = run("check");
-        assertEquals(0, check.code(), check.err());
-        assertEquals("irie: main.rasta", check.out());
-    }
-
-    @Test
-    void reportsSyntaxPanicsAndTests() throws Exception {
+    void reportsSyntaxPanicsAndMissingFiles() throws Exception {
         write("bad.rasta", "let x = ;\n");
-        Result bad = run("check", "bad.rasta");
+        Result bad = run("bad.rasta");
         assertEquals(1, bad.code());
         assertTrue(bad.err().contains("error: " + dir.resolve("bad.rasta") + ":1:9:"), bad.err());
 
@@ -87,27 +62,37 @@ class RastaCliTest {
         assertEquals(1, panic.code());
         assertTrue(panic.err().contains("panic: too hot"), panic.err());
 
-        write("tests/math_test.rasta", """
-                use std.test.assertEqual;
-                assertEqual(6 * 7, 42, "answer");
-                print("checked");
-                """);
-        Result tests = run("test");
-        assertEquals(0, tests.code(), tests.err());
-        assertTrue(tests.out().contains("ok: tests/math_test.rasta"), tests.out());
-        assertTrue(tests.out().contains("irie: 1 tests passed"), tests.out());
+        Result missing = run("nope.rasta");
+        assertEquals(1, missing.code());
+        assertTrue(missing.err().contains("no such file"), missing.err());
     }
 
     @Test
-    void helpVersionAndUnknownCommand() {
+    void doesNotOwnProjectOrManagementCommands() throws Exception {
+        write("Jahfile", "project { name \"demo\" entry \"src/main.rasta\" }\n");
+        write("src/main.rasta", "fn main() { print(\"from project\"); }\n");
+
+        Result bare = run();
+        assertEquals(0, bare.code());
+        assertTrue(bare.out().contains("rasta <file.rasta>"), bare.out());
+        assertTrue(!bare.out().contains("from project"), bare.out());
+
+        Result check = run("check", "src/main.rasta");
+        assertEquals(2, check.code());
+        assertTrue(check.err().contains("expected one source file"), check.err());
+    }
+
+    @Test
+    void helpVersionAndUnknownOption() {
         Result help = run("help");
         assertEquals(0, help.code());
         assertTrue(help.out().contains("rasta <file.rasta>"), help.out());
+        assertTrue(help.out().contains("`jah` provides"), help.out());
         Result version = run("version");
         assertEquals(0, version.code());
         assertTrue(version.out().startsWith("rasta "), version.out());
-        Result missing = run("run", "nope.rasta");
-        assertEquals(1, missing.code());
-        assertTrue(missing.err().contains("no such file"), missing.err());
+        Result unknown = run("--wat");
+        assertEquals(2, unknown.code());
+        assertTrue(unknown.err().contains("unknown option"), unknown.err());
     }
 }

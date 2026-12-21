@@ -40,7 +40,7 @@ mkdir -p "$install_path"
 cp -R "$source_dir"/. "$install_path"/
 chmod +x "$install_path"/bin/* 2>/dev/null || true
 
-for required in bin/jah bin/rastac bin/rasta-lsp VERSION; do
+for required in bin/rasta bin/jah bin/rasta-lsp VERSION; do
   [ -f "$install_path/$required" ] || {
     echo "asdf-rasta: installed tree is missing $required" >&2
     exit 1

@@ -36,7 +36,7 @@ asdf current rasta
 `asdf install rasta latest` selects the newest stable release; `latest-stable` also
 accepts an optional prefix such as `0.0` to limit the choice. Installed binaries live
 under `$ASDF_DATA_DIR/installs/rasta/<version>/bin`, and asdf shims expose `rasta`, `jah`,
-`rastac`, and `rasta-lsp`.
+and `rasta-lsp`.
 
 The plugin downloads `rasta-v<version>-<os>-<arch>.zip` from the official GitHub release.
 Set `RASTA_DOWNLOAD_BASE_URL` to download from a mirror or a local test server. More

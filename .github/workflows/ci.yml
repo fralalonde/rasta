@@ -77,19 +77,20 @@ jobs:
           sh -n scripts/install-dev.sh
           sh -n scripts/install_asdf_plugin.sh
           sh -n bin/rasta
+          sh -n bin/jah
           for script in asdf-rasta/bin/*; do sh -n "$script"; done
           python3 -m py_compile scripts/build_intellij.py scripts/fetch_intellij_sdk.py scripts/package_asdf.py scripts/package_dist.py scripts/package_vsix.py scripts/smoke_native.py
 
       - name: Smoke run examples with bootstrap CLI
         run: |
           bin/rasta examples/hello.rasta
-          bin/rasta check examples/hello.rasta
+          bin/jah check examples/hello.rasta
+          bin/jah eval 'print(6 * 7)'
           bin/jah run
           for file in examples/*.rasta examples/stdlib/*.rasta; do
             echo "== $file"
             bin/rasta "$file"
           done
-          bin/rastac check examples/hello.rasta
 
       - name: Smoke jah new + build validate with bootstrap CLI
         run: |

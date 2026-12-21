@@ -8,12 +8,12 @@ Blunt tour. Everything here runs in bootstrap v0 unless marked **design**.
 
 ```sh
 bin/rasta examples/hello.rasta
-bin/rasta check examples/hello.rasta
+bin/jah check examples/hello.rasta
 bin/jah run examples/hello.rasta
-bin/rastac check examples/hello.rasta
 ```
 
-`rasta` is the primary interpreter command; see [rasta.md](rasta.md).
+`rasta` is the language interpreter for direct file execution; see [rasta.md](rasta.md).
+Projects, checking, tests, evaluation, builds, and releases live in `jah`.
 
 ## Unit and absence
 

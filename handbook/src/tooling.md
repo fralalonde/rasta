@@ -1,36 +1,34 @@
 # Tooling
 
-Rasta's command-line toolchain consists of `rasta`, `jah`, `rastac`, and `rasta-lsp`.
+Rasta's command-line toolchain consists of `rasta`, `jah`, and `rasta-lsp`.
 This chapter explains what each command does, how projects are configured, and where to
 find build and release details.
 
-## `rasta`: the primary interpreter
+## `rasta`: the language interpreter
 
-`rasta` is the main interpreter command:
+`rasta` is the fast language interpreter: it runs one `.rasta` source file directly.
 
 ```sh
-rasta hello.rasta                # run a source file directly
-rasta run [file.rasta | dir]     # run a file or the project entry
-rasta check [file.rasta | dir]   # parse and type check the module graph
-rasta test [file.rasta | dir]    # run tests
-rasta eval 'print(6 * 7)'        # evaluate source text
+rasta hello.rasta    # run a source file directly
 rasta version
 rasta help
 ```
 
-With a source file, `rasta` runs the file directly. In a project directory containing a
-`Jahfile`/`Jahfile.kdl` or `src/main.rasta`, `rasta` and `rasta run` resolve the entry
-from the manifest, falling back to `src/main.rasta`. `rasta check` and `rasta test` use the
-same module graph, type checker, and test discovery as `jah` and `rastac`.
+`rasta` accepts one source file and executes it on the Rasta runtime. Project entry
+resolution, checks, tests, evaluation, builds, releases, and editor servers all belong
+to `jah`.
 
 ## `jah`: project and build tool
 
-`jah` manages projects, runs builds, and serves language and debug protocols to editors:
+`jah` owns the project workflow: it runs and checks applications, runs tests, evaluates
+source text, manages projects and builds, serves LSP/DAP to editors, and prepares
+releases:
 
 ```sh
 jah run [file.rasta | dir]    # run the application
 jah check [file.rasta | dir]  # check the module graph
 jah test [file.rasta | dir]   # run tests
+jah eval <code>               # evaluate source text
 jah debug [file.rasta | dir]  # DAP debug server on stdin/stdout
 jah serve                     # LSP server on stdin/stdout
 jah new <name>                # scaffold a project
@@ -88,19 +86,6 @@ booleans, bare arguments, `key=value` properties, and nested `{ children }` bloc
 `.mvn/` directory marks the project root for Maven 4; `jah new` creates one together with
 a starter `Jahfile` and `src/main.rasta`.
 
-## `rastac`: compiler front end
-
-`rastac` is the compiler front-end command:
-
-```sh
-rastac check file.rasta
-rastac run file.rasta
-```
-
-It validates and executes Rasta programs through the same engine and checker. It is the
-entry point for the planned JVM bytecode backend; the bootstrap v0 toolchain interprets
-programs through Truffle and does not yet emit standalone bytecode applications.
-
 ## `rasta-lsp` and `jah serve`
 
 `jah serve` starts the Rasta language server (`rasta-lsp`) over standard input and output.
@@ -157,7 +142,7 @@ downloadable assets, archive layouts, installers, and CI packaging live in the
   local archive packaging.
 
 Native executables are the fast path. Release installs and local development installs
-contain native `rasta`, `jah`, `rastac`, and `rasta-lsp`, so `rasta hello.rasta` starts
+contain native `rasta`, `jah`, and `rasta-lsp`, so `rasta hello.rasta` starts
 in a few milliseconds. From a source checkout, the `bin/` launchers can use native
 executables under `build/native/<os>-<arch>/bin/` when built, and otherwise run jars on
 the JVM. Set `RASTA_USE_JVM=1` to force the JVM launcher, `RASTA_JAVA_OPTS` to pass JVM
@@ -175,10 +160,9 @@ documents the rules and commands in full.
 
 ## Summary
 
-- `rasta` runs, checks, tests, and evaluates Rasta code directly.
-- `jah` manages KDL projects, embeds Maven 4 for builds, serves LSP and DAP, and prepares
-  releases.
-- `rastac` is the compiler front end; `rasta-lsp` powers `jah serve`.
+- `rasta` is the fast language interpreter for running a `.rasta` source file directly.
+- `jah` manages KDL projects, runs checks, tests, eval, and builds, embeds Maven 4, serves
+  LSP and DAP through `rasta-lsp`, and prepares releases.
 - Release installs provide native executables; source builds and packaging are described
   in the build and release documentation.
 

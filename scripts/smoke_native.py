@@ -104,9 +104,8 @@ def main() -> int:
     bin_dir = ROOT / "build" / "native" / label / "bin"
     rasta = bin_dir / ("rasta" + suffix)
     jah = bin_dir / ("jah" + suffix)
-    rastac = bin_dir / ("rastac" + suffix)
     lsp = bin_dir / ("rasta-lsp" + suffix)
-    for binary in (rasta, jah, rastac, lsp):
+    for binary in (rasta, jah, lsp):
         if not binary.is_file():
             raise SystemExit(f"smoke-native: missing {binary}; run scripts/build_native.py first")
 
@@ -115,14 +114,12 @@ def main() -> int:
     direct_hello = run([str(rasta), str(ROOT / "examples" / "hello.rasta")]).strip()
     if direct_hello != "One love from Rasta":
         raise SystemExit(f"smoke-native: unexpected rasta output: {direct_hello!r}")
-    if run([str(rasta), "check", str(ROOT / "examples" / "hello.rasta")]).strip() != "irie: hello.rasta":
-        raise SystemExit("smoke-native: rasta check failed")
-    if run([str(rasta), "eval", "print(6 * 7)"]).strip() != "42":
-        raise SystemExit("smoke-native: rasta eval failed")
     if not run([str(jah), "version"]).startswith("jah "):
         raise SystemExit("smoke-native: jah version failed")
-    if not run([str(rastac), "version"]).startswith("rastac "):
-        raise SystemExit("smoke-native: rastac version failed")
+    if run([str(jah), "check", str(ROOT / "examples" / "hello.rasta")]).strip() != "irie: hello.rasta":
+        raise SystemExit("smoke-native: jah check failed")
+    if run([str(jah), "eval", "print(6 * 7)"]).strip() != "42":
+        raise SystemExit("smoke-native: jah eval failed")
     hello = run([str(jah), "run", str(ROOT / "examples" / "hello.rasta")]).strip()
     if hello != "One love from Rasta":
         raise SystemExit(f"smoke-native: unexpected hello output: {hello!r}")
@@ -134,15 +131,12 @@ def main() -> int:
         raise SystemExit(f"smoke-native: unexpected stdlib output: {stdlib_demo!r}")
     for example in sorted((ROOT / "examples" / "stdlib").glob("*.rasta")):
         run([str(jah), "run", str(example)])
-    checked = run([str(rastac), "check", str(ROOT / "examples" / "hello.rasta")]).strip()
-    if checked != "irie: hello.rasta":
-        raise SystemExit(f"smoke-native: unexpected rastac check output: {checked!r}")
     lsp_roundtrip(lsp)
     with tempfile.TemporaryDirectory(prefix="rasta-native-smoke-") as temp_name:
         work = Path(temp_name)
         app = work / "smoke-app"
         run([str(jah), "new", "smoke-app"], cwd=work)
-        output = run([str(rasta)], cwd=app).strip()
+        output = run([str(rasta), str(app / "src" / "main.rasta")], cwd=app).strip()
         if output != "One love from smoke-app":
             raise SystemExit(f"smoke-native: unexpected new-app output: {output!r}")
         build = run([str(jah), "build", "validate"], cwd=app)

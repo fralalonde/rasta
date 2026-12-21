@@ -49,18 +49,18 @@ Several design choices show up throughout the language:
 
 ## How the toolchain is organized
 
-Rasta provides four command-line tools:
+Rasta provides three command-line tools:
 
 | Command | Role |
 |---|---|
-| `rasta` | Primary interpreter: run files, check, test, and evaluate source text |
-| `jah` | Project and build tool: KDL `Jahfile`, embedded Maven 4, LSP and DAP servers, releases |
-| `rastac` | Compiler front end: `check` and `run` today, with a bytecode backend planned |
+| `rasta` | Language interpreter: run a `.rasta` source file directly |
+| `jah` | Project and build tool: run, check, test, eval, new, build, releases, LSP and DAP servers |
 | `rasta-lsp` | Language server spoken to editors through `jah serve` |
 
-`jah` also embeds the Rasta runtime, so `jah run` and `jah debug` execute the same engine
-as `rasta`. Release archives ship native executables for all four tools alongside library
-jars.
+`rasta` is the direct interpreter for a source file. `jah` also embeds the Rasta runtime,
+so `jah run` and `jah debug` execute the same engine while owning projects, checks,
+tests, evaluation, builds, releases, and editor servers. Release archives ship native
+executables for all three tools alongside library jars.
 
 ## Conventions
 
@@ -98,7 +98,6 @@ the authority for edge cases and internal details.
 
 ## Getting help
 
-- Run `rasta help`, `jah help`, or `rastac help` for command summaries.
+- Run `rasta help` or `jah help` for command summaries.
 - Read `doc/roadmap.md` for the living implementation plan.
-- Use `rasta check` or `jah check` to see located syntax and type diagnostics before
-  running a program.
+- Use `jah check` to see located syntax and type diagnostics before running a program.

@@ -1,8 +1,8 @@
 # Hindley-Milner
 
 Full Hindley-Milner inference. Annotations stay optional. The checker runs before
-evaluation in `jah run`, `rastac run`, `jah check`, `rastac check`, and LSP diagnostics, so
-statically knowable mistakes become located compile errors with expected/got types.
+evaluation in `rasta`, `jah run`, `jah check`, `jah eval`, `jah test`, and LSP diagnostics,
+so statically knowable mistakes become located compile errors with expected/got types.
 
 ## Types
 
@@ -227,7 +227,7 @@ are checked statically.
 - [x] `try` propagation with inferred or annotated error unions and function-root runtime
   propagation
 - [x] Exhaustive `Err` coverage and payload narrowing diagnostics
-- [x] `rastac check` and `jah check` run the checker, not just the parser
+- [x] `jah check` and direct `rasta` execution run the checker, not just the parser
 - [x] Optional `let`/`mut`, parameter, return, struct, union, and function annotations
 - [x] Explicit `ref T` cells (`ref expr`, `.get()`, `.set()`), invariant reference typing,
   identity equality, and documented closure/dread sharing rules

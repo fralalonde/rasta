@@ -132,8 +132,8 @@ Next:
 ### 4. Static type information or bytecode backend — partial
 
 Done:
-- The Hindley-Milner checker in `rasta.lang.types.TypeChecker` runs before evaluation and
-  in `rastac check`, `jah check`, and LSP diagnostics. It covers inference, let
+- The Hindley-Milner checker in `rasta.lang.types.TypeChecker` runs before evaluation in
+  `rasta`, `jah run`, `jah check`, and LSP diagnostics. It covers inference, let
   polymorphism, numeric promotion, annotations, unions, `is` narrowing, patterns, and
   located expected/got diagnostics.
 - The compiler records per-function early-return flow (`hasReturn`) and uses it to choose
@@ -147,7 +147,7 @@ Open:
   unbox frame slots, or monomorphize operators; the checker runs once at compile time,
   keeps warm benchmark paths unchanged, and adds roughly 30 ms to fresh-process start
   latency while its classes load.
-- A JVM bytecode backend for `rastac` is still roadmap; it would lower unboxed locals,
+- A JVM bytecode backend is still roadmap; it would lower unboxed locals,
   direct invokes, sealed-interface union tags, and exhaustive pattern switches.
 - Static types are the prerequisite for monomorphizing operators, eliminating dynamic
   frame-slot kinds, and making unboxed function calls reliable without type feedback.
@@ -177,8 +177,8 @@ Open:
    Native executables are the fast CLI path: on the development host native `rasta`/`jah`
    process startup measured 3-4 ms (`rasta hello.rasta`, `jah version`) versus roughly
    0.4-0.55 s through the JVM launcher. Release archives and `scripts/install-dev.sh` ship
-   native `rasta`, `jah`, `rastac`, and `rasta-lsp`; `bin/rasta` prefers the native
-   executable for millisecond startup. Longer-running programs still use JVMCI when
+   native `rasta`, `jah`, and `rasta-lsp`; `bin/rasta` prefers the native executable for
+   millisecond startup. Longer-running programs still use JVMCI when
    launched through the JVM fallback.
 3. **Dread spawn cost.** Immutable snapshots are shared; mutable frames still copy per
    spawn, and virtual-thread creation/join dominates `dread_spawn` warm time.

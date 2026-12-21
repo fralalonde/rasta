@@ -1,5 +1,5 @@
 #!/bin/sh
-# rasta — primary Rasta interpreter launcher. Prefers a built native executable
+# rasta — Rasta language interpreter launcher. Prefers a built native executable
 # for fast startup; set RASTA_USE_JVM=1 to force the JVM launcher.
 set -e
 case "$0" in

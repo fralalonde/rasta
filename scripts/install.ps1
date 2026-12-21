@@ -141,7 +141,7 @@ try {
     if (-not (Test-Path -LiteralPath $extracted)) {
         throw "Release archive is missing $archiveRoot"
     }
-    foreach ($required in @("bin/jah$exeSuffix", "bin/rastac$exeSuffix", "bin/rasta-lsp$exeSuffix", 'VERSION')) {
+    foreach ($required in @("bin/rasta$exeSuffix", "bin/jah$exeSuffix", "bin/rasta-lsp$exeSuffix", 'VERSION')) {
         $requiredPath = Join-Path $extracted $required
         if (-not (Test-Path -LiteralPath $requiredPath)) {
             throw "Release archive is missing $archiveRoot/$required"
