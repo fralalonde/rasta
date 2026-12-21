@@ -24,6 +24,7 @@ import picocli.CommandLine.Spec;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Unmatched;
 import rasta.lang.RastaErrors;
+import rasta.lang.RastaExit;
 import rasta.lang.RastaRunner;
 import rasta.lang.RastaVersion;
 
@@ -87,6 +88,7 @@ public final class RastaCli implements Callable<Integer> {
     private final PrintStream out;
     private final PrintStream err;
     private final boolean interactive;
+    private String[] scriptArgs = new String[0];
 
     private RastaCli(Path cwd, InputStream in, PrintStream out, PrintStream err, boolean interactive) {
         this.cwd = cwd;
@@ -116,6 +118,11 @@ public final class RastaCli implements Callable<Integer> {
     public static int run(String[] args, InputStream in, PrintStream out, PrintStream err,
             Path cwd, boolean interactive) {
         RastaCli command = new RastaCli(cwd, in, out, err, interactive);
+        if (args.length > 1 && !args[0].startsWith("-")
+                && !"version".equals(args[0]) && !"help".equals(args[0])) {
+            command.scriptArgs = java.util.Arrays.copyOfRange(args, 1, args.length);
+            args = new String[] {args[0]};
+        }
         CommandLine cli = new CommandLine(command);
         cli.setOut(new PrintWriter(out, true));
         cli.setErr(new PrintWriter(err, true));
@@ -155,12 +162,26 @@ public final class RastaCli implements Callable<Integer> {
             spec.commandLine().usage(errWriter());
             return 2;
         }
+        if (scriptArgs.length > 0 && file != null && command == null) {
+            Path scriptPath = cwd.resolve(file).normalize();
+            if (!Files.isRegularFile(scriptPath) && JAH_COMMANDS.contains(file)) {
+                return unknownCommandHint(file, List.of(scriptArgs));
+            }
+            if (!Files.isRegularFile(scriptPath) && "eval".equals(file)) {
+                return runFile(file, List.of(scriptArgs));
+            }
+            return runFile(file, List.of(scriptArgs));
+        }
         if (!unmatched.isEmpty()) {
+            if (file != null && command == null
+                    && Files.isRegularFile(cwd.resolve(file).normalize())) {
+                return runFile(file, List.copyOf(unmatched));
+            }
             if (file != null && JAH_COMMANDS.contains(file)) {
                 return unknownCommandHint(file, unmatched);
             }
             if (command == null && file == null && unmatched.size() == 1) {
-                return runFile(unmatched.get(0));
+                return runFile(unmatched.get(0), List.of());
             }
             String extras = file == null ? String.join(" ", unmatched)
                     : (file + " " + String.join(" ", unmatched));
@@ -173,7 +194,7 @@ public final class RastaCli implements Callable<Integer> {
             return runCommand(command);
         }
         if (file != null) {
-            return runFile(file);
+            return runFile(file, List.of());
         }
         return runRepl();
     }
@@ -182,14 +203,17 @@ public final class RastaCli implements Callable<Integer> {
         return new PrintWriter(err, true);
     }
 
-    private int runFile(String name) {
+    private int runFile(String name, List<String> scriptArgs) {
         Path path = cwd.resolve(name).normalize();
         if (Files.isRegularFile(path)) {
             try {
                 String code = Files.readString(path, StandardCharsets.UTF_8);
-                RastaRunner.runSource(code, path.toString(), out, err);
+                RastaRunner.runSource(code, path.toString(), out, err, scriptArgs);
                 out.flush();
                 return 0;
+            } catch (RastaExit e) {
+                out.flush();
+                return e.code();
             } catch (PolyglotException e) {
                 err.println(RastaErrors.format(e));
                 return 1;
@@ -240,6 +264,9 @@ public final class RastaCli implements Callable<Integer> {
             RastaRunner.runSource(code, "<command>", out, err);
             out.flush();
             return 0;
+        } catch (RastaExit e) {
+            out.flush();
+            return e.code();
         } catch (PolyglotException e) {
             err.println(RastaErrors.format(e));
             return 1;
@@ -282,6 +309,9 @@ public final class RastaCli implements Callable<Integer> {
             out.println();
             out.flush();
             return 0;
+        } catch (RastaExit e) {
+            out.flush();
+            return e.code();
         } catch (IOException e) {
             err.println("rasta: " + e.getMessage());
             return 1;
@@ -297,6 +327,9 @@ public final class RastaCli implements Callable<Integer> {
             }
             out.flush();
             return 0;
+        } catch (RastaExit e) {
+            out.flush();
+            return e.code();
         } catch (PolyglotException e) {
             err.println(RastaErrors.format(e));
             return 1;

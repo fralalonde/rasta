@@ -1,8 +1,11 @@
 package rasta.lang;
 
 import java.io.OutputStream;
+import java.util.List;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.Value;
 
 /** Small host entry for CLIs and tests. One context, one source, done. */
 public final class RastaRunner {
@@ -22,8 +25,21 @@ public final class RastaRunner {
     }
 
     public static void runSource(String code, String name, OutputStream out, OutputStream err) {
+        runSource(code, name, out, err, List.of());
+    }
+
+    public static void runSource(String code, String name, OutputStream out, OutputStream err,
+            List<String> args) {
+        RastaScript.Frame previous = RastaScript.enter(name, args);
         try (Context context = newContext(out, err)) {
-            context.eval(source(code, name));
+            try {
+                context.eval(source(code, name));
+            } catch (PolyglotException e) {
+                propagateExit(e);
+                throw e;
+            }
+        } finally {
+            RastaScript.restore(previous);
         }
     }
 
@@ -33,12 +49,34 @@ public final class RastaRunner {
      */
     public static String evalSourceForDisplay(String code, String name,
             OutputStream out, OutputStream err) {
+        RastaScript.Frame previous = RastaScript.enter(name, List.of());
         try (Context context = newContext(out, err)) {
-            org.graalvm.polyglot.Value value = context.eval(source(code, name));
-            if (value.isString() || value.isNumber() || value.isBoolean()) {
-                return value.toString();
+            try {
+                Value value = context.eval(source(code, name));
+                if (value.isString() || value.isNumber() || value.isBoolean()) {
+                    return value.toString();
+                }
+                return null;
+            } catch (PolyglotException e) {
+                propagateExit(e);
+                throw e;
             }
-            return null;
+        } finally {
+            RastaScript.restore(previous);
+        }
+    }
+
+    private static void propagateExit(PolyglotException e) {
+        if (e.isGuestException()) {
+            Value guest = e.getGuestObject();
+            if (guest != null && guest.hasMember("exitCode")) {
+                throw new RastaExit(guest.getMember("exitCode").asInt());
+            }
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof RastaExit exit) {
+                throw exit;
+            }
         }
     }
 
@@ -49,5 +87,4 @@ public final class RastaRunner {
             throw new RuntimeException("cannot read source: " + name, e);
         }
     }
-
 }

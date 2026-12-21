@@ -668,7 +668,7 @@ public final class Parser {
                     for (String part : packed.lexeme.split("\\.")) {
                         expr = at(new FieldNode(expr, part), dot);
                     }
-                } else if (check(Type.IDENT) || check(Type.INT)) {
+                } else if (check(Type.IDENT) || check(Type.INT) || check(Type.KW_SPAWN)) {
                     Token field = advance();
                     expr = at(new FieldNode(expr, field.lexeme), field);
                 } else {
@@ -697,7 +697,7 @@ public final class Parser {
                 advance();
                 return at(new LiteralNode(t.literal), t);
             }
-            case STRING -> {
+            case STRING, BYTES -> {
                 advance();
                 return at(new LiteralNode(t.literal), t);
             }

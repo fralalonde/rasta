@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import rasta.lang.JavaFfi;
 import rasta.lang.RastaAtomic;
+import rasta.lang.RastaBytes;
+import rasta.lang.RastaHostObject;
 import rasta.lang.RastaChannel;
 import rasta.lang.RastaEnumType;
 import rasta.lang.RastaErr;
@@ -144,12 +146,21 @@ public final class FieldNode extends RastaNode {
                 return method;
             }
         }
+        if (value instanceof RastaHostObject host) {
+            Object member = host.member(field);
+            if (member != null) {
+                return member;
+            }
+        }
         if (value instanceof RastaErr err && "value".equals(field)) {
             return err.value();
         }
         if (value instanceof String text) {
             if ("length".equals(field)) {
                 return (long) text.length();
+            }
+            if ("byteLength".equals(field)) {
+                return (long) text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
             }
             Object textMethod = textMethod(text, field);
             if (textMethod != null) {
@@ -270,6 +281,8 @@ public final class FieldNode extends RastaNode {
                 }
                 return text.repeat((int) count);
             });
+            case "bytes" -> RastaFunction.builtin("bytes", 1,
+                    (args) -> RastaBytes.fromText(text));
             default -> null;
         };
         return function == null ? null : new RastaBoundMethod(field, function, text);

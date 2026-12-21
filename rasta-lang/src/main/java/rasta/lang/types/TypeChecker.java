@@ -1,5 +1,6 @@
 package rasta.lang.types;
 
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import rasta.lang.Builtins;
+import rasta.lang.RastaBytes;
 import rasta.lang.RastaValues;
 import rasta.lang.modules.ModuleGraph;
 import rasta.lang.modules.ModuleGraph.Declaration;
@@ -625,8 +627,9 @@ public final class TypeChecker {
     private boolean isPredefinedTypeName(String name) {
         return switch (name) {
             case "Int", "Float", "Bool", "Text", "Fn", "Dynamic", "Any", "Never", "Err",
-                    "Atomic", "Channel", "Reflection", "JavaClass", "JavaObject", "Foreign" ->
-                    true;
+                    "Atomic", "Channel", "Reflection", "JavaClass", "JavaObject", "Foreign",
+                    "Bytes", "BytesBuilder", "Path", "Reader", "Writer", "Command", "Process",
+                    "ProcessOutput", "PathIter", "ZipWriter", "ZipReader" -> true;
             default -> false;
         };
     }
@@ -1203,6 +1206,39 @@ public final class TypeChecker {
                 case "Foreign":
                     requireNoArgs(named, args);
                     return Type.JAVA_OBJECT;
+                case "Bytes":
+                    requireNoArgs(named, args);
+                    return Type.BYTES;
+                case "BytesBuilder":
+                    requireNoArgs(named, args);
+                    return Type.BYTES_BUILDER;
+                case "Path":
+                    requireNoArgs(named, args);
+                    return Type.PATH;
+                case "Reader":
+                    requireNoArgs(named, args);
+                    return Type.READER;
+                case "Writer":
+                    requireNoArgs(named, args);
+                    return Type.WRITER;
+                case "Command":
+                    requireNoArgs(named, args);
+                    return Type.COMMAND;
+                case "Process":
+                    requireNoArgs(named, args);
+                    return Type.PROCESS;
+                case "ProcessOutput":
+                    requireNoArgs(named, args);
+                    return Type.PROCESS_OUTPUT;
+                case "PathIter":
+                    requireNoArgs(named, args);
+                    return Type.PATH_ITER;
+                case "ZipWriter":
+                    requireNoArgs(named, args);
+                    return Type.ZIP_WRITER;
+                case "ZipReader":
+                    requireNoArgs(named, args);
+                    return Type.ZIP_READER;
                 default:
                     break;
             }
@@ -2593,6 +2629,9 @@ public final class TypeChecker {
             if (value instanceof String) {
                 return Type.TEXT;
             }
+            if (value instanceof RastaBytes) {
+                return Type.BYTES;
+            }
             if (value == RastaValues.UNIT) {
                 return Type.UNIT;
             }
@@ -3388,6 +3427,13 @@ public final class TypeChecker {
                 if (left == Type.NEVER || right == Type.NEVER) {
                     yield Type.NEVER;
                 }
+                if (left == Type.BYTES && right == Type.BYTES) {
+                    yield Type.BYTES;
+                }
+                if (left == Type.BYTES || right == Type.BYTES) {
+                    throw error(binary, "+: want two Bytes or Text and a value, got "
+                            + format(left) + " and " + format(right));
+                }
                 if (isText(left) || isText(right)) {
                     yield Type.TEXT;
                 }
@@ -3859,14 +3905,14 @@ public final class TypeChecker {
                 if (value == Type.DYNAMIC || value == Type.NEVER || value instanceof Type.Var) {
                     return Type.INT;
                 }
-                if (isText(value) || value instanceof Type.TupleType) {
+                if (isText(value) || value instanceof Type.TupleType || value == Type.BYTES) {
                     return Type.INT;
                 }
                 if (value instanceof Type.UnionType union) {
                     for (Type member : union.members) {
                         Type simplified = simplify(member);
                         if (!isText(simplified) && !(simplified instanceof Type.TupleType)
-                                && simplified != Type.DYNAMIC) {
+                                && simplified != Type.BYTES && simplified != Type.DYNAMIC) {
                             throw error(call, "len: want Text or Tuple, got " + format(value));
                         }
                     }
@@ -3980,6 +4026,128 @@ public final class TypeChecker {
                 requireAtomic(name, receiver, call);
                 int[] pos = argPos(argNodes, 0, call, bound);
                 checkSubtype(fullArgs.get(1), Type.INT, pos[0], pos[1], name);
+                return Type.INT;
+            }
+            case "bytes": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "bytes");
+                return Type.BYTES;
+            }
+            case "bytesFromHex": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "bytesFromHex");
+                return makeUnion(List.of(Type.BYTES, new Type.ErrType(Type.TEXT)));
+            }
+            case "bytesBuilder": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return Type.BYTES_BUILDER;
+            }
+            case "path": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "path");
+                return Type.PATH;
+            }
+            case "cwdPath":
+            case "homePath": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return Type.PATH;
+            }
+            case "tempDir": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "tempDir");
+                return makeUnion(List.of(Type.PATH, ioErrorType()));
+            }
+            case "tempFile": {
+                requireArity(name, 2 - (bound ? 1 : 0), got, call);
+                int[] p0 = argPos(argNodes, 0, call, bound);
+                int[] p1 = argPos(argNodes, 1, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, p0[0], p0[1], "tempFile");
+                checkSubtype(fullArgs.get(1), Type.TEXT, p1[0], p1[1], "tempFile");
+                return makeUnion(List.of(Type.PATH, ioErrorType()));
+            }
+            case "command": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "command");
+                return Type.COMMAND;
+            }
+            case "which": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.TEXT, pos[0], pos[1], "which");
+                return makeUnion(List.of(Type.PATH, Type.UNIT));
+            }
+            case "scriptPath": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return Type.PATH;
+            }
+            case "argCount": {
+                requireArity(name, 0 - (bound ? 1 : 0), got, call);
+                return Type.INT;
+            }
+            case "arg": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.INT, pos[0], pos[1], "arg");
+                return Type.TEXT;
+            }
+            case "exit": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.INT, pos[0], pos[1], "exit");
+                return Type.NEVER;
+            }
+            case "hashSha256Bytes": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.BYTES, pos[0], pos[1], "hashSha256Bytes");
+                return Type.TEXT;
+            }
+            case "hashSha256Reader": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.READER, pos[0], pos[1], "hashSha256Reader");
+                return makeUnion(List.of(Type.TEXT, ioErrorType()));
+            }
+            case "zipWriter": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.WRITER, pos[0], pos[1], "zipWriter");
+                return Type.ZIP_WRITER;
+            }
+            case "zipOpen": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), makeUnion(List.of(Type.PATH, Type.TEXT)),
+                        pos[0], pos[1], "zipOpen");
+                return ioResult(Type.ZIP_READER);
+            }
+            case "zipOpenBytes": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.BYTES, pos[0], pos[1], "zipOpenBytes");
+                return ioResult(Type.ZIP_READER);
+            }
+            case "deflateRaw": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.BYTES, pos[0], pos[1], "deflateRaw");
+                return Type.BYTES;
+            }
+            case "inflateRaw": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.BYTES, pos[0], pos[1], "inflateRaw");
+                return makeUnion(List.of(Type.BYTES, new Type.ErrType(Type.TEXT)));
+            }
+            case "crc32": {
+                requireArity(name, 1 - (bound ? 1 : 0), got, call);
+                int[] pos = argPos(argNodes, 0, call, bound);
+                checkSubtype(fullArgs.get(0), Type.BYTES, pos[0], pos[1], "crc32");
                 return Type.INT;
             }
             default:
@@ -4099,6 +4267,21 @@ public final class TypeChecker {
             return Type.DYNAMIC;
         }
         if (base instanceof Type.Named named) {
+            if (named.kind == Type.Kind.HOST) {
+                Type hostMember = hostMemberType(named.name, name, field);
+                if (hostMember != null) {
+                    return hostMember;
+                }
+                TraitMethodInfo hostTrait = concreteTraitMethod(base, name, field);
+                if (hostTrait != null) {
+                    return traitMethodType(hostTrait);
+                }
+                Type method = tryBoundMethod(field, env, base);
+                if (method != null) {
+                    return method;
+                }
+                throw error(field, named.name + " has no field ." + name);
+            }
             if (named.kind == Type.Kind.STRUCT) {
                 StructInfo info = structs.get(named.name);
                 if (info != null && info.fieldMap.containsKey(name)) {
@@ -4120,9 +4303,15 @@ public final class TypeChecker {
                 if ("length".equals(name)) {
                     return Type.INT;
                 }
+                if ("byteLength".equals(name)) {
+                    return Type.INT;
+                }
                 switch (name) {
                     case "trim", "upper", "lower" -> {
                         return new Type.FnType(List.of(), Type.TEXT);
+                    }
+                    case "bytes" -> {
+                        return new Type.FnType(List.of(), Type.BYTES);
                     }
                     case "contains", "startsWith", "endsWith" -> {
                         return new Type.FnType(List.of(Type.TEXT), Type.BOOL);
@@ -4353,6 +4542,154 @@ public final class TypeChecker {
             }
         }
         return true;
+    }
+
+    private Type ioErrorType() {
+        return new Type.ErrType(javaExceptionType(IOException.class));
+    }
+
+    private Type ioResult(Type value) {
+        return makeUnion(List.of(value, ioErrorType()));
+    }
+
+    private Type pathArgType() {
+        return makeUnion(List.of(Type.PATH, Type.TEXT));
+    }
+
+    private Type fn(Type result, Type... params) {
+        return new Type.FnType(List.of(params), result);
+    }
+
+    private Type hostMemberType(String host, String field, FieldNode node) {
+        Type io = ioErrorType();
+        Type unitOrErr = makeUnion(List.of(Type.UNIT, io));
+        Type bytesOrErr = makeUnion(List.of(Type.BYTES, io));
+        Type textOrErr = makeUnion(List.of(Type.TEXT, io));
+        Type intOrErr = makeUnion(List.of(Type.INT, io));
+        Type pathOrErr = makeUnion(List.of(Type.PATH, io));
+        Type pathMaybe = makeUnion(List.of(Type.PATH, Type.UNIT));
+        Type textMaybe = makeUnion(List.of(Type.TEXT, Type.UNIT));
+        Type paths = pathArgType();
+        return switch (host) {
+            case "Bytes" -> switch (field) {
+                case "length" -> Type.INT;
+                case "isEmpty" -> fn(Type.BOOL);
+                case "get" -> fn(Type.INT, Type.INT);
+                case "slice" -> fn(Type.BYTES, Type.INT, Type.INT);
+                case "concat" -> fn(Type.BYTES, Type.BYTES);
+                case "startsWith", "endsWith", "contains" -> fn(Type.BOOL, Type.BYTES);
+                case "indexOf", "lastIndexOf" -> fn(Type.INT, Type.BYTES);
+                case "toHex", "toTextLossy", "toString" -> fn(Type.TEXT);
+                case "toText" -> fn(makeUnion(List.of(Type.TEXT, new Type.ErrType(Type.TEXT))));
+                case "reader" -> fn(Type.READER);
+                case "writeTo" -> fn(unitOrErr, Type.WRITER);
+                case "readU16Le", "readU32Le", "readU64Le" -> fn(Type.INT, Type.INT);
+                default -> null;
+            };
+            case "BytesBuilder" -> switch (field) {
+                case "length" -> Type.INT;
+                case "push" -> fn(Type.UNIT, Type.INT);
+                case "extend", "write" -> fn(Type.UNIT, Type.BYTES);
+                case "writeText" -> fn(Type.UNIT, Type.TEXT);
+                case "writeU16Le", "writeU32Le", "writeU64Le" -> fn(Type.UNIT, Type.INT);
+                case "build" -> fn(Type.BYTES);
+                case "clear" -> fn(Type.UNIT);
+                case "writer" -> fn(Type.WRITER);
+                default -> null;
+            };
+            case "Path" -> switch (field) {
+                case "text", "toString", "asPosix" -> fn(Type.TEXT);
+                case "name", "stem", "extension" -> fn(textMaybe);
+                case "parent" -> fn(pathMaybe);
+                case "isAbsolute", "exists", "isFile", "isDirectory" -> fn(Type.BOOL);
+                case "normalize", "absolute" -> fn(Type.PATH);
+                case "real" -> fn(pathOrErr);
+                case "join", "resolve" -> fn(Type.PATH, paths);
+                case "relativeTo" -> fn(pathOrErr, paths);
+                case "startsWith", "endsWith" -> fn(Type.BOOL, paths);
+                case "size", "lastModified" -> fn(intOrErr);
+                case "createDir", "createDirs", "remove", "removeTree" -> fn(unitOrErr);
+                case "copyTo", "copyTree", "moveTo" -> fn(unitOrErr, paths);
+                case "chmod" -> fn(unitOrErr, Type.INT);
+                case "readBytes" -> fn(bytesOrErr);
+                case "writeBytes", "appendBytes" -> fn(unitOrErr, Type.BYTES);
+                case "readText" -> fn(textOrErr);
+                case "writeText", "appendText" -> fn(unitOrErr, Type.TEXT);
+                case "reader" -> fn(ioResult(Type.READER));
+                case "writer", "appendWriter" -> fn(ioResult(Type.WRITER));
+                case "list", "walk" -> fn(ioResult(Type.PATH_ITER));
+                case "tempDir" -> fn(pathOrErr, Type.TEXT);
+                case "tempFile" -> fn(pathOrErr, Type.TEXT, Type.TEXT);
+                default -> null;
+            };
+            case "Reader" -> switch (field) {
+                case "read", "readExact" -> fn(bytesOrErr, Type.INT);
+                case "readAll" -> fn(bytesOrErr);
+                case "readLine" -> fn(makeUnion(List.of(Type.TEXT, Type.UNIT, io)));
+                case "close" -> fn(unitOrErr);
+                case "copyTo" -> fn(intOrErr, Type.WRITER);
+                default -> null;
+            };
+            case "Writer" -> switch (field) {
+                case "write" -> fn(unitOrErr, Type.BYTES);
+                case "writeByte" -> fn(unitOrErr, Type.INT);
+                case "writeText" -> fn(unitOrErr, Type.TEXT);
+                case "flush", "close" -> fn(unitOrErr);
+                default -> null;
+            };
+            case "Command" -> switch (field) {
+                case "arg" -> fn(Type.COMMAND, Type.TEXT);
+                case "cwd" -> fn(Type.COMMAND, paths);
+                case "env" -> fn(Type.COMMAND, Type.TEXT, Type.TEXT);
+                case "envRemove" -> fn(Type.COMMAND, Type.TEXT);
+                case "clearEnv" -> fn(Type.COMMAND);
+                case "input" -> fn(Type.COMMAND, Type.BYTES);
+                case "timeout" -> fn(Type.COMMAND, Type.INT);
+                case "status" -> fn(intOrErr);
+                case "output" -> fn(ioResult(Type.PROCESS_OUTPUT));
+                case "spawn" -> fn(ioResult(Type.PROCESS));
+                default -> null;
+            };
+            case "Process" -> switch (field) {
+                case "stdin" -> Type.WRITER;
+                case "stdout", "stderr" -> Type.READER;
+                case "wait" -> fn(intOrErr);
+                case "waitTimeout" -> fn(ioResult(Type.BOOL), Type.INT);
+                case "exitCode" -> fn(makeUnion(List.of(Type.INT, Type.UNIT)));
+                case "kill" -> fn(Type.UNIT);
+                case "isAlive" -> fn(Type.BOOL);
+                default -> null;
+            };
+            case "ProcessOutput" -> switch (field) {
+                case "status" -> Type.INT;
+                case "stdout", "stderr" -> Type.BYTES;
+                default -> null;
+            };
+            case "PathIter" -> switch (field) {
+                case "length" -> Type.INT;
+                case "next" -> fn(makeUnion(List.of(Type.PATH, Type.UNIT)));
+                default -> null;
+            };
+            case "ZipWriter" -> switch (field) {
+                case "addBytes" -> fn(unitOrErr, Type.TEXT, Type.BYTES, Type.BOOL);
+                case "addText" -> fn(unitOrErr, Type.TEXT, Type.TEXT, Type.BOOL);
+                case "addFile" -> fn(unitOrErr, Type.TEXT, paths, Type.BOOL);
+                case "addReader" -> fn(unitOrErr, Type.TEXT, Type.READER, Type.BOOL);
+                case "finish" -> fn(unitOrErr);
+                default -> null;
+            };
+            case "ZipReader" -> switch (field) {
+                case "namesReader" -> fn(Type.READER);
+                case "contains" -> fn(Type.BOOL, Type.TEXT);
+                case "read" -> fn(bytesOrErr, Type.TEXT);
+                case "extract" -> fn(unitOrErr, Type.TEXT, paths);
+                case "extractTo" -> fn(intOrErr, paths);
+                case "extractPrefix" -> fn(intOrErr, Type.TEXT, paths);
+                case "close" -> fn(unitOrErr);
+                default -> null;
+            };
+            default -> null;
+        };
     }
 
     private Type tryNativeMethod(String name, Type receiver, FieldNode field) {

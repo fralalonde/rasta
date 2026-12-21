@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.io.ByteArrayOutputStream;
+import rasta.lang.RastaBytes;
 import rasta.lang.parser.Token.Type;
 
 /** Hand-rolled lexer. No dependency, no drama. */
@@ -63,6 +65,8 @@ public final class Lexer {
                 }
             } else if (c == '/' && peek(1) == '*') {
                 skipBlockComment();
+            } else if (c == 'b' && peek(1) == '"') {
+                lexBytes();
             } else if (c == '"') {
                 lexString();
             } else if (Character.isDigit(c)) {
@@ -125,6 +129,59 @@ public final class Lexer {
             }
         }
         throw error(startLine, startCol, "unclosed string");
+    }
+
+    private void lexBytes() {
+        int startLine = line;
+        int startCol = col;
+        advance(); // b
+        advance(); // opening quote
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        while (!atEnd()) {
+            char c = advance();
+            if (c == '"') {
+                RastaBytes value = new RastaBytes(bytes.toByteArray());
+                tokens.add(new Token(Type.BYTES, value.toString(), value, startLine, startCol));
+                return;
+            }
+            if (c == '\n') {
+                throw error(startLine, startCol, "unclosed byte string");
+            }
+            if (c == '\\') {
+                if (atEnd()) {
+                    break;
+                }
+                char esc = advance();
+                switch (esc) {
+                    case 'n' -> bytes.write('\n');
+                    case 't' -> bytes.write('\t');
+                    case 'r' -> bytes.write('\r');
+                    case '0' -> bytes.write(0);
+                    case '"' -> bytes.write('"');
+                    case '\\' -> bytes.write('\\');
+                    case 'x' -> {
+                        if (pos + 1 >= src.length()) {
+                            throw error(line, col, "bad byte escape: \\x needs two hex digits");
+                        }
+                        char h1 = advance();
+                        char h2 = advance();
+                        int hi = Character.digit(h1, 16);
+                        int lo = Character.digit(h2, 16);
+                        if (hi < 0 || lo < 0) {
+                            throw error(line, col, "bad byte escape: \\x" + h1 + h2);
+                        }
+                        bytes.write((hi << 4) | lo);
+                    }
+                    default -> throw error(line, col, "bad byte escape: \\" + esc);
+                }
+            } else {
+                if (c > 0xff) {
+                    throw error(line, col, "byte string holds bytes 0..255; use Text for Unicode");
+                }
+                bytes.write(c);
+            }
+        }
+        throw error(startLine, startCol, "unclosed byte string");
     }
 
     private void lexNumber() {

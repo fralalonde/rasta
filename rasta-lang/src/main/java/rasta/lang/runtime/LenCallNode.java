@@ -2,6 +2,7 @@ package rasta.lang.runtime;
 
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node.Child;
+import rasta.lang.RastaBytes;
 import rasta.lang.RastaCallable;
 import rasta.lang.RastaFunction;
 import rasta.lang.RastaPanic;
@@ -29,6 +30,9 @@ public final class LenCallNode extends RastaNode {
         }
         if (value instanceof RastaTuple tuple) {
             return (long) tuple.items().size();
+        }
+        if (value instanceof RastaBytes bytes) {
+            return (long) bytes.length();
         }
         Object callee = FieldNode.resolveValue(frame, value, "len", methodRef,
                 new RastaTraitRegistry(), sourceLocation());

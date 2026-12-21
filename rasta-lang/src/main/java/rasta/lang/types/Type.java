@@ -16,7 +16,8 @@ public abstract sealed class Type
     public enum Kind {
         INT, FLOAT, BOOL, TEXT,
         ENUM, STRUCT, UNION, INTERFACE,
-        FUNCTION, ATOMIC, CHANNEL, REFLECTION, JAVA_CLASS, JAVA_OBJECT, FOREIGN_FN, EXCEPTION
+        FUNCTION, ATOMIC, CHANNEL, REFLECTION, JAVA_CLASS, JAVA_OBJECT, FOREIGN_FN, EXCEPTION,
+        HOST
     }
 
     public static final class Named extends Type {
@@ -188,6 +189,17 @@ public abstract sealed class Type
     public static final Named JAVA_CLASS = new Named("JavaClass", Kind.JAVA_CLASS);
     public static final Named JAVA_OBJECT = new Named("JavaObject", Kind.JAVA_OBJECT);
     public static final Named FOREIGN_FN = new Named("ForeignFn", Kind.FOREIGN_FN);
+    public static final Named BYTES = new Named("Bytes", Kind.HOST);
+    public static final Named BYTES_BUILDER = new Named("BytesBuilder", Kind.HOST);
+    public static final Named PATH = new Named("Path", Kind.HOST);
+    public static final Named READER = new Named("Reader", Kind.HOST);
+    public static final Named WRITER = new Named("Writer", Kind.HOST);
+    public static final Named COMMAND = new Named("Command", Kind.HOST);
+    public static final Named PROCESS = new Named("Process", Kind.HOST);
+    public static final Named PROCESS_OUTPUT = new Named("ProcessOutput", Kind.HOST);
+    public static final Named PATH_ITER = new Named("PathIter", Kind.HOST);
+    public static final Named ZIP_WRITER = new Named("ZipWriter", Kind.HOST);
+    public static final Named ZIP_READER = new Named("ZipReader", Kind.HOST);
     public static final UnitType UNIT = new UnitType();
     public static final NeverType NEVER = new NeverType();
     public static final DynamicType DYNAMIC = new DynamicType();

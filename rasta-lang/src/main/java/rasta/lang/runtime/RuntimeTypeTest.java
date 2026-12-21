@@ -3,6 +3,17 @@ package rasta.lang.runtime;
 import java.util.List;
 import rasta.lang.RastaAtomic;
 import rasta.lang.RastaBitset;
+import rasta.lang.RastaBytes;
+import rasta.lang.RastaBytesBuilder;
+import rasta.lang.RastaCommand;
+import rasta.lang.RastaPath;
+import rasta.lang.RastaPathIter;
+import rasta.lang.RastaProcess;
+import rasta.lang.RastaProcessOutput;
+import rasta.lang.RastaReader;
+import rasta.lang.RastaWriter;
+import rasta.lang.RastaZipReader;
+import rasta.lang.RastaZipWriter;
 import rasta.lang.RastaCallable;
 import rasta.lang.RastaChannel;
 import rasta.lang.RastaEnumType;
@@ -118,6 +129,28 @@ public final class RuntimeTypeTest {
                 case "JavaObject":
                 case "Foreign":
                     return value instanceof RastaJavaObject;
+                case "Bytes":
+                    return value instanceof RastaBytes;
+                case "BytesBuilder":
+                    return value instanceof RastaBytesBuilder;
+                case "Path":
+                    return value instanceof RastaPath;
+                case "Reader":
+                    return value instanceof RastaReader;
+                case "Writer":
+                    return value instanceof RastaWriter;
+                case "Command":
+                    return value instanceof RastaCommand;
+                case "Process":
+                    return value instanceof RastaProcess;
+                case "ProcessOutput":
+                    return value instanceof RastaProcessOutput;
+                case "PathIter":
+                    return value instanceof RastaPathIter;
+                case "ZipWriter":
+                    return value instanceof RastaZipWriter;
+                case "ZipReader":
+                    return value instanceof RastaZipReader;
                 default:
                     return matchesNamed(value, name, registry);
             }

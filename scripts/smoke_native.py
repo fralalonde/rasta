@@ -124,6 +124,15 @@ def main() -> int:
         raise SystemExit("smoke-native: rasta --command failed")
     if run([str(rasta)], input_text="print(6 * 9)\n").strip() != "54":
         raise SystemExit("smoke-native: rasta stdin REPL failed")
+    if run([str(rasta), "-c", "print(b\"PK\\x05\\x06\".toHex())"]).strip() != "504b0506":
+        raise SystemExit("smoke-native: rasta bytes failed")
+    if run([str(rasta), "-c", "print(hashSha256Bytes(\"hello\".bytes()))"]).strip() != (
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"):
+        raise SystemExit("smoke-native: rasta hash failed")
+    if run([str(rasta), "-c",
+            "let b = bytesBuilder(); let z = zipWriter(b.writer()); z.addText(\"a.txt\", \"hi\", false)!; z.finish()!; "
+            "let r = zipOpenBytes(b.build())!; print(r.read(\"a.txt\")!.toText())"]).strip() != "hi":
+        raise SystemExit("smoke-native: rasta zip failed")
     hello = run([str(jah), "run", str(ROOT / "examples" / "hello.rasta")]).strip()
     if hello != "One love from Rasta":
         raise SystemExit(f"smoke-native: unexpected hello output: {hello!r}")
@@ -164,6 +173,15 @@ def main() -> int:
         fs_demo = run([str(jah), "run", str(probe)], cwd=work).strip()
         if fs_demo != "true" or (work / "probe.txt").exists():
             raise SystemExit(f"smoke-native: unexpected fs output: {fs_demo!r}")
+
+        args_probe = work / "args_probe.rasta"
+        args_probe.write_text(
+            "print(argCount());\nprint(arg(0));\nprint(arg(1));\nprint(scriptPath().name()!);\n",
+            encoding="utf-8",
+        )
+        args_out = run([str(rasta), str(args_probe), "--flag", "value"]).strip()
+        if args_out != "2\n--flag\nvalue\nargs_probe.rasta":
+            raise SystemExit(f"smoke-native: unexpected script args output: {args_out!r}")
     print(f"smoke-native: {label} ok")
     return 0
 

@@ -28,6 +28,10 @@ Bootstrap v0 is alive and tested:
   `replace`, `substring`, `indexOf`, `repeat`) and stdin/environment/write builtins.
 - `jah test` discovery and execution for `tests/**/*.rasta`, `*_test.rasta`, or explicit
   test files with per-file status markers and `irie` summaries.
+- Host runtime built-ins: `Bytes` literals and operations, `BytesBuilder`, `Reader`/`Writer`
+  streams, Java NIO `Path`/filesystem operations, `Command`/`Process` capture and pipes,
+  script arguments/path/exit, JDK-backed SHA-256, raw DEFLATE/CRC32, and deterministic ZIP
+  read/write helpers.
 - Runnable standard-library examples for every bundled module under `examples/stdlib/`.
 - LSP `textDocument/definition` plus VS Code definition provider support for Ctrl-click
   go-to-definition across locals, types, enum variants, and imported modules.

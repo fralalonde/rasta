@@ -24,5 +24,6 @@
 
 - [Testing](testing.md)
 - [Tooling](tooling.md)
+- [Bytes, files, and processes](host-runtime.md)
 - [Editors and debugging](editors.md)
 - [Project status and roadmap](status-and-roadmap.md)

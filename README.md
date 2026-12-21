@@ -156,7 +156,7 @@ and examples.
 - [Dreads](doc/dreads.md) · [Java FFI](doc/ffi.md) · [Reflection](doc/reflection.md) · [Rust FFI plan](doc/rust-ffi.md)
 - [`rasta` CLI](doc/rasta.md) · [`jah`](doc/jah.md) · [LSP](doc/lsp.md) · [Debugger](doc/debugger.md) · [Engine](doc/engine.md)
 - [Building from source](doc/build.md) · [Rasta releases and artifacts](doc/release.md) · [jah versioning and release](doc/jah-release.md)
-- [Current build](doc/current-build.md)
+- [Current build](doc/current-build.md) · [Host runtime](doc/host.md)
 - [Editors and debugging](doc/editors.md) · [asdf plugin](doc/asdf.md) · [Roadmap](doc/roadmap.md) · [Performance](doc/performance.md)
 
 ## License

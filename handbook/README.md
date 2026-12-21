@@ -47,6 +47,7 @@ The handbook teaches the language. The shorter reference material stays in the r
 - [Building from source](../doc/build.md)
 - [Rasta releases and artifacts](../doc/release.md)
 - [`jah` versioning and release](../doc/jah-release.md)
+- [Host runtime](../doc/host.md)
 - [Current build](../doc/current-build.md) and [roadmap](../doc/roadmap.md)
 
 Rasta is distributed under the GNU General Public License v3.0 or later. See

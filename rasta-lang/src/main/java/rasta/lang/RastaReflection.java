@@ -93,6 +93,27 @@ public record RastaReflection(
         if (value instanceof RastaJavaCallable callable) {
             return simple("foreign_fn", callable.name());
         }
+        if (value instanceof RastaBytes) {
+            return simple("bytes", "Bytes");
+        }
+        if (value instanceof RastaPath) {
+            return simple("path", "Path");
+        }
+        if (value instanceof RastaReader) {
+            return simple("reader", "Reader");
+        }
+        if (value instanceof RastaWriter) {
+            return simple("writer", "Writer");
+        }
+        if (value instanceof RastaProcess) {
+            return simple("process", "Process");
+        }
+        if (value instanceof RastaZipWriter) {
+            return simple("zip_writer", "ZipWriter");
+        }
+        if (value instanceof RastaZipReader) {
+            return simple("zip_reader", "ZipReader");
+        }
         return simple("unknown", "Unknown");
     }
 

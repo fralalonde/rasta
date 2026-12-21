@@ -68,10 +68,16 @@ class RastaCliTest {
         assertTrue(missing.err().contains("Missing required parameter"), missing.err());
         assertTrue(missing.err().contains("Usage: rasta"), missing.err());
 
-        write("args.rasta", "print(\"args\");\n");
-        Result extra = run("args.rasta", "extra");
-        assertEquals(2, extra.code());
-        assertTrue(extra.err().contains("unexpected arguments"), extra.err());
+        write("args.rasta", "print(arg(0)); print(arg(1));\n");
+        Result withArgs = run("args.rasta", "--flag", "value");
+        assertEquals(0, withArgs.code(), withArgs.err());
+        assertEquals("--flag\nvalue", withArgs.out());
+
+        write("quit.rasta", "print(\"bye\"); exit(7); print(\"nope\");\n");
+        Result exit = run("quit.rasta");
+        assertEquals(7, exit.code());
+        assertEquals("bye", exit.out());
+        assertEquals("", exit.err());
     }
 
     @Test

@@ -92,6 +92,39 @@ public final class RastaValues {
         if (value instanceof RastaStructType) {
             return "StructType";
         }
+        if (value instanceof RastaBytes) {
+            return "Bytes";
+        }
+        if (value instanceof RastaBytesBuilder) {
+            return "BytesBuilder";
+        }
+        if (value instanceof RastaPath) {
+            return "Path";
+        }
+        if (value instanceof RastaReader) {
+            return "Reader";
+        }
+        if (value instanceof RastaWriter) {
+            return "Writer";
+        }
+        if (value instanceof RastaCommand) {
+            return "Command";
+        }
+        if (value instanceof RastaProcess) {
+            return "Process";
+        }
+        if (value instanceof RastaProcessOutput) {
+            return "ProcessOutput";
+        }
+        if (value instanceof RastaPathIter) {
+            return "PathIter";
+        }
+        if (value instanceof RastaZipWriter) {
+            return "ZipWriter";
+        }
+        if (value instanceof RastaZipReader) {
+            return "ZipReader";
+        }
         return "unknown";
     }
 

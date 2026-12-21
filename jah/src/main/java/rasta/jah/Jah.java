@@ -21,6 +21,7 @@ import picocli.CommandLine.Spec;
 import picocli.CommandLine.Model.CommandSpec;
 import rasta.jah.kdl.KdlException;
 import rasta.lang.RastaErrors;
+import rasta.lang.RastaExit;
 import rasta.lang.RastaModules;
 import rasta.lang.RastaRunner;
 import rasta.lang.RastaVersion;
@@ -328,6 +329,9 @@ public final class Jah implements Callable<Integer> {
             RastaRunner.runSource(code, file.toString(), out, err);
             out.flush();
             return 0;
+        } catch (RastaExit e) {
+            out.flush();
+            return e.code();
         } catch (PolyglotException e) {
             err.println(RastaErrors.format(e));
             return 1;
