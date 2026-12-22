@@ -40,14 +40,18 @@ fn run(program: Text, args: List<Text>, cwd: Path, inputText: Text | ()) -> Text
     output.stdout.toTextLossy()
 }
 
+fn normalizeNewlines(text: Text) -> Text {
+    text.replace("\r\n", "\n")
+}
+
 fn expectTrim(actual: Text, expected: Text, label: Text) {
-    if actual.trim() != expected {
+    if normalizeNewlines(actual).trim() != expected {
         die("smoke-native: unexpected " + label + " output: " + actual);
     }
 }
 
 fn expectContains(actual: Text, needle: Text, label: Text) {
-    if !actual.contains(needle) {
+    if !normalizeNewlines(actual).contains(needle) {
         die("smoke-native: unexpected " + label + " output: " + actual);
     }
 }

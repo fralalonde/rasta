@@ -198,7 +198,7 @@ fn copyAsdfEntry(file: Path, rest: List<Path>, asdfDir: Path,
         let target = destination.join(relative);
         parentDirCreate(target);
         file.copyTo(target)!;
-        if relative.startsWith("bin/") {
+        if relative.startsWith("bin/") && platformOs() != "windows" {
             target.chmod(493)!;
         }
     }
