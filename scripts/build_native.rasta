@@ -1,5 +1,7 @@
 #!/usr/bin/env rasta
 // Build Rasta's native executables for the current platform with GraalVM.
+// Maven compiles fresh classes and runtime classpaths without repackaging jars;
+// this keeps a Windows JVM launcher's open jar from blocking a clean/package.
 // Usage: scripts/build_native.rasta [--skip-maven]
 use std.collections.{ List, cons };
 use std.text.{ split };
@@ -120,6 +122,19 @@ fn buildClasspath(module: Path) -> Text {
     }
 }
 
+fn clearCompileOutputs(root: Path) {
+    let modules = cons("rasta-lang", cons("rasta-cli",
+        cons("rasta-lsp", cons("jah", List.Nil))));
+    mut remaining = modules;
+    while !listIsEmpty(remaining) {
+        let target = root.join(listHead(remaining)).join("target");
+        remaining = listTail(remaining);
+        target.join("classes").removeTree()!;
+        target.join("generated-sources").removeTree()!;
+        target.join("maven-status").removeTree()!;
+    }
+}
+
 fn buildTool(tool: Text, moduleName: Text, mainClass: Text, root: Path,
         outputDir: Path, jdk: JavaRuntime, nativeImage: Path) {
     let module = root.join(moduleName);
@@ -205,10 +220,11 @@ fn main() {
     print("build-native: platform " + label);
     if !skipMaven {
         let maven = findMaven();
+        clearCompileOutputs(root);
         let mavenArgs = cons("-B", cons("-ntp", cons("-DskipTests",
-            cons("clean", cons("package", cons("dependency:build-classpath",
+            cons("compile", cons("dependency:build-classpath",
                 cons("-DincludeScope=runtime",
-                    cons("-Dmdep.outputFile=target/runtime-classpath.txt", List.Nil))))))));
+                    cons("-Dmdep.outputFile=target/runtime-classpath.txt", List.Nil)))))));
         runWithJdk(maven, mavenArgs, jdk, root);
     }
     buildTool("rasta", "rasta-cli", "rasta.cli.RastaCli", root, outputDir,

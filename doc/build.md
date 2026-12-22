@@ -112,9 +112,14 @@ available. It prints clear installation guidance and exits nonzero when a requir
 is missing or the JDK is unacceptable. No version manager is consulted. Local builds
 target the host operating system and architecture and write `rasta`, `jah`, and
 `rasta-lsp` (`.exe` on Windows) under `build/native/<os>-<arch>/bin/`. Native Image links against the host
-toolchain, so CI builds each platform on its own runner. The build uses the unshaded
-runtime classpath, initializes the generated Truffle language provider at build time, and
-carries reachability metadata under each module's `META-INF/native-image/`.
+toolchain, so CI builds each platform on its own runner. The build compiles fresh classes
+and rebuilds each module's runtime classpath with `mvn compile dependency:build-classpath`
+instead of repackaging jars, so it also works on Windows when `bin/rasta` is running from
+the JVM launcher's open `rasta-cli/target/rasta.jar`. Run `mvn package` (as
+`scripts/install-dev.sh`/`.ps1` do) when refreshed module jars are needed for packaging.
+The build uses the unshaded runtime classpath, initializes the generated Truffle language
+provider at build time, and carries reachability metadata under each module's
+`META-INF/native-image/`.
 
 ## Toolchain layout
 

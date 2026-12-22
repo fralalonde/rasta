@@ -38,19 +38,17 @@ $arch = switch ($archRaw.ToUpperInvariant()) {
 }
 $platform = "$osName-$arch"
 
-if (-not (Test-Path -LiteralPath $rastaJar)) {
-    if ($SkipBuild) { throw 'missing rasta-cli/target/rasta.jar; run without -SkipBuild' }
+if (-not $SkipBuild) {
     if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
         throw 'Maven (mvn) was not found on PATH. Install Maven 3.9 or newer and make sure mvn is on PATH.'
     }
-    & mvn -B -ntp -DskipTests package
-    if ($LASTEXITCODE -ne 0) { throw 'Maven bootstrap build failed' }
-}
-
-if (-not $SkipBuild) {
+    & mvn -B -ntp -DskipTests package dependency:build-classpath '-DincludeScope=runtime' '-Dmdep.outputFile=target/runtime-classpath.txt'
+    if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
     Write-Host 'Building native Rasta for local development...'
-    & $java '--enable-native-access=ALL-UNNAMED' '--sun-misc-unsafe-memory-access=allow' '-jar' $rastaJar (Join-Path (Join-Path $root 'scripts') 'build_native.rasta')
+    & $java '--enable-native-access=ALL-UNNAMED' '--sun-misc-unsafe-memory-access=allow' '-jar' $rastaJar (Join-Path (Join-Path $root 'scripts') 'build_native.rasta') '--skip-maven'
     if ($LASTEXITCODE -ne 0) { throw 'build_native.rasta failed' }
+} elseif (-not (Test-Path -LiteralPath $rastaJar)) {
+    throw 'missing rasta-cli/target/rasta.jar; run without -SkipBuild'
 }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("rasta-dev-" + [guid]::NewGuid())

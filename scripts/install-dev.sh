@@ -88,16 +88,15 @@ platform="${platform_os}-${platform_arch}"
 cd "$ROOT"
 
 if [ "$SKIP_BUILD" != yes ]; then
-  if [ ! -f "$ROOT/rasta-cli/target/rasta.jar" ] && [ ! -x "$ROOT/build/native/${platform}/bin/rasta" ]; then
-    if ! command -v mvn >/dev/null 2>&1; then
-      echo "install-dev: Maven (mvn) was not found on PATH." >&2
-      echo "Install Maven 3.9 or newer and make sure mvn is on PATH." >&2
-      exit 1
-    fi
-    mvn -B -ntp -DskipTests package
+  if ! command -v mvn >/dev/null 2>&1; then
+    echo "install-dev: Maven (mvn) was not found on PATH." >&2
+    echo "Install Maven 3.9 or newer and make sure mvn is on PATH." >&2
+    exit 1
   fi
+  mvn -B -ntp -DskipTests package dependency:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/runtime-classpath.txt
   printf 'Building native Rasta for local development...\n'
-  "$RASTA" "$ROOT/scripts/build_native.rasta"
+  "$RASTA" "$ROOT/scripts/build_native.rasta" --skip-maven
 fi
 
 tmp="$(mktemp -d)"
