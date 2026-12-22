@@ -214,6 +214,24 @@ fn verifyNewApp(rasta: Path, jah: Path, root: Path) {
     work.removeTree()!;
 }
 
+fn verifyHostRuntime(rasta: Path, root: Path) {
+    let work = tempDir("rasta-native-host-")!;
+    let probe = work.join("host_probe.rasta");
+    probe.writeText(
+        "fn main() {\n"
+        + "    print(b\"PK\\x05\\x06\".toHex());\n"
+        + "    print(hashSha256Bytes(\"hello\".bytes()));\n"
+        + "    let b = bytesBuilder(); let z = zipWriter(b.writer()); "
+        + "z.addText(\"a.txt\", \"hi\", false)!; z.finish()!; "
+        + "let r = zipOpenBytes(b.build())!; print(r.read(\"a.txt\")!.toText());\n"
+        + "}\n")!;
+    let output = run(rasta.text(), cons(probe.text(), List.Nil), root, ());
+    expectTrim(output,
+        "504b0506\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\nhi",
+        "rasta host runtime");
+    work.removeTree()!;
+}
+
 fn main() {
     let root = rootDir();
     let label = platformLabel();
@@ -242,16 +260,7 @@ fn main() {
         "48", "rasta --command");
     expectTrim(run(rasta.text(), List.Nil, root, "print(6 * 9)\n"),
         "54", "rasta stdin REPL");
-    expectTrim(run(rasta.text(), cons("-c",
-        cons("print(b\"PK\\x05\\x06\".toHex())", List.Nil)), root, ()),
-        "504b0506", "rasta bytes");
-    expectTrim(run(rasta.text(), cons("-c",
-        cons("print(hashSha256Bytes(\"hello\".bytes()))", List.Nil)), root, ()),
-        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-        "rasta hash");
-    expectTrim(run(rasta.text(), cons("-c",
-        cons("let b = bytesBuilder(); let z = zipWriter(b.writer()); z.addText(\"a.txt\", \"hi\", false)!; z.finish()!; let r = zipOpenBytes(b.build())!; print(r.read(\"a.txt\")!.toText())", List.Nil)), root, ()),
-        "hi", "rasta zip");
+    verifyHostRuntime(rasta, root);
 
     let hello = run(jah.text(), cons("run", cons(helloScript, List.Nil)), root, ());
     expectTrim(hello, "One love from Rasta", "hello");
