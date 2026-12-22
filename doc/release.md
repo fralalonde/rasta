@@ -41,7 +41,10 @@ Rasta is distributed under the GNU General Public License v3.0 or later; see
 It follows the release-plan protocol documented in [jah-release.md](jah-release.md):
 
 - Triggers: pushes to any branch, pull requests, and `workflow_dispatch`. A release push
-  carries the branch and tag together; the branch starts the pipeline.
+  carries the branch and tag together; the branch starts the pipeline. Local releases can
+  dispatch the workflow with a `version` input so the run title is `Build vX.Y.Z`; push
+  and PR runs are titled with their branch/commit or PR, and dispatching a tag ref uses
+  the tag name.
 - Native builds are split by platform:
   1. `build-linux` runs in an Ubuntu 24.04 container, installs Maven, tests the toolchain,
      checks extension sources, runs bootstrap and `jah new` smoke checks, builds native

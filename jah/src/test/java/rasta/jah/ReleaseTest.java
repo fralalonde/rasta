@@ -271,7 +271,8 @@ class ReleaseTest {
                 @echo off
                 if "%1 %2"=="run list" echo [{"databaseId":49870915780,"url":"https://example.test/runs/49870915780"}]
                 if "%1 %2"=="run watch" if not "%3"=="49870915780" exit /b 1
-                exit /b 0
+                if "%1 %2"=="workflow run" echo %* | findstr /C:"version=v0.0.1" >nul
+                exit /b %ERRORLEVEL%
                 """ : """
                 #!/bin/sh
                 case "$1 $2" in
@@ -280,7 +281,9 @@ class ReleaseTest {
                   "run watch")
                     if [ "$3" != "49870915780" ]; then exit 1; fi
                     exit 0 ;;
-                  "workflow run") exit 0 ;;
+                  "workflow run")
+                    case " $* " in *" version=v0.0.1 "*) exit 0 ;; *) exit 1 ;; esac
+                    ;;
                 esac
                 exit 0
                 """);

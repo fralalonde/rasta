@@ -810,7 +810,8 @@ public final class Release {
         }
         String event = "push";
         if (!branchChanged) {
-            run("gh", "workflow", "run", WORKFLOW, "--ref", branch);
+            run("gh", "workflow", "run", WORKFLOW, "--ref", branch,
+                    "-f", "version=" + releasePlan.tag());
             event = "workflow_dispatch";
         }
         waitRun(event, sha, branch, started);

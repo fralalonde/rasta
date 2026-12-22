@@ -1,13 +1,26 @@
 name: CI
-run-name: Build ${{ github.ref_name }}
+run-name: >-
+  ${{
+    inputs.version && format('Build {0}', inputs.version)
+    || (github.ref_type == 'tag' && format('Build {0}', github.ref_name))
+    || (github.event_name == 'pull_request' && format('Build PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title))
+    || (github.event_name == 'push' && format('Build {0}: {1}', github.ref_name, github.event.head_commit.message))
+    || format('Build {0}', github.ref_name)
+  }}
 
 # A release pushes its branch and tag together. The branch starts this pipeline;
-# the tag is prepared or verified by `jah release ci prepare`.
+# the tag is prepared or verified by `jah release ci prepare`. Local releases can
+# dispatch this workflow with `-f version=vX.Y.Z` so the run is labelled by version.
 on:
   push:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version label for the run (for example v0.0.14)
+        required: false
+        type: string
 
 permissions:
   contents: write
